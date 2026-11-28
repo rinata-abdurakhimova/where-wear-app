@@ -23,37 +23,46 @@ function candidate(text, finishReason = 'STOP') {
   return Response.json({ candidates: [{ finishReason, content: { parts: [{ text }] } }] });
 }
 
-test('Gemini sends text and a photo inline with text-only requirements instructions', async (t) => {
+test('Gemini sends the text and inline photo in separate requests with different schemas', async (t) => {
   setEnv(t, { GEMINI_API_KEY: 'test-only-key', GEMINI_MODEL: 'test-configured-model' });
   const reference = sampleReference();
   const query = 'Find a black sweater in S, 100% wool, up to 3,000 UAH.';
-  const expected = {
+  const text = {
     requirements: { color: 'black', size: 'S', fabric: { fiber: 'wool', minPercent: 100 }, maxPriceMinor: 300000 },
-    preferences: ['red'],
+    preferences: [],
     warnings: []
   };
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => candidate(JSON.stringify(expected)));
+  const photo = { requirements: {}, preferences: ['red', 'ribbed'], warnings: [] };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (_url, request) => {
+    const { parts } = JSON.parse(request.body).contents[0];
+    return candidate(JSON.stringify(parts[0].text ? text : photo));
+  });
 
-  assert.deepEqual(await interpretQuery({ query, reference }, options), expected);
-  assert.equal(fetchMock.mock.callCount(), 1);
-  const [url, request] = fetchMock.mock.calls[0].arguments;
-  assert.equal(new URL(url).pathname, '/v1beta/models/test-configured-model:generateContent');
-  assert.equal(new URL(url).search, '');
-  assert.equal(new Headers(request.headers).get('x-goog-api-key'), 'test-only-key');
-  assert.equal(request.method, 'POST');
-  const body = JSON.parse(request.body);
-  assert.equal(body.generationConfig.responseMimeType, 'application/json');
-  const schema = body.generationConfig.responseJsonSchema;
-  assert.deepEqual(schema.required.sort(), ['preferences', 'requirements', 'warnings']);
-  assert.deepEqual(Object.keys(schema.properties.requirements.properties).sort(), ['color', 'fabric', 'maxPriceMinor', 'size']);
-  const prompt = body.systemInstruction.parts[0].text;
-  assert.match(prompt, /requirements.*exclusively from the user's typed query/i);
-  assert.match(prompt, /photo cannot add, change, or fill in any requirement/i);
-  assert.match(prompt, /visual cues, including visible color, in preferences only/i);
-  assert.deepEqual(body.contents[0].parts, [
-    { text: query },
+  assert.deepEqual(await interpretQuery({ query, reference }, options), { ...text, preferences: photo.preferences });
+  assert.equal(fetchMock.mock.callCount(), 2);
+  const [textBody, photoBody] = fetchMock.mock.calls.map(({ arguments: [url, request] }) => {
+    assert.equal(new URL(url).pathname, '/v1beta/models/test-configured-model:generateContent');
+    assert.equal(new URL(url).search, '');
+    assert.equal(new Headers(request.headers).get('x-goog-api-key'), 'test-only-key');
+    assert.equal(request.method, 'POST');
+    const body = JSON.parse(request.body);
+    assert.equal(body.generationConfig.responseMimeType, 'application/json');
+    assert.deepEqual(body.generationConfig.responseJsonSchema.required.sort(), ['preferences', 'requirements', 'warnings']);
+    return body;
+  });
+
+  assert.deepEqual(textBody.contents[0].parts, [{ text: query }]);
+  const textRequirements = textBody.generationConfig.responseJsonSchema.properties.requirements;
+  assert.deepEqual(Object.keys(textRequirements.properties).sort(), ['color', 'fabric', 'maxPriceMinor', 'size']);
+  assert.match(textBody.systemInstruction.parts[0].text, /requirements.*exclusively from the user's typed query/i);
+
+  assert.deepEqual(photoBody.contents[0].parts, [
     { inlineData: { mimeType: 'image/png', data: reference.bytes.toString('base64') } }
   ]);
+  const photoRequirements = photoBody.generationConfig.responseJsonSchema.properties.requirements;
+  assert.deepEqual(photoRequirements.properties, {});
+  assert.equal(photoRequirements.additionalProperties, false);
+  assert.match(photoBody.systemInstruction.parts[0].text, /visual cues, including visible color, in preferences only/i);
 });
 
 test('Gemini receives the Ukrainian query with canonical English output rules', async (t) => {
@@ -76,6 +85,44 @@ test('Gemini receives the Ukrainian query with canonical English output rules', 
   assert.match(prompt, /requirements\.color.*requirements\.fabric\.fiber.*lowercase English.*"red".*"cotton"/);
   assert.match(prompt, /letter sizes.*requirements\.size.*uppercase.*"XS".*"M".*"XL"/);
   assert.match(prompt, /"грн" as UAH.*2500 грн.*250000/);
+});
+
+test('Gemini is instructed to omit fabric for zero-percent exclusions and return a warning', async (t) => {
+  setEnv(t, { GEMINI_API_KEY: 'test-only-key' });
+  const expected = { requirements: {}, preferences: [], warnings: ['Fiber exclusions are unsupported.'] };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => candidate(JSON.stringify(expected)));
+
+  const query = 'Шукаю светр, 0% поліестеру';
+  assert.deepEqual(await interpretQuery({ query }, options), expected);
+
+  const body = JSON.parse(fetchMock.mock.calls[0].arguments[1].body);
+  assert.deepEqual(body.contents[0].parts, [{ text: query }]);
+  const prompt = body.systemInstruction.parts[0].text;
+  assert.match(prompt, /0%.*"0% поліестеру".*"0% polyester".*"0% wool".*request to exclude/i);
+  assert.match(prompt, /omit requirements\.fabric.*never emit minPercent: 0.*warnings.*fiber exclusions are unsupported/i);
+});
+
+test('Gemini is instructed to keep only the upper price bound in minor units and warn about the lower bound', async (t) => {
+  setEnv(t, { GEMINI_API_KEY: 'test-only-key' });
+  const expected = {
+    requirements: { maxPriceMinor: 300000 },
+    preferences: [],
+    warnings: ['The lower price bound is unsupported and was omitted.']
+  };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => candidate(JSON.stringify(expected)));
+
+  const query = 'Шукаю светр від 1500 до 3000 грн';
+  assert.deepEqual(await interpretQuery({ query }, options), expected);
+
+  const body = JSON.parse(fetchMock.mock.calls[0].arguments[1].body);
+  assert.deepEqual(body.contents[0].parts, [{ text: query }]);
+  const { properties } = body.generationConfig.responseJsonSchema.properties.requirements;
+  assert.equal(properties.maxPriceMinor.type, 'integer');
+  assert.equal(Object.hasOwn(properties, 'minPriceMinor'), false);
+  const prompt = body.systemInstruction.parts[0].text;
+  assert.match(prompt, /price range.*only the upper bound.*requirements\.maxPriceMinor.*minor units/i);
+  assert.match(prompt, /"від 1500 до 3000 грн".*maxPriceMinor.*300000/i);
+  assert.match(prompt, /warnings.*lower price bound is unsupported and was omitted/i);
 });
 
 for (const model of ['gemini-2.5-flash', ' \tgemini-2.5-flash \r\n', ' models/gemini-2.5-flash\r', ' \r\n']) {

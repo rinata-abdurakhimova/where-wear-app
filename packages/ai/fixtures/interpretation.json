@@ -1,18 +1,4 @@
 {
-  "photoAssisted": {
-    "query": "Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.",
-    "reference": true,
-    "result": {
-      "requirements": {
-        "size": "M",
-        "color": "red",
-        "maxPriceMinor": 250000,
-        "fabric": { "fiber": "cotton", "minPercent": 100 }
-      },
-      "preferences": ["relaxed fit", "ribbed"],
-      "warnings": ["Demo mode: the photo preference is a sample."]
-    }
-  },
   "demo": {
     "query": "Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.",
     "result": {

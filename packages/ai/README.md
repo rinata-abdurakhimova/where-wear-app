@@ -60,7 +60,7 @@ console.log({ photoOnly, textAndPhoto });
 '@ | node --env-file=.env --input-type=module
 ```
 
-Check that visible details such as the garment color appear in `preferences`. The mixed query only specifies size `M`. When the module cannot confirm a hard criterion from the typed text in a mixed request, it omits that criterion and returns a warning for review.
+Check that visible details such as the garment color appear in `preferences`. The mixed request sends the text and photo to the provider in two parallel calls. The result takes `requirements` from the text response and combines `preferences` and `warnings` from both responses without duplicates. A photo response containing a hard requirement is invalid.
 
 ## Connect to the API
 

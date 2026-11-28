@@ -32,16 +32,31 @@ function getProvider(provider) {
   throw new InterpretationUnavailableError('Set a supported interpretation provider.');
 }
 
+async function interpretWithProvider(adapter, request) {
+  const result = await adapter.interpret(request);
+  if (!isValidInterpretation(result, request)) {
+    throw new InterpretationUnavailableError('The provider returned invalid search criteria.');
+  }
+  return normalizeRequirements(result);
+}
+
 export async function interpretQuery(input, { provider = 'fixture' } = {}) {
   const request = validateInput(input);
   const adapter = getProvider(provider);
+  const { query, reference } = request;
 
   try {
-    const result = await adapter.interpret(request);
-    if (!isValidInterpretation(result, request)) {
-      throw new InterpretationUnavailableError('The provider returned invalid search criteria.');
-    }
-    return normalizeRequirements(result, request);
+    if (!query || !reference) return await interpretWithProvider(adapter, request);
+
+    const [text, photo] = await Promise.all([
+      interpretWithProvider(adapter, { query }),
+      interpretWithProvider(adapter, { reference })
+    ]);
+    return {
+      requirements: text.requirements,
+      preferences: [...new Set([...text.preferences, ...photo.preferences])],
+      warnings: [...new Set([...text.warnings, ...photo.warnings])]
+    };
   } catch (error) {
     if (error instanceof InterpretationUnavailableError) throw error;
     throw new InterpretationUnavailableError();

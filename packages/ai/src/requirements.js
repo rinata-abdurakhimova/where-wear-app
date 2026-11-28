@@ -1,9 +1,6 @@
 import { colors, fibers } from './catalog-terms.js';
-import { textEvidence } from './text-requirements.js';
 
-const fieldLabels = { size: 'size', color: 'color', maxPriceMinor: 'budget', fabric: 'fiber requirement' };
-
-export function normalizeRequirements(result, { query, reference }) {
+export function normalizeRequirements(result) {
   const requirements = { ...result.requirements };
   const warnings = [...result.warnings];
 
@@ -21,15 +18,6 @@ export function normalizeRequirements(result, { query, reference }) {
     else {
       delete requirements.fabric;
       warnings.push('The requested fiber could not be matched to a catalog fiber. Choose a fiber manually.');
-    }
-  }
-
-  if (query && reference) {
-    const evidence = textEvidence(query);
-    for (const [field, value] of Object.entries(requirements)) {
-      if (evidence[field](value)) continue;
-      delete requirements[field];
-      warnings.push(`The ${fieldLabels[field]} could not be confirmed from the typed text and was omitted.`);
     }
   }
 

@@ -3,7 +3,9 @@ import { sampleReference } from '../fixtures/reference-1px.js';
 import { interpretQuery } from '../src/index.js';
 
 const provider = process.argv[2] ?? 'fixture';
-const examples = provider === 'fixture' ? Object.entries(scenarios) : [['demo', scenarios.demo]];
+const examples = provider === 'fixture'
+  ? [['photoAssisted', { query: scenarios.demo.query, reference: true }], ...Object.entries(scenarios)]
+  : [['demo', scenarios.demo]];
 
 try {
   for (const [name, { query, reference }] of examples) {

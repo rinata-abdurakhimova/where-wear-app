@@ -77,68 +77,45 @@ for (const [query, field, warning] of ambiguousQueries) {
   });
 }
 
-test('a provider object receives the query and reference using the shared input shape', async () => {
-  const expected = { requirements: demoRequirements, preferences: ['relaxed fit'], warnings: [] };
+test('mixed requests start both isolated provider calls in parallel and merge only soft photo criteria', async (t) => {
+  const query = 'Find a relaxed-fit sweater in M.';
+  const text = Promise.withResolvers();
+  const photo = Promise.withResolvers();
   const provider = {
-    interpret(input) {
+    interpret: t.mock.fn(function (input) {
       assert.equal(this, provider);
-      assert.deepEqual(input, { query: demoQuery, reference });
-      return expected;
-    }
+      return input.query ? text.promise : photo.promise;
+    })
   };
-  assert.deepEqual(await interpretQuery({ query: demoQuery, reference }, { provider }), expected);
+
+  const interpretation = interpretQuery({ query, reference }, { provider });
+  await Promise.resolve();
+  assert.deepEqual(provider.interpret.mock.calls.map((call) => call.arguments), [[{ query }], [{ reference }]]);
+
+  photo.resolve({
+    requirements: {}, preferences: ['relaxed fit', 'red', 'wool-like texture'], warnings: ['Review the criteria.', 'Photo warning.']
+  });
+  text.resolve({
+    requirements: { size: 'M' }, preferences: ['relaxed fit', 'relaxed fit'], warnings: ['Review the criteria.']
+  });
+  assert.deepEqual(await interpretation, {
+    requirements: { size: 'M' },
+    preferences: ['relaxed fit', 'red', 'wool-like texture'],
+    warnings: ['Review the criteria.', 'Photo warning.']
+  });
 });
 
-test('a provider cannot add a hard color to a mixed request that specifies only a size', async () => {
-  const provider = { interpret: () => ({
-    requirements: { size: 'M', color: 'red' }, preferences: ['ribbed'], warnings: []
+test('a mixed request rejects a photo response with hard color or fabric requirements', async () => {
+  const provider = { interpret: ({ query }) => ({
+    requirements: query ? { size: 'M' } : { color: 'red', fabric: { fiber: 'cotton', minPercent: 100 } },
+    preferences: [], warnings: []
   }) };
-  const result = await interpretQuery({ query: 'Find a sweater in M.', reference }, { provider });
-  assert.deepEqual(result.requirements, { size: 'M' });
-  assert.deepEqual(result.preferences, ['ribbed']);
-  assert.ok(result.warnings.some((warning) => /color.*text/i.test(warning)));
-});
-
-test('mixed requests omit unconfirmed size, color, budget and fiber even when some values occur in the text', async () => {
-  const provider = { interpret: () => ({
-    requirements: demoRequirements, preferences: [], warnings: []
-  }) };
-  const query = 'Find a sweater in XL, red or burgundy, 80% cotton, up to 3000 UAH. The photo looks red.';
-  const result = await interpretQuery({ query, reference }, { provider });
-  assert.deepEqual(result.requirements, {});
-  assert.equal(result.warnings.length, 4);
-});
-
-test('mixed requests keep a selected size and ignore color mentioned only in a photo description', async () => {
-  const provider = { interpret: () => ({
-    requirements: { size: 'M', color: 'red' }, preferences: ['red'], warnings: []
-  }) };
-  const result = await interpretQuery({ query: 'Find a sweater in M. The reference is red.', reference }, { provider });
-  assert.deepEqual(result.requirements, { size: 'M' });
-  assert.deepEqual(result.preferences, ['red']);
-});
-
-test('mixed requests do not use an incidental color or number as a hard filter', async () => {
-  const provider = { interpret: () => ({
-    requirements: { size: '10', color: 'red' }, preferences: [], warnings: []
-  }) };
-  const query = 'Find a sweater I can order in 10 days. My room is red.';
-  const result = await interpretQuery({ query, reference }, { provider });
-  assert.deepEqual(result.requirements, {});
-});
-
-test('a mixed request confirms fabric and budget in the same clause', async () => {
-  const requirements = { color: 'red', size: 'M', fabric: { fiber: 'cotton', minPercent: 80 }, maxPriceMinor: 250050 };
-  const provider = { interpret: () => ({ requirements, preferences: [], warnings: [] }) };
-  const query = 'Find a red M sweater with at least 80% cotton and up to UAH 2,500.50.';
-  const result = await interpretQuery({ query, reference }, { provider });
-  assert.deepEqual(result.requirements, requirements);
-  assert.deepEqual(result.warnings, []);
+  await assert.rejects(interpretQuery({ query: 'Find a sweater in M.', reference }, { provider }), unavailable);
 });
 
 test('localized provider terms normalize for catalog search and match the control query', async () => {
-  const provider = { interpret: () => ({
-    requirements: { ...demoRequirements, color: 'червоний', fabric: { fiber: 'бавовна', minPercent: 100 } },
+  const provider = { interpret: ({ query }) => ({
+    requirements: query ? { ...demoRequirements, color: 'червоний', fabric: { fiber: 'бавовна', minPercent: 100 } } : {},
     preferences: [], warnings: []
   }) };
   const query = 'Знайди червоний светр розміру M, 100% бавовна, до 2500 грн';
@@ -151,6 +128,22 @@ test('localized provider terms normalize for catalog search and match the contro
   assert.deepEqual(searchCatalog(catalog, searchRequest).results.map(({ variantId }) => variantId), ['demo-cotton-red-m']);
 });
 
+for (const [query, size, color, fiber, maxPriceMinor] of [
+  ['Шукаю светр червоного кольору, 100% бавовняний, розміру M, до 2500 грн', 'M', 'red', 'cotton', 250000],
+  ['Хочу чорної вовняної кофти, 100% вовняна, розмір L, до 3000 грн', 'L', 'black', 'wool', 300000],
+  ['Czerwony sweter 100% bawełny, rozmiar M, do 2500 UAH', 'M', 'red', 'cotton', 250000]
+]) {
+  test(`mixed requests preserve multilingual text criteria: ${query}`, async (t) => {
+    const requirements = { size, color, fabric: { fiber, minPercent: 100 }, maxPriceMinor };
+    const provider = { interpret: t.mock.fn(({ query: text }) => ({
+      requirements: text ? requirements : {}, preferences: text ? [] : ['ribbed'], warnings: []
+    })) };
+    const result = await interpretQuery({ query, reference }, { provider });
+    assert.deepEqual(result, { requirements, preferences: ['ribbed'], warnings: [] });
+    assert.deepEqual(provider.interpret.mock.calls.map((call) => call.arguments), [[{ query }], [{ reference }]]);
+  });
+}
+
 test('normalizes colloquial and catalog aliases and omits unmapped terms with warnings', async () => {
   const interpretTerms = (color, fiber) => interpretQuery({ query: demoQuery }, { provider: {
     interpret: () => ({
@@ -162,7 +155,12 @@ test('normalizes colloquial and catalog aliases and omits unmapped terms with wa
     ['рожевий', 'коттон', 'pink', 'cotton'], ['чорний', 'вовна', 'black', 'wool'],
     ['білий', 'льон', 'white', 'linen'], ['зелений', 'кашемір', 'green', 'cashmere'],
     ['синій', 'віскоза', 'blue', 'viscose'], ['бежевий', 'нейлон', 'beige', 'polyamide'],
-    ['gray', 'organic cotton', 'grey', 'cotton']
+    ['gray', 'organic cotton', 'grey', 'cotton'], ['червоного', 'бавовняний', 'red', 'cotton'],
+    ['чорної', 'вовняна', 'black', 'wool'], ['жовтої', 'лляна', 'yellow', 'linen'],
+    ['синього', 'льону', 'blue', 'linen'], ['сірого', 'кашеміровий', 'grey', 'cashmere'],
+    ['зеленої', 'шовкова', 'green', 'silk'], ['білої', 'віскозна', 'white', 'viscose'],
+    ['бежевої', 'поліестерова', 'beige', 'polyester'], ['рожевої', 'акрилова', 'pink', 'acrylic'],
+    ['коричневої', 'денімова', 'brown', 'denim']
   ]) {
     const result = await interpretTerms(color, fiber);
     assert.deepEqual(result.requirements, { size: 'M', color: expectedColor, fabric: { fiber: expectedFiber, minPercent: 100 } });
@@ -174,6 +172,7 @@ test('normalizes colloquial and catalog aliases and omits unmapped terms with wa
   assert.equal(unknown.warnings[0], 'Keep this warning.');
   assert.ok(unknown.warnings.some((warning) => /color.*catalog/i.test(warning)));
   assert.ok(unknown.warnings.some((warning) => /fiber.*catalog/i.test(warning)));
+  assert.deepEqual((await interpretTerms('синтетичний', 'вовнистий')).requirements, { size: 'M' });
 });
 
 test('zero and 100 are valid fiber percentage boundaries, and price may be zero', async () => {
