@@ -1,0 +1,114 @@
+import express from 'express';
+import multer from 'multer';
+import { interpretFixture } from './interpret-fixture.js';
+import { searchCatalog } from './search.js';
+import { InputError, isNonblank, validateCountry, validateSearch } from './validation.js';
+
+const maxPhotoBytes = 5 * 1024 * 1024;
+const photoError = 'Choose one JPEG, PNG, or WebP image up to 5 MiB.';
+const signatures = {
+  'image/jpeg': (bytes) => bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
+  'image/png': (bytes) => bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')),
+  'image/webp': (bytes) => bytes.subarray(0, 4).toString() === 'RIFF' &&
+    bytes.subarray(8, 12).toString() === 'WEBP'
+};
+
+const receivePhoto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: maxPhotoBytes + 1, files: 1, fields: 1, fieldSize: 64 * 1024 },
+  fileFilter(_request, file, callback) {
+    if (!Object.hasOwn(signatures, file.mimetype)) return callback(new InputError(photoError));
+    callback(null, true);
+  }
+}).single('reference');
+
+function parseInterpretation(request, response, next) {
+  if (!request.is('multipart/form-data')) return next(new InputError('Send multipart form data.'));
+  receivePhoto(request, response, (error) => {
+    if (error instanceof InputError) return next(error);
+    if (error?.code === 'LIMIT_FILE_SIZE' || error?.code === 'LIMIT_FILE_COUNT' ||
+        error?.code === 'LIMIT_UNEXPECTED_FILE') return next(new InputError(photoError));
+    if (error) return next(new InputError('Send one query field and at most one reference image.'));
+    next();
+  });
+}
+
+function interpretationInput({ body, file }) {
+  if (Object.keys(body).some((field) => field !== 'query') ||
+      (body.query !== undefined && typeof body.query !== 'string')) {
+    throw new InputError('Send the request text in the query field.');
+  }
+  const query = body.query?.trim();
+  if (!isNonblank(query) && !file) throw new InputError('Enter a query or attach a reference image.');
+  if (file && (file.size > maxPhotoBytes || !signatures[file.mimetype](file.buffer))) {
+    throw new InputError(photoError);
+  }
+  return {
+    ...(query && { query }),
+    ...(file && { reference: { bytes: file.buffer, mimeType: file.mimetype } })
+  };
+}
+
+export function createApp({ loadCatalog, interpretQuery = interpretFixture }) {
+  const app = express();
+  app.disable('x-powered-by');
+
+  // Keep the documented local Next.js development origin usable from a browser.
+  app.use('/api', (request, response, next) => {
+    response.vary('Origin');
+    if (['http://localhost:3001', 'http://127.0.0.1:3001'].includes(request.get('Origin'))) {
+      response.set({
+        'Access-Control-Allow-Origin': request.get('Origin'),
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type'
+      });
+      if (request.method === 'OPTIONS') return response.sendStatus(204);
+    }
+    next();
+  });
+
+  app.get('/api/stores', async (request, response) => {
+    validateCountry(request.query.country);
+    const { stores } = await loadCatalog();
+    response.json({ stores: stores.map(({ id, name, homepageUrl }) => ({ id, name, homepageUrl })) });
+  });
+
+  app.post('/api/search', express.json(), async (request, response) => {
+    const catalog = await loadCatalog();
+    const query = validateSearch(request.body, catalog.stores);
+    response.json(searchCatalog(catalog, query));
+  });
+
+  app.post('/api/interpret', parseInterpretation, async (request, response) => {
+    const input = interpretationInput(request);
+    try {
+      response.json(await interpretQuery(input));
+    } catch {
+      response.status(503).json({
+        error: {
+          code: 'INTERPRETATION_UNAVAILABLE',
+          message: 'Interpretation is unavailable. You can still search with manual filters.'
+        }
+      });
+    }
+  });
+
+  app.use((_request, response) => {
+    response.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found.' } });
+  });
+
+  app.use((error, _request, response, _next) => {
+    if (error instanceof InputError) {
+      return response.status(400).json({ error: { code: error.code, message: error.message } });
+    }
+    if (error.type?.startsWith('entity.') || error.type === 'charset.unsupported' ||
+        error.type === 'encoding.unsupported') {
+      return response.status(400).json({
+        error: { code: 'INVALID_INPUT', message: 'Send a valid JSON search object.' }
+      });
+    }
+    response.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'The request could not be completed.' } });
+  });
+
+  return app;
+}
