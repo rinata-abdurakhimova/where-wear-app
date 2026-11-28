@@ -1,0 +1,19 @@
+{
+  "name": "@where-wear/catalog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WhereWear sweater catalog snapshot with product and delivery evidence.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "build": "node scripts/build-snapshot.js",
+    "check": "node scripts/build-snapshot.js --check",
+    "demo": "node scripts/demo.js",
+    "test": "node --test"
+  }
+}
