@@ -1,0 +1,34 @@
+@use 'tokens' as t;
+
+@mixin below($width) {
+  @media (max-width: $width) { @content; }
+}
+
+@mixin focus {
+  outline: 2px solid t.$accent-primary;
+  outline-offset: 3px;
+}
+
+@mixin section-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  height: 38px;
+  border-radius: t.$button-radius;
+  background: t.$accent-glow;
+  color: t.$accent-hover;
+}
+
+@mixin button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: t.$space-2;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: t.$button-radius;
+  padding: 8px t.$space-4;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background t.$transition, border-color t.$transition, color t.$transition;
+}

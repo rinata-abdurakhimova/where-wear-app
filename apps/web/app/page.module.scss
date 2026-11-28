@@ -1,0 +1,47 @@
+@use '../styles' as t;
+
+.main {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  background: radial-gradient(ellipse 660px 410px at 50% 51%, #f6e9ee 0%, transparent 100%);
+}
+
+.hero {
+  width: min(100%, 1020px);
+  padding: t.$section-padding t.$space-5;
+  text-align: center;
+
+  h1 {
+    font-size: clamp(2.5rem, 5.8vw, 5.1rem);
+    line-height: 1;
+
+    em { color: t.$accent-hover; font-style: normal; }
+  }
+}
+
+.intro {
+  max-width: 520px;
+  margin: t.$space-5 auto 0;
+  color: t.$text-secondary;
+  font-size: clamp(1rem, 1.6vw, 1.13rem);
+}
+
+.cta {
+  @include t.button;
+  min-height: 50px;
+  margin-top: t.$space-6;
+  padding-inline: t.$space-5;
+  background: t.$accent-primary;
+  color: t.$bg-surface;
+
+  &:hover { background: t.$accent-hover; }
+}
+
+@include t.below(720px) {
+  .hero { padding: 64px t.$space-4; }
+}
+
+@include t.below(500px) {
+  .heroBreak { display: none; }
+}

@@ -1,0 +1,27 @@
+@use '../../../styles' as t;
+
+.catalog {
+  max-width: 780px;
+  margin: auto;
+  padding: t.$space-7 t.$space-5;
+
+  h1 { margin: t.$space-5 0 t.$space-3; font-size: clamp(2rem, 6vw, 3rem); }
+  h2 { margin-bottom: t.$space-3; }
+  h3 { margin-bottom: 6px; }
+  p, dd { color: t.$text-secondary; }
+  p + p { margin-top: t.$space-2; }
+  section { margin-top: t.$space-6; }
+
+  article {
+    margin-bottom: t.$space-3;
+    padding: t.$space-4;
+    border: 1px solid t.$border-color;
+    border-radius: t.$card-radius;
+    background: t.$bg-surface;
+  }
+
+  dl > div { margin-top: t.$space-3; padding: t.$space-2; }
+  dt { font-weight: 700; }
+
+  :target { scroll-margin-top: t.$space-4; outline: 2px solid t.$accent-primary; outline-offset: 2px; }
+}

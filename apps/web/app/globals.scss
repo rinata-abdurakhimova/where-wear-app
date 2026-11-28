@@ -1,0 +1,28 @@
+@use '../styles' as t;
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  background: t.$bg-base;
+  color: t.$text-primary;
+  font: 400 1rem/1.55 'Inter Variable', Inter, system-ui, sans-serif;
+}
+
+h1, h2, h3, h4, p, dl, dd, ul { margin: 0; }
+h1, h2, h3, h4 { line-height: 1.2; }
+h1, h2, h3 { font-weight: 750; letter-spacing: -0.03em; }
+
+a { color: t.$accent-hover; text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; }
+button, select, summary, input[type='checkbox'] { cursor: pointer; }
+:disabled { cursor: default; }
+:focus-visible { @include t.focus; }
+img { display: block; max-width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}

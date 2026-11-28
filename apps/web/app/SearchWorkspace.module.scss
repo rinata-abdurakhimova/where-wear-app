@@ -1,0 +1,222 @@
+@use '../styles' as t;
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(325px, 0.84fr) minmax(0, 1.16fr);
+  align-items: start;
+  gap: t.$space-5;
+  margin-top: t.$space-7;
+  scroll-margin-top: t.$space-4;
+}
+
+.panel {
+  min-width: 0;
+  padding: t.$space-5;
+  border: 1px solid t.$border-color;
+  border-radius: t.$card-radius;
+  background: t.$bg-surface;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: t.$space-3;
+  margin-bottom: t.$space-5;
+}
+
+.sectionIcon { @include t.section-icon; }
+.heading h2 { font-size: 1.35rem; }
+
+.formFields, .storeField, .filterField {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.formFields { display: grid; gap: t.$space-4; }
+.storeField legend, .filterField legend { padding: 0; font-size: 0.9rem; font-weight: 700; }
+
+.storeOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: t.$space-2;
+}
+
+.storeOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  margin-top: t.$space-2;
+  border: 1px solid t.$border-color;
+  border-radius: t.$button-radius;
+  padding: 5px 9px;
+  font-size: 0.8rem;
+  cursor: pointer;
+
+  &:has(input:checked) { background: t.$bg-subtle; }
+  input { margin: 0; width: 15px; height: 15px; accent-color: t.$accent-primary; }
+  svg { color: t.$accent-hover; }
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 650;
+
+  input, select, textarea {
+    width: 100%;
+    min-height: 44px;
+    min-width: 0;
+    padding: 9px 11px;
+    border: 1px solid t.$border-color;
+    border-radius: t.$button-radius;
+    background: t.$bg-base;
+    color: t.$text-primary;
+    font-size: 1rem;
+    font-weight: 450;
+
+    &::placeholder { color: t.$text-secondary; }
+  }
+
+  textarea { min-height: 88px; resize: vertical; }
+}
+
+.hint {
+  margin-top: 6px;
+  color: t.$text-secondary;
+  font-size: 0.79rem;
+}
+
+.upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: t.$space-2;
+  min-height: 45px;
+  padding: 8px 11px;
+  border: 1px dashed t.$accent-primary;
+  border-radius: t.$button-radius;
+  color: t.$accent-hover;
+  font-size: 0.84rem;
+  font-weight: 650;
+
+  &:has(input:focus-visible) { @include t.focus; }
+
+  input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+}
+
+.optional {
+  margin-left: auto;
+  color: t.$text-secondary;
+  font-size: 0.74rem;
+  font-weight: 450;
+}
+
+.preview {
+  display: flex;
+  align-items: center;
+  gap: t.$space-2;
+  margin-top: t.$space-2;
+  color: t.$text-secondary;
+  font-size: 0.8rem;
+
+  img { width: 52px; height: 52px; border-radius: t.$button-radius; object-fit: cover; }
+  span { min-width: 0; overflow-wrap: anywhere; }
+}
+
+.iconButton {
+  @include t.button;
+  min-width: 44px;
+  margin-left: auto;
+  padding: 0;
+  background: t.$bg-subtle;
+  color: t.$accent-hover;
+
+  &:hover { background: t.$accent-glow; }
+}
+
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: t.$space-3;
+  margin: t.$space-3 0 t.$space-2;
+
+  @include t.below(440px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: t.$space-2;
+  border-radius: t.$button-radius;
+  padding: 9px 11px;
+  background: t.$bg-subtle;
+  color: t.$accent-hover;
+  font-size: 0.83rem;
+
+  svg { flex-shrink: 0; margin-top: 2px; }
+}
+
+.filterField .feedback, .reference .feedback { margin-top: t.$space-2; }
+
+.textButton {
+  border: 0;
+  background: transparent;
+  color: t.$accent-hover;
+  padding: t.$space-1 0;
+  font-size: 0.81rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.primaryButton, .secondaryButton {
+  @include t.button;
+  font-size: 0.9rem;
+
+  &:disabled, .formFields:disabled & {
+    background: t.$bg-subtle;
+    border-color: t.$border-color;
+    color: t.$text-secondary;
+    cursor: default;
+  }
+}
+
+.primaryButton {
+  justify-content: space-between;
+  background: t.$accent-primary;
+  color: white;
+
+  &:enabled:hover { background: t.$accent-hover; }
+}
+
+.secondaryButton {
+  justify-self: start;
+  border-color: t.$border-color;
+  background: t.$bg-surface;
+  color: t.$accent-hover;
+
+  &:enabled:hover { background: t.$bg-subtle; }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@include t.below(820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+}
+
+@include t.below(500px) {
+  .workspace { gap: t.$space-4; margin-top: t.$space-6; }
+  .panel { padding: t.$space-4; }
+}

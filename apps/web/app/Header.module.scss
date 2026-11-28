@@ -1,0 +1,64 @@
+@use '../styles' as t;
+
+.header {
+  background: t.$bg-surface;
+  border-bottom: 1px solid t.$border-color;
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: t.$space-6;
+  min-height: 72px;
+  max-width: calc(t.$content-width + 48px);
+  margin: auto;
+  padding-inline: t.$space-5;
+}
+
+.logo {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: t.$button-radius;
+  text-decoration: none;
+  &Text {
+    margin-left: t.$space-2;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: t.$text-primary;
+  }
+}
+
+.nav {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: t.$space-3;
+}
+
+.link {
+  @include t.button;
+  padding-inline: t.$space-3;
+  color: t.$text-secondary;
+  font-size: 0.875rem;
+
+  &:hover, &[aria-current='page'] {
+    background: t.$bg-subtle;
+    color: t.$accent-hover;
+  }
+}
+
+.account {
+  margin-left: auto;
+  border-color: t.$border-color;
+}
+
+@include t.below(500px) {
+  .inner { min-height: 64px; gap: t.$space-2; padding-inline: t.$space-4; }
+  .logo img { width: 50px; height: auto; }
+  .link { padding-inline: t.$space-2; }
+}
