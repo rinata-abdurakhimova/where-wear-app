@@ -1,0 +1,180 @@
+{
+  "snapshotAt": "2026-11-27T12:00:00Z",
+  "stores": [
+    {
+      "id": "demo-store-a",
+      "name": "Demo Store A",
+      "homepageUrl": "/demo/catalog#demo-store-a"
+    },
+    {
+      "id": "demo-store-b",
+      "name": "Demo Store B",
+      "homepageUrl": "/demo/catalog#demo-store-b"
+    }
+  ],
+  "variants": [
+    {
+      "delivery": "confirmed",
+      "tags": [
+        "relaxed fit",
+        "ribbed"
+      ],
+      "result": {
+        "productId": "demo-cotton",
+        "variantId": "demo-cotton-red-m",
+        "title": "Relaxed ribbed cotton sweater",
+        "storeId": "demo-store-a",
+        "storeName": "Demo Store A",
+        "productUrl": "/demo/catalog#demo-cotton",
+        "imageUrl": "/cranberry-sweater.webp",
+        "priceMinor": 250000,
+        "currency": "UAH",
+        "size": "M",
+        "color": "red",
+        "composition": [
+          {
+            "fiber": "cotton",
+            "percent": 100
+          }
+        ],
+        "compositionEvidence": {
+          "sourceUrl": "/demo/catalog#demo-cotton-fabric",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic outer fabric label: 100% cotton."
+        },
+        "sizeEvidence": {
+          "sourceUrl": "/demo/catalog#demo-cotton-size",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic listing: the red variant is in stock in size M."
+        },
+        "sizeChartUrl": null,
+        "deliveryEvidence": {
+          "sourceUrl": "/demo/catalog#demo-cotton-delivery",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic policy: ships eligible sweaters to Ukraine."
+        }
+      }
+    },
+    {
+      "delivery": "confirmed",
+      "tags": [],
+      "result": {
+        "productId": "demo-blend",
+        "variantId": "demo-blend-red-m",
+        "title": "Cotton-blend sweater",
+        "storeId": "demo-store-a",
+        "storeName": "Demo Store A",
+        "productUrl": "/demo/catalog#demo-blend",
+        "imageUrl": null,
+        "priceMinor": 240000,
+        "currency": "UAH",
+        "size": "M",
+        "color": "red",
+        "composition": [
+          {
+            "fiber": "cotton",
+            "percent": 95
+          },
+          {
+            "fiber": "polyester",
+            "percent": 5
+          }
+        ],
+        "compositionEvidence": {
+          "sourceUrl": "/demo/catalog#demo-blend-fabric",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic outer fabric label: 95% cotton, 5% polyester."
+        },
+        "sizeEvidence": {
+          "sourceUrl": "/demo/catalog#demo-blend-size",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic listing: the red variant is in stock in size M."
+        },
+        "sizeChartUrl": null,
+        "deliveryEvidence": {
+          "sourceUrl": "/demo/catalog#demo-blend-delivery",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic policy: ships eligible sweaters to Ukraine."
+        }
+      }
+    },
+    {
+      "delivery": "unavailable",
+      "tags": [],
+      "result": {
+        "productId": "demo-no-delivery",
+        "variantId": "demo-no-delivery-red-m",
+        "title": "Cotton crew neck sweater",
+        "storeId": "demo-store-b",
+        "storeName": "Demo Store B",
+        "productUrl": "/demo/catalog#demo-no-delivery",
+        "imageUrl": null,
+        "priceMinor": 240000,
+        "currency": "UAH",
+        "size": "M",
+        "color": "red",
+        "composition": [
+          {
+            "fiber": "cotton",
+            "percent": 100
+          }
+        ],
+        "compositionEvidence": {
+          "sourceUrl": "/demo/catalog#demo-no-delivery-fabric",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic outer fabric label: 100% cotton."
+        },
+        "sizeEvidence": {
+          "sourceUrl": "/demo/catalog#demo-no-delivery-size",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic listing: the red variant is in stock in size M."
+        },
+        "sizeChartUrl": null,
+        "deliveryEvidence": {
+          "sourceUrl": "/demo/catalog#demo-no-delivery-delivery",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic listing: this red M variant cannot ship to Ukraine."
+        }
+      }
+    },
+    {
+      "delivery": "unknown",
+      "tags": [],
+      "result": {
+        "productId": "demo-unknown-delivery",
+        "variantId": "demo-unknown-delivery-red-m",
+        "title": "Textured cotton sweater",
+        "storeId": "demo-store-b",
+        "storeName": "Demo Store B",
+        "productUrl": "/demo/catalog#demo-unknown-delivery",
+        "imageUrl": null,
+        "priceMinor": 230000,
+        "currency": "UAH",
+        "size": "M",
+        "color": "red",
+        "composition": [
+          {
+            "fiber": "cotton",
+            "percent": 100
+          }
+        ],
+        "compositionEvidence": {
+          "sourceUrl": "/demo/catalog#demo-unknown-delivery-fabric",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic outer fabric label: 100% cotton."
+        },
+        "sizeEvidence": {
+          "sourceUrl": "/demo/catalog#demo-unknown-delivery-size",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic listing: the red variant is in stock in size M."
+        },
+        "sizeChartUrl": null,
+        "deliveryEvidence": {
+          "sourceUrl": "/demo/catalog#demo-unknown-delivery-delivery",
+          "checkedAt": "2026-11-27T12:00:00Z",
+          "note": "Synthetic listing: delivery requires a postal code."
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+@use '../styles' as t;
+
+.header {
+  background: t.$bg-surface;
+  border-bottom: 1px solid t.$border-color;
+}
+
+.headerInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: t.$space-3;
+  min-height: 72px;
+  max-width: calc(t.$content-width + 48px);
+  margin: auto;
+  padding-inline: t.$space-5;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: t.$text-primary;
+  font-size: 1.15rem;
+  font-weight: 780;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+
+.brandIcon {
+  @include t.section-icon;
+  width: 36px;
+  height: 36px;
+}
+
+.headerLink {
+  color: t.$text-secondary;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
+
+  &:hover { color: t.$accent-hover; text-decoration: underline; }
+}
+
+.main {
+  background: radial-gradient(ellipse 620px 420px at 50% 365px, #f6e9ee 0%, transparent 100%);
+}
+
+.hero {
+  width: min(100%, calc(t.$content-width + 48px));
+  margin: auto;
+  padding: t.$section-padding t.$space-5;
+
+  h1 {
+    margin: t.$space-4 auto;
+    font-size: clamp(2.5rem, 5.8vw, 5.1rem);
+    line-height: 0.99;
+    text-align: center;
+
+    em { color: t.$accent-hover; font-style: normal; }
+  }
+}
+
+.coverage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: t.$space-2;
+  color: t.$accent-hover;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.intro {
+  max-width: 520px;
+  margin: t.$space-5 auto 0;
+  color: t.$text-secondary;
+  font-size: clamp(1rem, 1.6vw, 1.13rem);
+  text-align: center;
+}
+
+@include t.below(720px) {
+  .hero { padding: 64px t.$space-4; }
+  .headerInner { min-height: 60px; padding-inline: t.$space-4; }
+}
+
+@include t.below(500px) {
+  .heroBreak { display: none; }
+}
