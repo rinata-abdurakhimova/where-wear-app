@@ -3,6 +3,9 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
   margin: 0;
   background: t.$bg-base;
   color: t.$text-primary;

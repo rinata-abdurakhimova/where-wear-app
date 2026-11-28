@@ -1,0 +1,18 @@
+@use '../styles' as t;
+
+.page {
+  width: min(100%, calc(t.$content-width + 48px));
+  margin-inline: auto;
+  padding: t.$space-7 t.$space-5 t.$section-padding;
+
+  h1 { font-size: clamp(2.25rem, 5vw, 3.5rem); }
+}
+
+.intro {
+  margin-top: t.$space-2;
+  color: t.$text-secondary;
+}
+
+@include t.below(720px) {
+  .page { padding: t.$space-6 t.$space-4 64px; }
+}

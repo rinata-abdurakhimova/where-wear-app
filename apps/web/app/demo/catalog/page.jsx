@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import catalog from '../../../fixtures/catalog.json';
 import { formatDate, formatPrice } from '../../../lib/format';
 import styles from './page.module.scss';
@@ -7,7 +8,7 @@ export const metadata = { title: 'Demo catalog — WhereWear' };
 export default function DemoCatalog() {
   return (
     <main className={styles.catalog}>
-      <a href="/">← Back to search</a>
+      <Link href="/search">← Back to search</Link>
       <h1>Demo catalog</h1>
       <p>These synthetic listings show how WhereWear presents size, composition, and delivery evidence.</p>
       <p>Catalog snapshot <time dateTime={catalog.snapshotAt}>{formatDate(catalog.snapshotAt)}</time></p>
