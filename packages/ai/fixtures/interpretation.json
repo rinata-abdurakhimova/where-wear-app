@@ -1,0 +1,58 @@
+{
+  "demo": {
+    "query": "Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.",
+    "result": {
+      "requirements": {
+        "size": "M",
+        "color": "red",
+        "maxPriceMinor": 250000,
+        "fabric": { "fiber": "cotton", "minPercent": 100 }
+      },
+      "preferences": ["relaxed fit"],
+      "warnings": []
+    }
+  },
+  "photoOnly": {
+    "reference": true,
+    "result": {
+      "requirements": {},
+      "preferences": ["red", "ribbed"],
+      "warnings": ["Demo mode: these photo preferences are sample values."]
+    }
+  },
+  "missingCurrency": {
+    "query": "Find a sweater under 2500.",
+    "aliases": ["under 2500", "sweater under 2500", "a sweater under 2500"],
+    "result": {
+      "requirements": {},
+      "preferences": [],
+      "warnings": ["Specify the budget currency in UAH."]
+    }
+  },
+  "missingFiberPercent": {
+    "query": "Find a cotton sweater.",
+    "aliases": ["cotton sweater", "a cotton sweater"],
+    "result": {
+      "requirements": {},
+      "preferences": [],
+      "warnings": ["Specify the minimum cotton percentage."]
+    }
+  },
+  "alternativeColors": {
+    "query": "Find a red or burgundy sweater.",
+    "aliases": ["red or burgundy", "red or burgundy sweater", "a red or burgundy sweater"],
+    "result": {
+      "requirements": {},
+      "preferences": [],
+      "warnings": ["Choose one color for the required color filter."]
+    }
+  },
+  "unsupportedCurrency": {
+    "query": "Find a sweater up to 50 USD.",
+    "result": {
+      "requirements": {},
+      "preferences": [],
+      "warnings": ["USD is unsupported. Enter the budget in UAH."]
+    }
+  }
+}
