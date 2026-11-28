@@ -1,4 +1,5 @@
 import { ArrowUpRight, BadgeCheck, CalendarDays, LoaderCircle, Search, Shirt } from 'lucide-react';
+import catalog from '../fixtures/catalog.json';
 import { formatDate, formatPrice } from '../lib/format';
 import styles from './Results.module.scss';
 
@@ -11,6 +12,27 @@ const exclusionLabels = {
   delivery_unavailable: 'Delivery unavailable',
   delivery_unknown: 'Delivery unverified',
 };
+
+const demoListings = new Map(catalog.variants.map(({ result }) => [result.variantId, result]));
+const demoSource = /^https:\/\/demo-store-[ab]\.example\.com\//;
+
+function demoEvidenceLink(evidence, localEvidence) {
+  if (!localEvidence || !demoSource.test(evidence?.sourceUrl)) return evidence;
+  return { ...evidence, sourceUrl: localEvidence.sourceUrl };
+}
+
+function displayListing(result) {
+  const local = demoListings.get(result.variantId);
+  if (!local || !demoSource.test(result.productUrl)) return result;
+  return {
+    ...result,
+    productUrl: local.productUrl,
+    imageUrl: result.imageUrl ?? local.imageUrl,
+    sizeEvidence: demoEvidenceLink(result.sizeEvidence, local.sizeEvidence),
+    compositionEvidence: demoEvidenceLink(result.compositionEvidence, local.compositionEvidence),
+    deliveryEvidence: demoEvidenceLink(result.deliveryEvidence, local.deliveryEvidence),
+  };
+}
 
 function Evidence({ label, evidence }) {
   if (!evidence) return null;
@@ -91,7 +113,7 @@ export default function Results({ headingRef, response, sample, loading, support
               <h3>No matches for these filters</h3>
               <p>Try raising your budget, changing a required filter, or selecting more stores.</p>
             </div>
-          ) : response.results.map((result) => <ProductCard key={result.variantId} result={result} />)}
+          ) : response.results.map((result) => <ProductCard key={result.variantId} result={displayListing(result)} />)}
           {exclusions.length > 0 && (
             <section className={styles.exclusions} aria-labelledby="exclusion-title">
               <h3 id="exclusion-title">Why other variants were excluded</h3>

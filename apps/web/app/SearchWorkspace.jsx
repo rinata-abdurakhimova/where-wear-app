@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import {
-  demoPreferences, demoQuery, demoRequirements, demoResults, interpretRequest,
+  demoPreferences, demoQuery, demoRequirements, interpretRequest,
   listStores, maxPhotoBytes, photoTypes, searchMatches, unsupportedDestination,
-} from '../lib/demo-client';
+} from '../lib/search-client';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
 
@@ -72,7 +72,8 @@ export default function SearchWorkspace() {
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
   const [photoError, setPhotoError] = useState('');
-  const [response, setResponse] = useState(demoResults);
+  const [response, setResponse] = useState(null);
+  const [exampleResponse, setExampleResponse] = useState(null);
   const [sample, setSample] = useState(true);
   const [operation, setOperation] = useState('');
   const [error, setError] = useState('');
@@ -91,6 +92,20 @@ export default function SearchWorkspace() {
     });
     return () => { active = false; };
   }, [country, storeRequest]);
+
+  useEffect(() => {
+    if (!sample || !stores?.length) return;
+    const controller = new AbortController();
+    searchMatches({
+      country, currency: 'UAH', storeIds: stores.map(({ id }) => id),
+      requirements: demoRequirements, preferences: demoPreferences,
+    }, { signal: controller.signal }).then((example) => {
+      if (!controller.signal.aborted) setExampleResponse(example);
+    }).catch(() => {
+      if (!controller.signal.aborted) setSample(false);
+    });
+    return () => controller.abort();
+  }, [country, sample, stores]);
 
   useEffect(() => {
     if (!photo) return;
@@ -290,7 +305,7 @@ export default function SearchWorkspace() {
         </form>
         <p className={styles.srOnly} role="status">{operation === 'interpret' ? 'Reviewing request.' : ''}</p>
       </section>
-      <Results headingRef={resultsHeading} response={response} sample={sample}
+      <Results headingRef={resultsHeading} response={sample ? exampleResponse : response} sample={sample}
         loading={operation === 'search'} supported={supported} />
     </div>
   );
