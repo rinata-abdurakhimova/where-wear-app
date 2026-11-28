@@ -45,6 +45,13 @@ describe('parseComposition', () => {
     assert.equal(parseComposition('50% cotton, 50% mystery fiber'), null);
     assert.equal(parseComposition(''), null);
   });
+
+  it('distinguishes Ukrainian decimal commas from fiber separators', () => {
+    assert.deepEqual(parseComposition('Основна тканина: 97,5% бавовна,2,5% еластан'), [
+      { fiber: 'cotton', percent: 97.5 },
+      { fiber: 'elastane', percent: 2.5 }
+    ]);
+  });
 });
 
 describe('term normalization', () => {

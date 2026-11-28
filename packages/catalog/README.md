@@ -63,8 +63,10 @@ Each level (store, product, variant) can list delivery statements per country. T
 | Confirmation without source URL, date, or note | `unknown`, evidence `null` |
 | Coverage limited to a city, postal code, or other condition | `unknown`, scope `restricted`, restriction text kept in `restrictions` |
 | Statements that disagree | `unknown`, with a note that names the conflicting sources |
-| Store policy that does not cover the product's category | `unknown` at product level |
+| Store confirmation with no applicable category coverage | `unknown` at product level |
 | No record at any level | `unknown` from `resolveDelivery` |
+
+Set `coversCategories` on a store confirmation to the documented product categories. When a store has policies for different categories, only applicable policies can supply the product's confirmation and evidence.
 
 ## Snapshot provenance
 

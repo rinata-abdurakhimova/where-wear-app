@@ -1,6 +1,7 @@
 import {
   normalizeColor,
   normalizeDeliveryByCountry,
+  normalizeDeliveryRule,
   normalizeDescriptor,
   normalizeStock,
   parseComposition,
@@ -11,15 +12,20 @@ const CURRENCY = 'UAH';
 
 /**
  * A store-level confirmation applies to a product only when the cited policy
- * covers the product's category. Otherwise record unknown at product level.
+ * covers the product's category. When the available records differ by
+ * category, carry the applicable decision and evidence on the product.
  */
 function applyStoreCoverage(storeRules, product, productDelivery) {
   for (const [country, records] of Object.entries(storeRules ?? {})) {
-    if (productDelivery[country]) continue;
-    const covers = records.flatMap((record) => record.coversCategories ?? []);
-    if (covers.length > 0 && !covers.includes(product.category)) {
-      productDelivery[country] = { status: 'unknown', scope: 'country', evidence: null };
-    }
+    if (productDelivery[country] || records.length === 0) continue;
+    const applicable = records.filter(({ coversCategories, status, restriction }) =>
+      coversCategories
+        ? coversCategories.includes(product.category)
+        : status !== 'confirmed' || Boolean(restriction)
+    );
+    if (applicable.length === records.length) continue;
+    productDelivery[country] = normalizeDeliveryRule(applicable) ??
+      { status: 'unknown', scope: 'country', evidence: null };
   }
   return productDelivery;
 }

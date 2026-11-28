@@ -115,7 +115,9 @@ export function parsePriceMinor(label) {
  */
 export function parseComposition(label) {
   if (typeof label !== 'string' || !label.trim()) return null;
-  const parts = label.replace(COMPOSITION_PREFIX, '').split(/[,;/]/u).map((part) => part.trim());
+  // A comma between digits belongs to the percentage rather than the separator.
+  const parts = label.replace(COMPOSITION_PREFIX, '').split(/[;/]|(?<!\d),|,(?!\d)/u)
+    .map((part) => part.trim());
   const totals = new Map();
 
   for (const part of parts) {

@@ -82,6 +82,7 @@ export function validateCatalog(catalog) {
   const variantIds = new Set();
   for (const [index, product] of catalog.products.entries()) {
     const path = `products[${index}]`;
+    if (typeof product.id !== 'string' || !product.id.trim()) errors.push(`${path}.id is required.`);
     if (productIds.has(product.id)) errors.push(`${path}.id "${product.id}" is duplicated.`);
     productIds.add(product.id);
     if (!storeIds.has(product.storeId)) errors.push(`${path}.storeId "${product.storeId}" is unknown.`);
@@ -104,6 +105,7 @@ export function validateCatalog(catalog) {
     }
     for (const [variantIndex, variant] of product.variants.entries()) {
       const variantPath = `${path}.variants[${variantIndex}]`;
+      if (typeof variant.id !== 'string' || !variant.id.trim()) errors.push(`${variantPath}.id is required.`);
       if (variantIds.has(variant.id)) errors.push(`${variantPath}.id "${variant.id}" is duplicated.`);
       variantIds.add(variant.id);
       if (typeof variant.size !== 'string' || !variant.size.trim()) errors.push(`${variantPath}.size is required.`);

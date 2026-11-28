@@ -52,6 +52,21 @@ describe('committed snapshot', () => {
   });
 });
 
+describe('catalog validation', () => {
+  it('requires nonblank string product and variant IDs', async () => {
+    const catalog = await loadCatalog();
+    const [product] = catalog.products;
+    delete product.id;
+    product.variants[0].id = ' ';
+    product.variants[1].id = 42;
+    assert.deepEqual(validateCatalog(catalog), [
+      'products[0].id is required.',
+      'products[0].variants[0].id is required.',
+      'products[0].variants[1].id is required.'
+    ]);
+  });
+});
+
 describe('demo dataset', () => {
   it('contains a red 100% cotton M sweater in stock at or below 2,500 UAH with confirmed delivery', async () => {
     const catalog = await loadCatalog();
@@ -115,6 +130,30 @@ describe('demo dataset', () => {
 });
 
 describe('store policy coverage', () => {
+  it('requires explicit category coverage before inheriting a store confirmation', async () => {
+    const source = await readJson(new URL('demo-knit-ua.json', sourcesDir));
+    delete source.store.deliveryRules.UA[0].coversCategories;
+    const snapshot = buildSnapshot({ snapshotAt: '2026-11-28T10:00:00Z' }, [source]);
+    const { variant, product, store } = findVariant(snapshot, 'dku-relaxed-rib-cotton-red-m');
+    assert.equal(resolveDelivery('UA', variant, product, store).status, 'unknown');
+  });
+
+  it('uses evidence from the policy that covers the product category', async () => {
+    const source = await readJson(new URL('demo-knit-ua.json', sourcesDir));
+    const [sweaterPolicy] = source.store.deliveryRules.UA;
+    source.store.deliveryRules.UA.unshift({
+      ...sweaterPolicy,
+      coversCategories: ['accessory'],
+      sourceUrl: 'https://demo-knit-ua.example/accessory-shipping',
+      note: 'Accessories ship to Ukraine.'
+    });
+    const snapshot = buildSnapshot({ snapshotAt: '2026-11-28T10:00:00Z' }, [source]);
+    const { variant, product, store } = findVariant(snapshot, 'dku-relaxed-rib-cotton-red-m');
+    const delivery = resolveDelivery('UA', variant, product, store);
+    assert.equal(delivery.status, 'confirmed');
+    assert.equal(delivery.evidence.sourceUrl, sweaterPolicy.sourceUrl);
+  });
+
   it('does not apply a store confirmation to a category the policy does not cover', () => {
     const snapshot = buildSnapshot({ snapshotAt: '2026-11-28T10:00:00Z' }, [{
       store: {
