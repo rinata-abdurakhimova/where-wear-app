@@ -10,12 +10,16 @@
 
 ## Monday tasks
 
-- [ ] Implement an import or normalization script and `loadCatalog()` returning `{ snapshotAt, stores, products }`. Keep the reproducible snapshot in the module and use UAH minor units.
-- [ ] Normalize product titles, colors, and fiber names into English for the catalog. Preserve retailer names, original source URLs, size labels, exact fiber percentages, and documented prices and stock. Write short English evidence notes with UTC check dates. Include size-chart and image URLs where available and permitted.
-- [ ] Model store-, product-, and variant-level delivery rules for `UA`. Include the source URL and check date for evidence, capture restrictions, and represent unavailable and unknown explicitly.
-- [ ] Provide a small demo dataset across two stores. Include a red 100% cotton sweater in stock in M at or below 2,500 UAH with confirmed delivery. Add separate blend, unavailable-delivery, and unknown-delivery cases that would otherwise pass the relevant earlier checks. Label which examples are synthetic and record the snapshot date.
-- [ ] Document the source and provenance for each snapshot, the data refresh or rebuild command, and any missing coverage. Keep example records and source notes in English.
+- [x] Implement an import or normalization script and `loadCatalog()` returning `{ snapshotAt, stores, products }`. Keep the reproducible snapshot in the module and use UAH minor units.
+- [x] Normalize product titles, colors, and fiber names into English for the catalog. Preserve retailer names, original source URLs, size labels, exact fiber percentages, and documented prices and stock. Write short English evidence notes with UTC check dates. Include size-chart and image URLs where available and permitted.
+- [x] Model store-, product-, and variant-level delivery rules for `UA`. Include the source URL and check date for evidence, capture restrictions, and represent unavailable and unknown explicitly.
+- [x] Provide a small demo dataset across two stores. Include a red 100% cotton sweater in stock in M at or below 2,500 UAH with confirmed delivery. Add separate blend, unavailable-delivery, and unknown-delivery cases that would otherwise pass the relevant earlier checks. Label which examples are synthetic and record the snapshot date.
+- [x] Document the source and provenance for each snapshot, the data refresh or rebuild command, and any missing coverage. Keep example records and source notes in English.
 
 ## Handoff
 
 Point Uliana to `loadCatalog()`, the snapshot path, and the import command. List the example variant IDs and expected demo outcomes. The team joins your loader to the API after Monday.
+
+## Delivered
+
+The catalog module, snapshot, rebuild command, demo variant IDs, and expected outcomes are documented in [`packages/catalog/README.md`](../../packages/catalog/README.md). Both demo stores are synthetic and labeled as such.
