@@ -22,6 +22,13 @@ test('the text demo preserves explicit requirements and uses fixture mode withou
   assert.deepEqual(await interpretQuery({ query: demoQuery }, { provider: 'fixture' }), expected);
 });
 
+test('an unknown fixture query leaves criteria empty and recommends manual filters', async () => {
+  const result = await interpretQuery({ query: 'Find a striped cashmere cardigan.' });
+  assert.deepEqual(result.requirements, {});
+  assert.deepEqual(result.preferences, []);
+  assert.match(result.warnings[0], /set your filters manually/i);
+});
+
 test('a photo can add style preferences without changing explicit text requirements', async () => {
   const result = await interpretQuery({ query: demoQuery, reference });
   assert.deepEqual(result.requirements, demoRequirements);
@@ -41,8 +48,21 @@ test('an input requires at least a nonblank query or a photo', async () => {
   await assert.rejects(interpretQuery({ query: '   ' }), TypeError);
 });
 
+test('a non-string query is rejected even when a photo is present', async () => {
+  await assert.rejects(interpretQuery({ query: 42, reference }), {
+    name: 'TypeError', message: 'The query must be text.'
+  });
+});
+
+test('an unsupported provider is rejected', async () => {
+  await assert.rejects(interpretQuery({ query: demoQuery }, { provider: 'unknown' }), {
+    ...unavailable, message: 'Set a supported interpretation provider.'
+  });
+});
+
 const maxReferenceBytes = 5 * 1024 * 1024;
 for (const [label, invalidReference] of [
+  ['a null reference', null],
   ['empty bytes', { ...reference, bytes: Buffer.alloc(0) }],
   ['unsupported MIME type', { ...reference, mimeType: 'image/gif' }],
   ['over 5 MiB', { ...reference, bytes: Buffer.alloc(maxReferenceBytes + 1) }]
@@ -189,6 +209,7 @@ test('zero and 100 are valid fiber percentage boundaries, and price may be zero'
 });
 
 const invalidRequirements = [
+  ['a blank size', { size: '   ' }],
   ['uppercase color', { color: 'Red' }],
   ['uppercase fiber', { fabric: { fiber: 'Cotton', minPercent: 100 } }],
   ['fractional price', { maxPriceMinor: 250000.5 }],
