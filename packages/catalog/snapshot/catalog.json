@@ -1,0 +1,448 @@
+{
+  "snapshotAt": "2026-11-28T10:00:00Z",
+  "description": "WhereWear Monday demo snapshot: sweaters from two synthetic stores, delivery destination UA, prices in UAH.",
+  "provenance": [
+    {
+      "storeId": "demo-knit-ua",
+      "sourceLanguage": "uk",
+      "synthetic": true,
+      "note": "Synthetic demo store. Product and shipping pages are modeled on typical Ukrainian-language retailer pages. All facts, prices, and URLs are invented for the demo."
+    },
+    {
+      "storeId": "demo-nordic-wool",
+      "sourceLanguage": "en",
+      "synthetic": true,
+      "note": "Synthetic demo store. Pages are modeled on a cross-border knitwear retailer that ships to Ukraine with product exceptions. All facts, prices, and URLs are invented for the demo."
+    }
+  ],
+  "stores": [
+    {
+      "id": "demo-knit-ua",
+      "name": "Demo Knit UA",
+      "homepageUrl": "https://demo-knit-ua.example",
+      "synthetic": true,
+      "deliveryByCountry": {
+        "UA": {
+          "status": "confirmed",
+          "scope": "country",
+          "evidence": {
+            "sourceUrl": "https://demo-knit-ua.example/dostavka",
+            "checkedAt": "2026-11-28T09:00:00Z",
+            "note": "Synthetic shipping page: sweaters and knitwear ship anywhere in Ukraine by Nova Poshta."
+          }
+        }
+      }
+    },
+    {
+      "id": "demo-nordic-wool",
+      "name": "Demo Nordic Wool",
+      "homepageUrl": "https://demo-nordic-wool.example",
+      "synthetic": true,
+      "deliveryByCountry": {
+        "UA": {
+          "status": "confirmed",
+          "scope": "country",
+          "evidence": {
+            "sourceUrl": "https://demo-nordic-wool.example/shipping",
+            "checkedAt": "2026-11-28T09:30:00Z",
+            "note": "Synthetic shipping page: knitwear ships to Ukraine by courier, except items marked EU-only."
+          }
+        }
+      }
+    }
+  ],
+  "products": [
+    {
+      "id": "dku-relaxed-rib-cotton",
+      "storeId": "demo-knit-ua",
+      "title": "Relaxed ribbed cotton sweater",
+      "sourceTitle": "Светр вільного крою в рубчик, 100% бавовна",
+      "productUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+      "imageUrl": null,
+      "composition": [
+        {
+          "fiber": "cotton",
+          "percent": 100
+        }
+      ],
+      "compositionEvidence": {
+        "sourceUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+        "checkedAt": "2026-11-28T09:05:00Z",
+        "note": "Synthetic product page: the outer fabric is listed as 100% cotton."
+      },
+      "sizeChartUrl": "https://demo-knit-ua.example/tablytsia-rozmiriv",
+      "styleTags": [
+        "relaxed fit",
+        "ribbed"
+      ],
+      "synthetic": true,
+      "deliveryByCountry": {},
+      "variants": [
+        {
+          "id": "dku-relaxed-rib-cotton-red-m",
+          "size": "M",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 219900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+            "checkedAt": "2026-11-28T09:05:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size M at 2,199 UAH."
+          },
+          "deliveryByCountry": {}
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-red-s",
+          "size": "S",
+          "color": "red",
+          "inStock": false,
+          "priceMinor": 219900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+            "checkedAt": "2026-11-28T09:05:00Z",
+            "note": "Synthetic product page: the red variant in size S is listed as out of stock."
+          },
+          "deliveryByCountry": {}
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-red-l",
+          "size": "L",
+          "color": "red",
+          "inStock": null,
+          "priceMinor": 219900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+            "checkedAt": "2026-11-28T09:05:00Z",
+            "note": "Synthetic product page: size L is shown for the red variant without a stock status."
+          },
+          "deliveryByCountry": {}
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-red-xl",
+          "size": "XL",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 219900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+            "checkedAt": "2026-11-28T09:05:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size XL."
+          },
+          "deliveryByCountry": {}
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-cream-m",
+          "size": "M",
+          "color": "cream",
+          "inStock": true,
+          "priceMinor": 219900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+            "checkedAt": "2026-11-28T09:05:00Z",
+            "note": "Synthetic product page: the cream (milk white) variant is listed in stock in size M."
+          },
+          "deliveryByCountry": {}
+        }
+      ]
+    },
+    {
+      "id": "dku-rib-cotton-wool",
+      "storeId": "demo-knit-ua",
+      "title": "Ribbed cotton-wool sweater",
+      "sourceTitle": "Светр у рубчик з бавовни та вовни",
+      "productUrl": "https://demo-knit-ua.example/svetry/rib-cotton-wool",
+      "imageUrl": null,
+      "composition": [
+        {
+          "fiber": "cotton",
+          "percent": 80
+        },
+        {
+          "fiber": "wool",
+          "percent": 20
+        }
+      ],
+      "compositionEvidence": {
+        "sourceUrl": "https://demo-knit-ua.example/svetry/rib-cotton-wool",
+        "checkedAt": "2026-11-28T09:10:00Z",
+        "note": "Synthetic product page: the outer fabric is listed as 80% cotton and 20% wool."
+      },
+      "sizeChartUrl": "https://demo-knit-ua.example/tablytsia-rozmiriv",
+      "styleTags": [
+        "ribbed"
+      ],
+      "synthetic": true,
+      "deliveryByCountry": {},
+      "variants": [
+        {
+          "id": "dku-rib-cotton-wool-red-m",
+          "size": "M",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 189900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/rib-cotton-wool",
+            "checkedAt": "2026-11-28T09:10:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size M at 1,899 UAH."
+          },
+          "deliveryByCountry": {}
+        }
+      ]
+    },
+    {
+      "id": "dku-cotton-blend-unlabeled",
+      "storeId": "demo-knit-ua",
+      "title": "Classic cotton-blend sweater",
+      "sourceTitle": "Светр з бавовною, класичний крій",
+      "productUrl": "https://demo-knit-ua.example/svetry/cotton-blend-classic",
+      "imageUrl": null,
+      "composition": null,
+      "compositionEvidence": {
+        "sourceUrl": "https://demo-knit-ua.example/svetry/cotton-blend-classic",
+        "checkedAt": "2026-11-28T09:15:00Z",
+        "note": "Synthetic product page: the label says cotton with other fibers and gives no percentages."
+      },
+      "sizeChartUrl": null,
+      "styleTags": [],
+      "synthetic": true,
+      "deliveryByCountry": {},
+      "variants": [
+        {
+          "id": "dku-cotton-blend-unlabeled-red-m",
+          "size": "M",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 199900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/cotton-blend-classic",
+            "checkedAt": "2026-11-28T09:15:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size M at 1,999 UAH."
+          },
+          "deliveryByCountry": {}
+        }
+      ]
+    },
+    {
+      "id": "dku-oversized-cotton",
+      "storeId": "demo-knit-ua",
+      "title": "Oversized cotton sweater",
+      "sourceTitle": "Светр оверсайз зі 100% бавовни",
+      "productUrl": "https://demo-knit-ua.example/svetry/oversized-cotton",
+      "imageUrl": null,
+      "composition": [
+        {
+          "fiber": "cotton",
+          "percent": 100
+        }
+      ],
+      "compositionEvidence": {
+        "sourceUrl": "https://demo-knit-ua.example/svetry/oversized-cotton",
+        "checkedAt": "2026-11-28T09:20:00Z",
+        "note": "Synthetic product page: the fabric is listed as 100% cotton."
+      },
+      "sizeChartUrl": "https://demo-knit-ua.example/tablytsia-rozmiriv",
+      "styleTags": [
+        "oversized"
+      ],
+      "synthetic": true,
+      "deliveryByCountry": {},
+      "variants": [
+        {
+          "id": "dku-oversized-cotton-red-m",
+          "size": "M",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 289900,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-knit-ua.example/svetry/oversized-cotton",
+            "checkedAt": "2026-11-28T09:20:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size M at 2,899 UAH."
+          },
+          "deliveryByCountry": {}
+        }
+      ]
+    },
+    {
+      "id": "dnw-classic-crew-cotton",
+      "storeId": "demo-nordic-wool",
+      "title": "Classic cotton crew sweater",
+      "sourceTitle": "Classic Crew Sweater — Organic Cotton",
+      "productUrl": "https://demo-nordic-wool.example/products/classic-crew-cotton",
+      "imageUrl": null,
+      "composition": [
+        {
+          "fiber": "cotton",
+          "percent": 100
+        }
+      ],
+      "compositionEvidence": {
+        "sourceUrl": "https://demo-nordic-wool.example/products/classic-crew-cotton",
+        "checkedAt": "2026-11-28T09:35:00Z",
+        "note": "Synthetic product page: the outer fabric is listed as 100% organic cotton."
+      },
+      "sizeChartUrl": "https://demo-nordic-wool.example/size-guide",
+      "styleTags": [
+        "crew neck",
+        "regular fit"
+      ],
+      "synthetic": true,
+      "deliveryByCountry": {
+        "UA": {
+          "status": "unavailable",
+          "scope": "country",
+          "evidence": {
+            "sourceUrl": "https://demo-nordic-wool.example/products/classic-crew-cotton",
+            "checkedAt": "2026-11-28T09:35:00Z",
+            "note": "Synthetic product page: this item is marked EU-only and does not ship to Ukraine."
+          }
+        }
+      },
+      "variants": [
+        {
+          "id": "dnw-classic-crew-cotton-red-m",
+          "size": "M",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 235000,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-nordic-wool.example/products/classic-crew-cotton",
+            "checkedAt": "2026-11-28T09:35:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size M at 2,350 UAH."
+          },
+          "deliveryByCountry": {}
+        }
+      ]
+    },
+    {
+      "id": "dnw-chunky-cotton",
+      "storeId": "demo-nordic-wool",
+      "title": "Chunky cotton sweater",
+      "sourceTitle": "Chunky Knit Sweater — Cotton",
+      "productUrl": "https://demo-nordic-wool.example/products/chunky-cotton",
+      "imageUrl": null,
+      "composition": [
+        {
+          "fiber": "cotton",
+          "percent": 100
+        }
+      ],
+      "compositionEvidence": {
+        "sourceUrl": "https://demo-nordic-wool.example/products/chunky-cotton",
+        "checkedAt": "2026-11-28T09:40:00Z",
+        "note": "Synthetic product page: the fabric is listed as 100% cotton."
+      },
+      "sizeChartUrl": "https://demo-nordic-wool.example/size-guide",
+      "styleTags": [
+        "chunky knit",
+        "relaxed fit"
+      ],
+      "synthetic": true,
+      "deliveryByCountry": {},
+      "variants": [
+        {
+          "id": "dnw-chunky-cotton-red-m",
+          "size": "m",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 245000,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-nordic-wool.example/products/chunky-cotton",
+            "checkedAt": "2026-11-28T09:40:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size m at 2,450 UAH."
+          },
+          "deliveryByCountry": {
+            "UA": {
+              "status": "unknown",
+              "scope": "restricted",
+              "evidence": {
+                "sourceUrl": "https://demo-nordic-wool.example/products/chunky-cotton",
+                "checkedAt": "2026-11-28T09:40:00Z",
+                "note": "Synthetic product page: the red variant ships to Ukraine only for Kyiv postal codes."
+              },
+              "restrictions": [
+                "Kyiv addresses only (postal codes 01001–04999)."
+              ]
+            }
+          }
+        },
+        {
+          "id": "dnw-chunky-cotton-navy-m",
+          "size": "m",
+          "color": "navy",
+          "inStock": true,
+          "priceMinor": 245000,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-nordic-wool.example/products/chunky-cotton",
+            "checkedAt": "2026-11-28T09:40:00Z",
+            "note": "Synthetic product page: the navy variant is listed in stock in size m at 2,450 UAH."
+          },
+          "deliveryByCountry": {}
+        }
+      ]
+    },
+    {
+      "id": "dnw-waffle-cotton",
+      "storeId": "demo-nordic-wool",
+      "title": "Waffle-knit cotton sweater",
+      "sourceTitle": "Waffle Knit Sweater",
+      "productUrl": "https://demo-nordic-wool.example/products/waffle-cotton",
+      "imageUrl": null,
+      "composition": [
+        {
+          "fiber": "cotton",
+          "percent": 100
+        }
+      ],
+      "compositionEvidence": {
+        "sourceUrl": "https://demo-nordic-wool.example/products/waffle-cotton",
+        "checkedAt": "2026-11-28T09:45:00Z",
+        "note": "Synthetic product page: the fabric is listed as 100% cotton."
+      },
+      "sizeChartUrl": null,
+      "styleTags": [
+        "waffle knit",
+        "relaxed fit"
+      ],
+      "synthetic": true,
+      "deliveryByCountry": {
+        "UA": {
+          "status": "unknown",
+          "scope": "country",
+          "evidence": {
+            "sourceUrl": "https://demo-nordic-wool.example/shipping/countries",
+            "checkedAt": "2026-11-28T09:45:00Z",
+            "note": "Sources conflict about delivery (confirmed vs. unavailable): https://demo-nordic-wool.example/shipping/countries, https://demo-nordic-wool.example/products/waffle-cotton."
+          },
+          "conflict": true
+        }
+      },
+      "variants": [
+        {
+          "id": "dnw-waffle-cotton-red-m",
+          "size": "M",
+          "color": "red",
+          "inStock": true,
+          "priceMinor": 229000,
+          "currency": "UAH",
+          "sizeEvidence": {
+            "sourceUrl": "https://demo-nordic-wool.example/products/waffle-cotton",
+            "checkedAt": "2026-11-28T09:45:00Z",
+            "note": "Synthetic product page: the red variant is listed in stock in size M at 2,290 UAH."
+          },
+          "deliveryByCountry": {}
+        }
+      ]
+    }
+  ]
+}

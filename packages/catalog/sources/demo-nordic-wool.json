@@ -1,0 +1,153 @@
+{
+  "store": {
+    "id": "demo-nordic-wool",
+    "name": "Demo Nordic Wool",
+    "homepageUrl": "https://demo-nordic-wool.example",
+    "language": "en",
+    "synthetic": true,
+    "provenance": "Synthetic demo store. Pages are modeled on a cross-border knitwear retailer that ships to Ukraine with product exceptions. All facts, prices, and URLs are invented for the demo.",
+    "deliveryRules": {
+      "UA": [
+        {
+          "status": "confirmed",
+          "coversCategories": ["sweater"],
+          "sourceUrl": "https://demo-nordic-wool.example/shipping",
+          "checkedAt": "2026-11-28T09:30:00Z",
+          "original": "We ship knitwear to Ukraine by international courier, except for items marked EU-only.",
+          "note": "Synthetic shipping page: knitwear ships to Ukraine by courier, except items marked EU-only."
+        }
+      ]
+    }
+  },
+  "products": [
+    {
+      "id": "dnw-classic-crew-cotton",
+      "category": "sweater",
+      "sourceTitle": "Classic Crew Sweater — Organic Cotton",
+      "title": "Classic cotton crew sweater",
+      "productUrl": "https://demo-nordic-wool.example/products/classic-crew-cotton",
+      "imageUrl": null,
+      "sizeChartUrl": "https://demo-nordic-wool.example/size-guide",
+      "descriptors": ["crew neck", "regular fit"],
+      "composition": {
+        "label": "Outer: 100% organic cotton",
+        "checkedAt": "2026-11-28T09:35:00Z",
+        "note": "Synthetic product page: the outer fabric is listed as 100% organic cotton."
+      },
+      "deliveryRules": {
+        "UA": [
+          {
+            "status": "unavailable",
+            "sourceUrl": "https://demo-nordic-wool.example/products/classic-crew-cotton",
+            "checkedAt": "2026-11-28T09:35:00Z",
+            "original": "EU-only item. This product cannot be shipped outside the European Union.",
+            "note": "Synthetic product page: this item is marked EU-only and does not ship to Ukraine."
+          }
+        ]
+      },
+      "variants": [
+        {
+          "id": "dnw-classic-crew-cotton-red-m",
+          "sizeLabel": "M",
+          "colorLabel": "Red",
+          "stockLabel": "In stock",
+          "priceLabel": "2 350 UAH",
+          "checkedAt": "2026-11-28T09:35:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size M at 2,350 UAH."
+        }
+      ]
+    },
+    {
+      "id": "dnw-chunky-cotton",
+      "category": "sweater",
+      "sourceTitle": "Chunky Knit Sweater — Cotton",
+      "title": "Chunky cotton sweater",
+      "productUrl": "https://demo-nordic-wool.example/products/chunky-cotton",
+      "imageUrl": null,
+      "sizeChartUrl": "https://demo-nordic-wool.example/size-guide",
+      "descriptors": ["chunky knit", "relaxed fit"],
+      "composition": {
+        "label": "100% cotton",
+        "checkedAt": "2026-11-28T09:40:00Z",
+        "note": "Synthetic product page: the fabric is listed as 100% cotton."
+      },
+      "deliveryRules": {},
+      "variants": [
+        {
+          "id": "dnw-chunky-cotton-red-m",
+          "sizeLabel": "m",
+          "colorLabel": "Red",
+          "stockLabel": "In stock",
+          "priceLabel": "2 450 UAH",
+          "checkedAt": "2026-11-28T09:40:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size m at 2,450 UAH.",
+          "deliveryRules": {
+            "UA": [
+              {
+                "status": "confirmed",
+                "restriction": "Kyiv addresses only (postal codes 01001–04999).",
+                "sourceUrl": "https://demo-nordic-wool.example/products/chunky-cotton",
+                "checkedAt": "2026-11-28T09:40:00Z",
+                "original": "Red colourway: delivery to Ukraine is limited to Kyiv addresses.",
+                "note": "Synthetic product page: the red variant ships to Ukraine only for Kyiv postal codes."
+              }
+            ]
+          }
+        },
+        {
+          "id": "dnw-chunky-cotton-navy-m",
+          "sizeLabel": "m",
+          "colorLabel": "Navy",
+          "stockLabel": "In stock",
+          "priceLabel": "2 450 UAH",
+          "checkedAt": "2026-11-28T09:40:00Z",
+          "note": "Synthetic product page: the navy variant is listed in stock in size m at 2,450 UAH."
+        }
+      ]
+    },
+    {
+      "id": "dnw-waffle-cotton",
+      "category": "sweater",
+      "sourceTitle": "Waffle Knit Sweater",
+      "title": "Waffle-knit cotton sweater",
+      "productUrl": "https://demo-nordic-wool.example/products/waffle-cotton",
+      "imageUrl": null,
+      "sizeChartUrl": null,
+      "descriptors": ["waffle knit", "relaxed fit"],
+      "composition": {
+        "label": "100% cotton",
+        "checkedAt": "2026-11-28T09:45:00Z",
+        "note": "Synthetic product page: the fabric is listed as 100% cotton."
+      },
+      "deliveryRules": {
+        "UA": [
+          {
+            "status": "confirmed",
+            "sourceUrl": "https://demo-nordic-wool.example/shipping/countries",
+            "checkedAt": "2026-11-28T09:45:00Z",
+            "original": "Waffle Knit Sweater — ships to: EU, UK, Ukraine.",
+            "note": "Synthetic country list: the shipping table lists Ukraine for this product."
+          },
+          {
+            "status": "unavailable",
+            "sourceUrl": "https://demo-nordic-wool.example/products/waffle-cotton",
+            "checkedAt": "2026-11-28T09:45:00Z",
+            "original": "Not available for delivery to Ukraine.",
+            "note": "Synthetic product page: the product page says it is not available for delivery to Ukraine."
+          }
+        ]
+      },
+      "variants": [
+        {
+          "id": "dnw-waffle-cotton-red-m",
+          "sizeLabel": "M",
+          "colorLabel": "Red",
+          "stockLabel": "In stock",
+          "priceLabel": "2 290 UAH",
+          "checkedAt": "2026-11-28T09:45:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size M at 2,290 UAH."
+        }
+      ]
+    }
+  ]
+}

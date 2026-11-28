@@ -1,0 +1,8 @@
+{
+  "snapshotAt": "2026-11-28T10:00:00Z",
+  "description": "WhereWear Monday demo snapshot: sweaters from two synthetic stores, delivery destination UA, prices in UAH.",
+  "sources": [
+    "demo-knit-ua.json",
+    "demo-nordic-wool.json"
+  ]
+}

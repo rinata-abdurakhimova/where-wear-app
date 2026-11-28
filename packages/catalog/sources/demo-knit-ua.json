@@ -1,0 +1,168 @@
+{
+  "store": {
+    "id": "demo-knit-ua",
+    "name": "Demo Knit UA",
+    "homepageUrl": "https://demo-knit-ua.example",
+    "language": "uk",
+    "synthetic": true,
+    "provenance": "Synthetic demo store. Product and shipping pages are modeled on typical Ukrainian-language retailer pages. All facts, prices, and URLs are invented for the demo.",
+    "deliveryRules": {
+      "UA": [
+        {
+          "status": "confirmed",
+          "coversCategories": ["sweater"],
+          "sourceUrl": "https://demo-knit-ua.example/dostavka",
+          "checkedAt": "2026-11-28T09:00:00Z",
+          "original": "Доставляємо светри та трикотаж по всій Україні службою «Нова пошта».",
+          "note": "Synthetic shipping page: sweaters and knitwear ship anywhere in Ukraine by Nova Poshta."
+        }
+      ]
+    }
+  },
+  "products": [
+    {
+      "id": "dku-relaxed-rib-cotton",
+      "category": "sweater",
+      "sourceTitle": "Светр вільного крою в рубчик, 100% бавовна",
+      "title": "Relaxed ribbed cotton sweater",
+      "productUrl": "https://demo-knit-ua.example/svetry/relaxed-rib-cotton",
+      "imageUrl": null,
+      "sizeChartUrl": "https://demo-knit-ua.example/tablytsia-rozmiriv",
+      "descriptors": ["вільний крій", "рубчик"],
+      "composition": {
+        "label": "Основна тканина: 100% бавовна",
+        "checkedAt": "2026-11-28T09:05:00Z",
+        "note": "Synthetic product page: the outer fabric is listed as 100% cotton."
+      },
+      "deliveryRules": {},
+      "variants": [
+        {
+          "id": "dku-relaxed-rib-cotton-red-m",
+          "sizeLabel": "M",
+          "colorLabel": "червоний",
+          "stockLabel": "В наявності",
+          "priceLabel": "2 199 грн",
+          "checkedAt": "2026-11-28T09:05:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size M at 2,199 UAH."
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-red-s",
+          "sizeLabel": "S",
+          "colorLabel": "червоний",
+          "stockLabel": "Немає в наявності",
+          "priceLabel": "2 199 грн",
+          "checkedAt": "2026-11-28T09:05:00Z",
+          "note": "Synthetic product page: the red variant in size S is listed as out of stock."
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-red-l",
+          "sizeLabel": "L",
+          "colorLabel": "червоний",
+          "stockLabel": null,
+          "priceLabel": "2 199 грн",
+          "checkedAt": "2026-11-28T09:05:00Z",
+          "note": "Synthetic product page: size L is shown for the red variant without a stock status."
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-red-xl",
+          "sizeLabel": "XL",
+          "colorLabel": "червоний",
+          "stockLabel": "В наявності",
+          "priceLabel": "2 199 грн",
+          "checkedAt": "2026-11-28T09:05:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size XL."
+        },
+        {
+          "id": "dku-relaxed-rib-cotton-cream-m",
+          "sizeLabel": "M",
+          "colorLabel": "молочний",
+          "stockLabel": "В наявності",
+          "priceLabel": "2 199 грн",
+          "checkedAt": "2026-11-28T09:05:00Z",
+          "note": "Synthetic product page: the cream (milk white) variant is listed in stock in size M."
+        }
+      ]
+    },
+    {
+      "id": "dku-rib-cotton-wool",
+      "category": "sweater",
+      "sourceTitle": "Светр у рубчик з бавовни та вовни",
+      "title": "Ribbed cotton-wool sweater",
+      "productUrl": "https://demo-knit-ua.example/svetry/rib-cotton-wool",
+      "imageUrl": null,
+      "sizeChartUrl": "https://demo-knit-ua.example/tablytsia-rozmiriv",
+      "descriptors": ["рубчик"],
+      "composition": {
+        "label": "Основна тканина: 80% бавовна, 20% вовна",
+        "checkedAt": "2026-11-28T09:10:00Z",
+        "note": "Synthetic product page: the outer fabric is listed as 80% cotton and 20% wool."
+      },
+      "deliveryRules": {},
+      "variants": [
+        {
+          "id": "dku-rib-cotton-wool-red-m",
+          "sizeLabel": "M",
+          "colorLabel": "червоний",
+          "stockLabel": "В наявності",
+          "priceLabel": "1 899 грн",
+          "checkedAt": "2026-11-28T09:10:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size M at 1,899 UAH."
+        }
+      ]
+    },
+    {
+      "id": "dku-cotton-blend-unlabeled",
+      "category": "sweater",
+      "sourceTitle": "Светр з бавовною, класичний крій",
+      "title": "Classic cotton-blend sweater",
+      "productUrl": "https://demo-knit-ua.example/svetry/cotton-blend-classic",
+      "imageUrl": null,
+      "sizeChartUrl": null,
+      "descriptors": [],
+      "composition": {
+        "label": "Бавовна з додаванням інших волокон",
+        "checkedAt": "2026-11-28T09:15:00Z",
+        "note": "Synthetic product page: the label says cotton with other fibers and gives no percentages."
+      },
+      "deliveryRules": {},
+      "variants": [
+        {
+          "id": "dku-cotton-blend-unlabeled-red-m",
+          "sizeLabel": "M",
+          "colorLabel": "червоний",
+          "stockLabel": "В наявності",
+          "priceLabel": "1 999 грн",
+          "checkedAt": "2026-11-28T09:15:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size M at 1,999 UAH."
+        }
+      ]
+    },
+    {
+      "id": "dku-oversized-cotton",
+      "category": "sweater",
+      "sourceTitle": "Светр оверсайз зі 100% бавовни",
+      "title": "Oversized cotton sweater",
+      "productUrl": "https://demo-knit-ua.example/svetry/oversized-cotton",
+      "imageUrl": null,
+      "sizeChartUrl": "https://demo-knit-ua.example/tablytsia-rozmiriv",
+      "descriptors": ["оверсайз"],
+      "composition": {
+        "label": "100% бавовна",
+        "checkedAt": "2026-11-28T09:20:00Z",
+        "note": "Synthetic product page: the fabric is listed as 100% cotton."
+      },
+      "deliveryRules": {},
+      "variants": [
+        {
+          "id": "dku-oversized-cotton-red-m",
+          "sizeLabel": "M",
+          "colorLabel": "червоний",
+          "stockLabel": "В наявності",
+          "priceLabel": "2 899 грн",
+          "checkedAt": "2026-11-28T09:20:00Z",
+          "note": "Synthetic product page: the red variant is listed in stock in size M at 2,899 UAH."
+        }
+      ]
+    }
+  ]
+}
