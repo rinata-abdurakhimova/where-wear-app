@@ -1,0 +1,15 @@
+{
+  "name": "@where-wear/ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "exports": "./src/index.js",
+  "scripts": {
+    "demo": "node scripts/demo.js fixture",
+    "demo:gemini": "node --env-file-if-exists=.env scripts/demo.js gemini",
+    "test": "node --test"
+  }
+}
