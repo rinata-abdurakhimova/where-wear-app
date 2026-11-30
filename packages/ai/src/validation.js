@@ -14,6 +14,7 @@ export const interpretationSchema = {
         size: { type: 'string' },
         color: { type: 'string' },
         maxPriceMinor,
+        features: { type: 'array', maxItems: 5, items: { type: 'string' } },
         fabric: {
           type: 'object',
           additionalProperties: false,
@@ -46,11 +47,14 @@ export function isValidInterpretation(result, { query }) {
   if (!hasSchemaKeys(requirements, schema) || !stringList(preferences) || !stringList(warnings)) return false;
   if (!query && Object.keys(requirements).length > 0) return false;
 
-  const { size, color, maxPriceMinor: price, fabric } = requirements;
+  const { size, color, maxPriceMinor: price, fabric, features } = requirements;
   if (Object.hasOwn(requirements, 'size') && !nonblank(size)) return false;
   if (Object.hasOwn(requirements, 'color') && !canonical(color)) return false;
   if (Object.hasOwn(requirements, 'maxPriceMinor') &&
       (!Number.isSafeInteger(price) || price < maxPriceMinor.minimum)) return false;
+  if (Object.hasOwn(requirements, 'features') &&
+      (!Array.isArray(features) || features.length > 5 ||
+       !features.every((feature) => canonical(feature) && feature.length <= 50))) return false;
   if (!Object.hasOwn(requirements, 'fabric')) return true;
 
   return hasSchemaKeys(fabric, schema.properties.fabric) && canonical(fabric.fiber) &&

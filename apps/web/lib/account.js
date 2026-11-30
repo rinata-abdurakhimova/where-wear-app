@@ -89,7 +89,9 @@ export function readStoreUrl(value) {
   if (!address) throw new Error('Enter a store website.');
   try {
     const url = new URL(/^[\w+.-]+:\/\//.test(address) ? address : `https://${address}`);
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || !url.hostname.includes('.')) {
+    if (!['https:', 'http:'].includes(url.protocol) || url.port || url.username || url.password ||
+        !/\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(url.hostname) ||
+        /\.(?:localhost|local|internal|test|invalid|example|onion)$/.test(url.hostname)) {
       throw new Error();
     }
     return url;

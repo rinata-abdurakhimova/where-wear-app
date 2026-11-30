@@ -18,6 +18,12 @@ npm run dev -- --port 3001
 
 Open [http://localhost:3001](http://localhost:3001). The API serves the synthetic catalog and fixture-based interpretation without credentials.
 
+## Try live retailer search
+
+Use your existing free `GEMINI_API_KEY` and `GEMINI_MODEL` in `packages/ai/.env` or in the API process environment. Stop the API and run `npm run dev:gemini` from `apps/api`. Keep the frontend running on port 3001 and reload the search page.
+
+Save a delivery country, currency, and any favorite websites in **Account**. Then open [the search page](http://localhost:3001/search), describe a garment, and review or edit the filters. Explicit details such as sparkle can be required. **Find matches** uses your favorite websites when saved. Otherwise, Gemini suggests up to five stores for your delivery country. Listings appear as cards when the retailer publishes evidence for the required filters. Confirm exact variant stock and delivery on the product page.
+
 ## Demo walkthrough
 
 1. From the homepage, select **Go to the search catalog**. Leave Ukraine and both demo stores selected. The query “Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.” is prefilled. The example result loads from the API.

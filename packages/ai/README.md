@@ -32,9 +32,9 @@ The text demo uses “Find a red, relaxed-fit sweater in M, 100% cotton, up to 2
 
 ## Run the live Gemini demo
 
-Copy `.env.example` to `.env` inside `packages/ai` and fill in `GEMINI_API_KEY`. Run `npm run demo:gemini` from this directory. Node loads `.env` for this command and gives already exported environment variables precedence. The key stays on the server. `GEMINI_MODEL` accepts a model ID or the `models/<id>` name from the Models API. It defaults to `gemini-2.5-flash` when unset or empty. Both environment values are trimmed before use.
+Copy `.env.example` to `.env` inside `packages/ai` and fill in `GEMINI_API_KEY`. Run `npm run demo:gemini` from this directory. Node loads `.env` for this command and gives already exported environment variables precedence. The key stays on the server. `GEMINI_MODEL` accepts a model ID or the `models/<id>` name from the Models API. It defaults to `gemini-3.5-flash-lite` when unset or empty. Both environment values are trimmed before use.
 
-If `generateContent` returns HTTP 404 for `gemini-2.5-flash`, check generation access for the project. Google limits access to 2.5 models based on prior usage, and `models.list` can show a model even when generation is unavailable. Set `GEMINI_MODEL` explicitly to a model enabled for your project, such as `gemini-3.5-flash-lite` if available. [Google's model availability notes](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2-5-flash-models)
+If `generateContent` returns HTTP 404, check generation access for the configured model. Use `gemini-3.5-flash-lite` to replace an older `gemini-2.5-flash` setting. [Google's model availability notes](https://aistudio.google.com/docs/deprecations#gemini-2.5-flash-models)
 
 ### Verify both photo modes with Gemini
 
@@ -68,17 +68,6 @@ The public export is `interpretQuery({ query, reference }, options = {})` from `
 
 `options.provider` accepts `'fixture'` (the default), `'gemini'`, or an object with an `interpret({ query, reference })` method returning the shared result or a promise for it. The module validates each provider's result and rejects failures with an error whose `code` is `INTERPRETATION_UNAVAILABLE`.
 
-From `apps/api/src/server.js`, pass a configured function to the existing `createApp` hook:
-
-```js
-import { interpretQuery } from '../../../packages/ai/src/index.js';
-
-const app = createApp({
-  loadCatalog: () => catalog,
-  interpretQuery: (input) => interpretQuery(input, { provider: 'gemini' })
-});
-```
-
-Provide `GEMINI_API_KEY` and optionally `GEMINI_MODEL` in the API process environment. From `apps/api`, Node can load the same local file with `node --env-file-if-exists=../../packages/ai/.env src/server.js`. The API owns the HTTP 503 response and the application supports direct manual filtering. Country and store selection stay with the application. Stock, shipping, and product facts come from the catalog.
+From `apps/api`, run `npm run dev:gemini`. This loads `packages/ai/.env` when present and selects Gemini for `POST /api/interpret`. Provide `GEMINI_API_KEY` and optionally `GEMINI_MODEL` in that file or in the API process environment. The API owns the HTTP 503 response and the application supports direct manual filtering. Country and store selection stay with the application. Stock, shipping, and product facts come from the catalog.
 
 After the Gemini flow is verified, the team can use the same provider interface and inputs to try Claude with `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`.

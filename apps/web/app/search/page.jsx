@@ -7,7 +7,7 @@ export default function SearchCatalog() {
   return (
     <main className={styles.page}>
       <h1>Search catalog</h1>
-      <p className={styles.intro}>Find items that match your filters and ship to your destination.</p>
+      <p className={styles.intro}>Search for clothing with your filters and delivery destination.</p>
       <SearchWorkspace />
     </main>
   );

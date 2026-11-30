@@ -151,6 +151,15 @@
   &:hover { border-color: t.$accent-primary; background: t.$accent-glow; }
 }
 
+.liveSection {
+  margin-bottom: t.$space-4;
+
+  h3 { margin-bottom: t.$space-2; font-size: 1rem; }
+  p { color: t.$text-secondary; font-size: 0.875rem; }
+}
+
+.catalogStatus { margin-block: t.$space-3; }
+
 .exclusions, .empty {
   padding: t.$space-4;
   border: 1px solid t.$border-color;

@@ -17,6 +17,7 @@ function editableFilters(requirements) {
     budget: requirements.maxPriceMinor === undefined ? '' : String(requirements.maxPriceMinor / 100),
     fiber: requirements.fabric?.fiber ?? '',
     percent: requirements.fabric === undefined ? '' : String(requirements.fabric.minPercent),
+    features: requirements.features?.join(', ') ?? '',
   };
 }
 
@@ -37,6 +38,8 @@ function readRequirements(filters) {
     }
     requirements.fabric = { fiber, minPercent };
   }
+  const features = splitList(filters.features.toLowerCase());
+  if (features.length) requirements.features = features;
   return requirements;
 }
 
@@ -57,37 +60,49 @@ export default function SearchWorkspace() {
 
 function SearchForm({ account }) {
   const profile = account.profile ?? defaultProfile;
-  const isDemo = !account.profile && account.storeIds.length === 0;
+  const showDemoExample = !account.profile && !account.storeIds.length && !account.websites.length;
   const [country, setCountry] = useState(profile.country);
   const [currency, setCurrency] = useState(profile.currency);
-  const [query, setQuery] = useState(isDemo ? demoQuery : '');
+  const [query, setQuery] = useState('');
   const [stores, setStores] = useState(null);
+  const [mode, setMode] = useState(null);
   const [favoriteStoreIds] = useState(account.storeIds);
   const [storeIds, setStoreIds] = useState([]);
   const [storeError, setStoreError] = useState('');
   const [storeRequest, setStoreRequest] = useState(0);
-  const [filters, setFilters] = useState(() => isDemo ? editableFilters(demoRequirements) : {
+  const [filters, setFilters] = useState(() => ({
     ...editableFilters({ size: profile.sizes[0] }), budget: profile.budget,
-  });
+  }));
   const [profilePreferences, setProfilePreferences] = useState(() => [...profile.styles, ...profile.colors].join(', '));
-  const [preferences, setPreferences] = useState(isDemo ? demoPreferences : []);
+  const [preferences, setPreferences] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [response, setResponse] = useState(null);
   const [exampleResponse, setExampleResponse] = useState(null);
-  const [sample, setSample] = useState(isDemo);
+  const [sample, setSample] = useState(false);
   const [operation, setOperation] = useState('');
   const [error, setError] = useState('');
   const resultsHeading = useRef(null);
-  const supported = country === 'UA' && currency === 'UAH';
+  const manualFilters = useRef(new Set());
+  const initialMode = useRef(null);
+  const live = mode === 'live';
+  const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
+  const demoDestinationUnavailable = mode === 'demo' && country !== 'UA';
 
   useEffect(() => {
-    if (country !== 'UA') return;
     let active = true;
-    listStores(new URLSearchParams({ country })).then(({ stores }) => {
+    listStores(new URLSearchParams({ country: 'UA' })).then(({ stores, mode = 'demo' }) => {
       if (!active) return;
+      if (initialMode.current === null && mode === 'demo' && showDemoExample) {
+        setQuery(demoQuery);
+        setFilters(editableFilters(demoRequirements));
+        setPreferences(demoPreferences);
+        setSample(true);
+      }
+      initialMode.current = mode;
+      setMode(mode);
       setStores(stores);
       const availableIds = stores.map(({ id }) => id);
       const favorites = availableIds.filter((id) => favoriteStoreIds.includes(id));
@@ -96,10 +111,10 @@ function SearchForm({ account }) {
       if (active) setStoreError(failure.message);
     });
     return () => { active = false; };
-  }, [favoriteStoreIds, country, storeRequest]);
+  }, [favoriteStoreIds, showDemoExample, storeRequest]);
 
   useEffect(() => {
-    if (!sample || !stores?.length || !supported) return;
+    if (live || !sample || !stores?.length || !supported) return;
     const controller = new AbortController();
     searchMatches({
       country, currency: 'UAH', storeIds: stores.map(({ id }) => id),
@@ -110,7 +125,7 @@ function SearchForm({ account }) {
       if (!controller.signal.aborted) setSample(false);
     });
     return () => controller.abort();
-  }, [country, sample, stores, supported]);
+  }, [country, live, sample, stores, supported]);
 
   useEffect(() => {
     if (!photo) return;
@@ -125,9 +140,6 @@ function SearchForm({ account }) {
 
   function changeCountry(event) {
     setCountry(event.target.value);
-    setStores(null);
-    setStoreIds([]);
-    setStoreError('');
     setError('');
     setResponse(null);
     setSample(false);
@@ -160,14 +172,22 @@ function SearchForm({ account }) {
     try {
       const form = new FormData();
       if (query.trim()) form.set('query', query.trim());
+      if (live && currency !== 'UAH') form.set('currency', currency);
       if (photo) form.set('reference', photo);
       const interpreted = await interpretRequest(form);
       const nextFilters = editableFilters(interpreted.requirements);
-      setFilters((current) => account.profile ? {
+      setFilters((current) => ({
         ...nextFilters,
-        size: interpreted.requirements.size === undefined ? current.size : nextFilters.size,
-        budget: interpreted.requirements.maxPriceMinor === undefined ? current.budget : nextFilters.budget,
-      } : nextFilters);
+        size: interpreted.requirements.size === undefined && (account.profile || manualFilters.current.has('size'))
+          ? current.size : nextFilters.size,
+        budget: interpreted.requirements.maxPriceMinor === undefined && (account.profile || manualFilters.current.has('budget'))
+          ? current.budget : nextFilters.budget,
+        color: interpreted.requirements.color === undefined && manualFilters.current.has('color') ? current.color : nextFilters.color,
+        ...(interpreted.requirements.fabric === undefined && (manualFilters.current.has('fiber') || manualFilters.current.has('percent'))
+          ? { fiber: current.fiber, percent: current.percent } : {}),
+        features: interpreted.requirements.features === undefined && manualFilters.current.has('features')
+          ? current.features : nextFilters.features,
+      }));
       setPreferences(interpreted.preferences);
       setWarnings(interpreted.warnings);
     } catch (failure) {
@@ -182,14 +202,18 @@ function SearchForm({ account }) {
     if (!supported || !stores || operation) return;
     setError('');
     try {
-      if (!storeIds.length) throw new Error('Choose at least one store to search.');
+      if (!live && !storeIds.length) throw new Error('Choose at least one store to search.');
+      if (live && !query.trim() && !preferences.length) {
+        throw new Error('Describe the garment or review a reference photo first.');
+      }
       const requirements = readRequirements(filters);
       setOperation('search');
       setResponse(null);
       setSample(false);
       setResponse(await searchMatches({
-        country, currency, storeIds, requirements,
+        country, currency, requirements,
         preferences: [...new Set([...splitList(profilePreferences), ...preferences].map((value) => value.toLowerCase()))],
+        ...(live ? { query: query.trim(), favoriteWebsites: account.websites } : { storeIds }),
       }));
     } catch (failure) {
       setError(failure.message);
@@ -205,7 +229,10 @@ function SearchForm({ account }) {
         <input
           {...options}
           value={filters[key]}
-          onChange={(event) => setFilters({ ...filters, [key]: event.target.value })}
+          onChange={(event) => {
+            manualFilters.current.add(key);
+            setFilters({ ...filters, [key]: event.target.value });
+          }}
         />
       </label>
     );
@@ -222,11 +249,11 @@ function SearchForm({ account }) {
           <fieldset className={styles.formFields} disabled={Boolean(operation)} aria-label="Search options">
             <label className={styles.field}>
               <span>Deliver to</span>
-              <select value={country} onChange={changeCountry} aria-describedby={country === 'UA' ? undefined : 'destination-message'}>
+              <select value={country} onChange={changeCountry} aria-describedby={demoDestinationUnavailable ? 'destination-message' : undefined}>
                 {countries.map(([code, name]) => <option value={code} key={code}>{name}</option>)}
               </select>
             </label>
-            {country !== 'UA' && <div id="destination-message"><Feedback>{unsupportedDestination}</Feedback></div>}
+            {demoDestinationUnavailable && <div id="destination-message"><Feedback>{unsupportedDestination}</Feedback></div>}
             <label className={styles.field}>
               <span>Currency</span>
               <select value={currency} onChange={(event) => {
@@ -240,45 +267,52 @@ function SearchForm({ account }) {
                 {currencies.map((code) => <option key={code}>{code}</option>)}
               </select>
             </label>
-            {currency !== 'UAH' && <Feedback>Choose UAH to search this catalog.</Feedback>}
+            {mode === 'demo' && currency !== 'UAH' && <Feedback>Choose UAH to search the demo catalog.</Feedback>}
             {profile.city && country === profile.country && (
               <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">
                 Find clothing stores near {profile.city} on Maps
               </a>
             )}
 
-            <fieldset className={styles.storeField} disabled={country !== 'UA'}>
-              <legend>Stores to search</legend>
-              {country === 'UA' && !stores && !storeError && <p role="status" className={styles.hint}>Loading stores…</p>}
-              {storeError && (
-                <>
-                  <Feedback error>{storeError}</Feedback>
-                  <button type="button" className={styles.textButton} onClick={() => {
-                    setStoreError('');
-                    setStoreRequest((request) => request + 1);
-                  }}>Retry loading stores</button>
-                </>
-              )}
-              <div className={styles.storeOptions}>
-                {stores?.map(({ id, name }) => (
-                  <label className={styles.storeOption} key={id}>
-                    <input type="checkbox" checked={storeIds.includes(id)} onChange={(event) => {
-                      setStoreIds(event.target.checked ? [...storeIds, id] : storeIds.filter((storeId) => storeId !== id));
-                    }} />
-                    <Store size={15} strokeWidth={1.5} aria-hidden />
-                    {name}
-                  </label>
-                ))}
+            {!stores && !storeError && <p role="status" className={styles.hint}>Loading search…</p>}
+            {storeError && (
+              <div>
+                <Feedback error>{storeError}</Feedback>
+                <button type="button" className={styles.textButton} onClick={() => {
+                  setStoreError('');
+                  setStoreRequest((request) => request + 1);
+                }}>Retry loading stores</button>
               </div>
-            </fieldset>
+            )}
+            {live && stores && (
+              <p className={styles.hint}>{account.websites.length
+                ? 'Search uses the favorite websites saved in your account.'
+                : 'Gemini suggests up to five stores for your delivery country.'}</p>
+            )}
+            {mode === 'demo' && (
+              <fieldset className={styles.storeField} disabled={!supported}>
+                <legend>Stores to search</legend>
+                <div className={styles.storeOptions}>
+                  {stores?.map(({ id, name }) => (
+                    <label className={styles.storeOption} key={id}>
+                      <input type="checkbox" checked={storeIds.includes(id)} onChange={(event) => {
+                        setStoreIds(event.target.checked ? [...storeIds, id] : storeIds.filter((storeId) => storeId !== id));
+                      }} />
+                      <Store size={15} strokeWidth={1.5} aria-hidden />
+                      {name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
 
             <div>
               <label className={styles.field}>
                 <span>What are you looking for?</span>
                 <textarea rows={3} value={query} onChange={(event) => changeQuery(event.target.value)}
-                  placeholder="Describe the garment in English" />
+                  maxLength={live ? 2000 : undefined} placeholder="Describe the garment you want" />
               </label>
-              {query !== demoQuery && (
+              {mode === 'demo' && query !== demoQuery && (
                 <button className={styles.textButton} type="button" onClick={() => changeQuery(demoQuery)}>Use example query</button>
               )}
             </div>
@@ -310,7 +344,7 @@ function SearchForm({ account }) {
             </div>
 
             <button type="button" className={styles.secondaryButton} onClick={reviewRequest}
-              disabled={!supported || (!query.trim() && !photo)}>
+              disabled={!supported || !stores || (!query.trim() && !photo)}>
               {operation === 'interpret' ? 'Reviewing request…' : 'Review request'}
             </button>
 
@@ -327,6 +361,10 @@ function SearchForm({ account }) {
                 {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
                 {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>
+              {live && filterField('features', 'Required details', { placeholder: 'Sparkle, embroidery, or another detail', maxLength: 250 })}
+              {live && filters.fiber.trim().toLowerCase() === 'denim' && (
+                <p className={styles.hint}>Denim is a fabric. Use a fiber such as cotton for a percentage requirement.</p>
+              )}
               {account.profile && <label className={styles.field}>
                 <span>Style and color preferences for this search</span>
                 <input value={profilePreferences} onChange={(event) => setProfilePreferences(event.target.value)}
@@ -337,7 +375,7 @@ function SearchForm({ account }) {
             </fieldset>
 
             {error && <Feedback error>{error}</Feedback>}
-            <button type="submit" className={styles.primaryButton} disabled={!supported || !stores?.length}>
+            <button type="submit" className={styles.primaryButton} disabled={!supported || !stores || (!live && !stores.length)}>
               {operation === 'search' ? 'Finding matches…' : 'Find matches'}
               <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
             </button>
@@ -346,9 +384,9 @@ function SearchForm({ account }) {
         <p className={styles.srOnly} role="status">{operation === 'interpret' ? 'Reviewing request.' : ''}</p>
       </section>
       <Results headingRef={resultsHeading} response={sample ? exampleResponse : response} sample={sample}
-        loading={operation === 'search'} unavailableMessage={country !== 'UA'
+        loading={operation === 'search'} live={live} unavailableMessage={demoDestinationUnavailable
           ? 'Choose a supported destination to see matches.'
-          : currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
+          : mode === 'demo' && currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
         savedItems={account.items} />
     </div>
   );
