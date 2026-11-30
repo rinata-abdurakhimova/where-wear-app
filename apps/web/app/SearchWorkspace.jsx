@@ -2,16 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
+import { countries, currencies, defaultProfile, nearbyUrl, readBudget, splitList, useAccount } from '../lib/account';
 import {
   demoPreferences, demoQuery, demoRequirements, interpretRequest,
   listStores, maxPhotoBytes, photoTypes, searchMatches, unsupportedDestination,
 } from '../lib/search-client';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
-
-const countries = [
-  ['UA', 'Ukraine'], ['DE', 'Germany'], ['PL', 'Poland'], ['GB', 'United Kingdom'], ['US', 'United States'],
-];
 
 function editableFilters(requirements) {
   return {
@@ -30,15 +27,8 @@ function readRequirements(filters) {
   const requirements = {};
   if (size) requirements.size = size;
   if (color) requirements.color = color;
-  if (filters.budget !== '') {
-    if (!/^\d+(?:\.\d{1,2})?$/.test(filters.budget)) {
-      throw new Error('Use a nonnegative budget with up to two decimal places.');
-    }
-    const [whole, fraction = ''] = filters.budget.split('.');
-    const minor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-    if (!Number.isSafeInteger(minor)) throw new Error('Enter a smaller maximum price.');
-    requirements.maxPriceMinor = minor;
-  }
+  const budget = readBudget(filters.budget.trim());
+  if (budget !== undefined) requirements.maxPriceMinor = budget;
   if (fiber || filters.percent !== '') {
     if (!fiber || filters.percent === '') throw new Error('Enter both a fiber and its minimum percentage.');
     const minPercent = Number(filters.percent);
@@ -60,25 +50,38 @@ function Feedback({ children, error = false }) {
 }
 
 export default function SearchWorkspace() {
-  const [country, setCountry] = useState('UA');
-  const [query, setQuery] = useState(demoQuery);
+  const account = useAccount();
+  if (!account) return <p role="status">Loading search…</p>;
+  return <SearchForm account={account} />;
+}
+
+function SearchForm({ account }) {
+  const profile = account.profile ?? defaultProfile;
+  const isDemo = !account.profile && account.storeIds.length === 0;
+  const [country, setCountry] = useState(profile.country);
+  const [currency, setCurrency] = useState(profile.currency);
+  const [query, setQuery] = useState(isDemo ? demoQuery : '');
   const [stores, setStores] = useState(null);
+  const [favoriteStoreIds] = useState(account.storeIds);
   const [storeIds, setStoreIds] = useState([]);
   const [storeError, setStoreError] = useState('');
   const [storeRequest, setStoreRequest] = useState(0);
-  const [filters, setFilters] = useState(() => editableFilters(demoRequirements));
-  const [preferences, setPreferences] = useState(demoPreferences);
+  const [filters, setFilters] = useState(() => isDemo ? editableFilters(demoRequirements) : {
+    ...editableFilters({ size: profile.sizes[0] }), budget: profile.budget,
+  });
+  const [profilePreferences, setProfilePreferences] = useState(() => [...profile.styles, ...profile.colors].join(', '));
+  const [preferences, setPreferences] = useState(isDemo ? demoPreferences : []);
   const [warnings, setWarnings] = useState([]);
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [response, setResponse] = useState(null);
   const [exampleResponse, setExampleResponse] = useState(null);
-  const [sample, setSample] = useState(true);
+  const [sample, setSample] = useState(isDemo);
   const [operation, setOperation] = useState('');
   const [error, setError] = useState('');
   const resultsHeading = useRef(null);
-  const supported = country === 'UA';
+  const supported = country === 'UA' && currency === 'UAH';
 
   useEffect(() => {
     if (country !== 'UA') return;
@@ -86,15 +89,17 @@ export default function SearchWorkspace() {
     listStores(new URLSearchParams({ country })).then(({ stores }) => {
       if (!active) return;
       setStores(stores);
-      setStoreIds(stores.map(({ id }) => id));
+      const availableIds = stores.map(({ id }) => id);
+      const favorites = availableIds.filter((id) => favoriteStoreIds.includes(id));
+      setStoreIds(favorites.length ? favorites : availableIds);
     }).catch((failure) => {
       if (active) setStoreError(failure.message);
     });
     return () => { active = false; };
-  }, [country, storeRequest]);
+  }, [favoriteStoreIds, country, storeRequest]);
 
   useEffect(() => {
-    if (!sample || !stores?.length) return;
+    if (!sample || !stores?.length || !supported) return;
     const controller = new AbortController();
     searchMatches({
       country, currency: 'UAH', storeIds: stores.map(({ id }) => id),
@@ -105,7 +110,7 @@ export default function SearchWorkspace() {
       if (!controller.signal.aborted) setSample(false);
     });
     return () => controller.abort();
-  }, [country, sample, stores]);
+  }, [country, sample, stores, supported]);
 
   useEffect(() => {
     if (!photo) return;
@@ -157,7 +162,12 @@ export default function SearchWorkspace() {
       if (query.trim()) form.set('query', query.trim());
       if (photo) form.set('reference', photo);
       const interpreted = await interpretRequest(form);
-      setFilters(editableFilters(interpreted.requirements));
+      const nextFilters = editableFilters(interpreted.requirements);
+      setFilters((current) => account.profile ? {
+        ...nextFilters,
+        size: interpreted.requirements.size === undefined ? current.size : nextFilters.size,
+        budget: interpreted.requirements.maxPriceMinor === undefined ? current.budget : nextFilters.budget,
+      } : nextFilters);
       setPreferences(interpreted.preferences);
       setWarnings(interpreted.warnings);
     } catch (failure) {
@@ -177,7 +187,10 @@ export default function SearchWorkspace() {
       setOperation('search');
       setResponse(null);
       setSample(false);
-      setResponse(await searchMatches({ country, currency: 'UAH', storeIds, requirements, preferences }));
+      setResponse(await searchMatches({
+        country, currency, storeIds, requirements,
+        preferences: [...new Set([...splitList(profilePreferences), ...preferences].map((value) => value.toLowerCase()))],
+      }));
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -209,15 +222,34 @@ export default function SearchWorkspace() {
           <fieldset className={styles.formFields} disabled={Boolean(operation)} aria-label="Search options">
             <label className={styles.field}>
               <span>Deliver to</span>
-              <select value={country} onChange={changeCountry} aria-describedby={supported ? undefined : 'destination-message'}>
+              <select value={country} onChange={changeCountry} aria-describedby={country === 'UA' ? undefined : 'destination-message'}>
                 {countries.map(([code, name]) => <option value={code} key={code}>{name}</option>)}
               </select>
             </label>
-            {!supported && <div id="destination-message"><Feedback>{unsupportedDestination}</Feedback></div>}
+            {country !== 'UA' && <div id="destination-message"><Feedback>{unsupportedDestination}</Feedback></div>}
+            <label className={styles.field}>
+              <span>Currency</span>
+              <select value={currency} onChange={(event) => {
+                const next = event.target.value;
+                setCurrency(next);
+                setFilters((current) => ({ ...current, budget: next === profile.currency && account.profile ? profile.budget : '' }));
+                setError('');
+                setResponse(null);
+                setSample(false);
+              }}>
+                {currencies.map((code) => <option key={code}>{code}</option>)}
+              </select>
+            </label>
+            {currency !== 'UAH' && <Feedback>Choose UAH to search this catalog.</Feedback>}
+            {profile.city && country === profile.country && (
+              <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">
+                Find clothing stores near {profile.city} on Maps
+              </a>
+            )}
 
-            <fieldset className={styles.storeField} disabled={!supported}>
+            <fieldset className={styles.storeField} disabled={country !== 'UA'}>
               <legend>Stores to search</legend>
-              {supported && !stores && !storeError && <p role="status" className={styles.hint}>Loading stores…</p>}
+              {country === 'UA' && !stores && !storeError && <p role="status" className={styles.hint}>Loading stores…</p>}
               {storeError && (
                 <>
                   <Feedback error>{storeError}</Feedback>
@@ -286,13 +318,21 @@ export default function SearchWorkspace() {
               <legend>Required filters</legend>
               <p className={styles.hint}>Review your request to fill these in, or set them directly.</p>
               <div className={styles.filterGrid}>
-                {filterField('size', 'Size', { placeholder: 'Any size' })}
+                {filterField('size', 'Size', { placeholder: 'Any size', list: profile.sizes.length ? 'usual-sizes' : undefined })}
+                {profile.sizes.length > 0 && <datalist id="usual-sizes">
+                  {profile.sizes.map((size) => <option key={size} value={size} />)}
+                </datalist>}
                 {filterField('color', 'Color', { placeholder: 'Any color' })}
-                {filterField('budget', 'Max. price (UAH)', { inputMode: 'decimal', placeholder: 'No limit' })}
+                {filterField('budget', `Max. price (${currency})`, { inputMode: 'decimal', placeholder: 'No limit' })}
                 {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
                 {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>
-              {preferences.length > 0 && <p className={styles.hint}>Style preferences · {preferences.join(', ')}</p>}
+              {account.profile && <label className={styles.field}>
+                <span>Style and color preferences for this search</span>
+                <input value={profilePreferences} onChange={(event) => setProfilePreferences(event.target.value)}
+                  placeholder="Separate preferences with commas" />
+              </label>}
+              {preferences.length > 0 && <p className={styles.hint}>Request preferences · {preferences.join(', ')}</p>}
               {warnings.length > 0 && <Feedback>{warnings.join(' ')}</Feedback>}
             </fieldset>
 
@@ -306,7 +346,10 @@ export default function SearchWorkspace() {
         <p className={styles.srOnly} role="status">{operation === 'interpret' ? 'Reviewing request.' : ''}</p>
       </section>
       <Results headingRef={resultsHeading} response={sample ? exampleResponse : response} sample={sample}
-        loading={operation === 'search'} supported={supported} />
+        loading={operation === 'search'} unavailableMessage={country !== 'UA'
+          ? 'Choose a supported destination to see matches.'
+          : currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
+        savedItems={account.items} />
     </div>
   );
 }
