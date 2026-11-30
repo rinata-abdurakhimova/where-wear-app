@@ -53,7 +53,7 @@ test('Gemini sends the text and inline photo in separate requests with different
 
   assert.deepEqual(textBody.contents[0].parts, [{ text: query }]);
   const textRequirements = textBody.generationConfig.responseJsonSchema.properties.requirements;
-  assert.deepEqual(Object.keys(textRequirements.properties).sort(), ['color', 'fabric', 'maxPriceMinor', 'size']);
+  assert.deepEqual(Object.keys(textRequirements.properties).sort(), ['color', 'fabric', 'features', 'maxPriceMinor', 'size']);
   assert.match(textBody.systemInstruction.parts[0].text, /requirements.*exclusively from the user's typed query/i);
 
   assert.deepEqual(photoBody.contents[0].parts, [
@@ -125,7 +125,7 @@ test('Gemini is instructed to keep only the upper price bound in minor units and
   assert.match(prompt, /warnings.*lower price bound is unsupported and was omitted/i);
 });
 
-for (const model of ['gemini-2.5-flash', ' \tgemini-2.5-flash \r\n', ' models/gemini-2.5-flash\r', ' \r\n']) {
+for (const model of ['gemini-3.5-flash-lite', ' \tgemini-3.5-flash-lite \r\n', ' models/gemini-3.5-flash-lite\r', ' \r\n']) {
   test(`Gemini forms the documented URL for model ${JSON.stringify(model)}`, async (t) => {
     setEnv(t, { GEMINI_API_KEY: ' \ttest-only-key \r\n', GEMINI_MODEL: model });
     const expected = { requirements: {}, preferences: [], warnings: [] };
@@ -134,7 +134,7 @@ for (const model of ['gemini-2.5-flash', ' \tgemini-2.5-flash \r\n', ' models/ge
     assert.deepEqual(await interpretQuery({ query: 'Find a sweater.' }, options), expected);
     assert.equal(fetchMock.mock.callCount(), 1);
     const [url, request] = fetchMock.mock.calls[0].arguments;
-    assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
+    assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
     assert.equal(request.method, 'POST');
     assert.equal(request.headers['x-goog-api-key'], 'test-only-key');
   });
@@ -150,7 +150,7 @@ test('Gemini uses a closed requirements schema and photo-only instructions for a
   assert.deepEqual(await geminiProvider.interpret({ query: ' \t\n', reference }), expected);
   assert.equal(fetchMock.mock.callCount(), 2);
   for (const { arguments: [url, request] } of fetchMock.mock.calls) {
-    assert.equal(new URL(url).pathname, '/v1beta/models/gemini-2.5-flash:generateContent');
+    assert.equal(new URL(url).pathname, '/v1beta/models/gemini-3.5-flash-lite:generateContent');
     const body = JSON.parse(request.body);
     assert.deepEqual(body.contents[0].parts, [
       { inlineData: { mimeType: 'image/png', data: reference.bytes.toString('base64') } }

@@ -1,3 +1,5 @@
+import { retailerWebsite } from './retailer-source.js';
+
 export class InputError extends Error {
   constructor(message, code = 'INVALID_INPUT') {
     super(message);
@@ -9,21 +11,26 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 export const isNonblank = (value) => typeof value === 'string' && value.trim().length > 0;
 const isCanonical = (value) => isNonblank(value) && value === value.trim().toLowerCase();
 
-export function validateCountry(country) {
+export const shoppingCurrencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
+const shoppingCountries = ['UA', 'DE', 'PL', 'GB', 'US'];
+
+export function validateCountry(country, { live = false } = {}) {
   if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {
     throw new InputError('Choose a destination using a two-letter country code.');
   }
-  if (country !== 'UA') {
+  if (live ? !shoppingCountries.includes(country) : country !== 'UA') {
     throw new InputError('We don’t cover this destination yet.', 'UNSUPPORTED_DESTINATION');
   }
 }
 
-function validateRequirements(requirements) {
+function validateRequirements(requirements, live) {
   if (!isObject(requirements)) throw new InputError('Requirements must be an object.');
-  if (Object.keys(requirements).some((key) => !['size', 'color', 'maxPriceMinor', 'fabric'].includes(key))) {
+  const supported = ['size', 'color', 'maxPriceMinor', 'fabric'];
+  if (live) supported.push('features');
+  if (Object.keys(requirements).some((key) => !supported.includes(key))) {
     throw new InputError('Use only the supported search requirements.');
   }
-  const { size, color, maxPriceMinor, fabric } = requirements;
+  const { size, color, maxPriceMinor, fabric, features } = requirements;
   if (size !== undefined && !isNonblank(size)) throw new InputError('Enter a valid size.');
   if (color !== undefined && !isCanonical(color)) throw new InputError('Use a lowercase color.');
   if (maxPriceMinor !== undefined && (!Number.isSafeInteger(maxPriceMinor) || maxPriceMinor < 0)) {
@@ -34,20 +41,39 @@ function validateRequirements(requirements) {
       !Number.isFinite(fabric.minPercent) || fabric.minPercent < 0 || fabric.minPercent > 100)) {
     throw new InputError('Use a lowercase fiber and a minimum percentage between 0 and 100.');
   }
+  if (features !== undefined && (!Array.isArray(features) || features.length > 5 ||
+      !features.every((feature) => isCanonical(feature) && feature.length <= 50))) {
+    throw new InputError('Enter up to five short required details.');
+  }
 }
 
-export function validateSearch(body, stores) {
+export function validateSearch(body, stores, { live = false } = {}) {
   if (!isObject(body)) throw new InputError('Send a JSON search object.');
   const { country, currency, storeIds, requirements = {}, preferences = [] } = body;
-  validateCountry(country);
-  if (currency !== 'UAH') throw new InputError('Use UAH for the search currency.');
-  if (!Array.isArray(storeIds) || !storeIds.length ||
-      !storeIds.every((id) => stores.some((store) => store.id === id))) {
+  validateCountry(country, { live });
+  if (live ? !shoppingCurrencies.includes(currency) : currency !== 'UAH') {
+    throw new InputError(live ? 'Choose a supported search currency.' : 'Use UAH for the search currency.');
+  }
+  if (!live && (!Array.isArray(storeIds) || !storeIds.length ||
+      !storeIds.every((id) => stores.some((store) => store.id === id)))) {
     throw new InputError('Choose at least one supported store.');
   }
-  validateRequirements(requirements);
+  validateRequirements(requirements, live);
   if (!Array.isArray(preferences) || !preferences.every(isNonblank)) {
     throw new InputError('Preferences must be an array of nonblank strings.');
+  }
+  if (live) {
+    const { query = '', favoriteWebsites = [] } = body;
+    if (typeof query !== 'string' || query.length > 2000 ||
+        preferences.length > 20 || preferences.some((preference) => preference.length > 200)) {
+      throw new InputError('Use a shorter clothing description or fewer style preferences.');
+    }
+    if (!query.trim() && !preferences.length) throw new InputError('Describe the garment you want to find.');
+    if (!Array.isArray(favoriteWebsites) || favoriteWebsites.length > 20 ||
+        !favoriteWebsites.every(retailerWebsite)) {
+      throw new InputError('Save up to 20 valid public store websites in Account.');
+    }
+    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites };
   }
   return { country, currency, storeIds, requirements, preferences };
 }

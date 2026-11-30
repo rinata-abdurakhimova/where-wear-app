@@ -85,14 +85,17 @@ function Profile({ profile }) {
 
 function FavoriteStores({ account }) {
   const [stores, setStores] = useState(null);
+  const [mode, setMode] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    listStores(new URLSearchParams({ country: 'UA' })).then(({ stores }) => {
-      if (active) setStores(stores);
+    listStores(new URLSearchParams({ country: 'UA' })).then(({ stores, mode = 'demo' }) => {
+      if (!active) return;
+      setMode(mode);
+      setStores(stores);
     }).catch((error) => {
       if (active) setLoadError(error.message);
     });
@@ -124,6 +127,7 @@ function FavoriteStores({ account }) {
     const form = event.currentTarget;
     let url;
     try {
+      if (account.websites.length >= 20) throw new Error('You can save up to 20 favorite websites.');
       url = readStoreUrl(new FormData(form).get('website'));
     } catch (error) {
       setFeedback(error.message);
@@ -145,7 +149,9 @@ function FavoriteStores({ account }) {
   return (
     <section className={styles.panel} aria-labelledby="stores-title">
       <h2 id="stores-title"><Store aria-hidden size={20} /> Favorite stores</h2>
-      <p className={styles.hint}>Favorite stores are preselected when you search the catalog.</p>
+      <p className={styles.hint}>{mode === 'live'
+        ? 'Live search uses your saved websites. With no favorites, Gemini suggests stores for your delivery country.'
+        : 'Favorite stores are preselected when you search the catalog.'}</p>
       {!stores && !loadError && <p role="status">Loading stores…</p>}
       {loadError && <>
         <p role="alert">{loadError}</p>
@@ -176,7 +182,7 @@ function FavoriteStores({ account }) {
               <li key={website}>
                 <div>
                   <a href={website} target="_blank" rel="noopener noreferrer">{domain}</a>
-                  <p className={styles.hint}>{!stores ? 'Search support pending catalog lookup' : match ? 'Supported for catalog search' : 'Search currently unsupported'}</p>
+                  {mode === 'demo' && <p className={styles.hint}>{match ? 'Supported by the demo catalog' : 'Available in live search'}</p>}
                 </div>
                 <button className={styles.secondary} type="button" aria-label={`Remove website ${domain}`} onClick={() => save((current) => ({
                   ...current, websites: current.websites.filter((entry) => entry !== website),

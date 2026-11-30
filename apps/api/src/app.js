@@ -2,7 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { interpretFixture } from './interpret-fixture.js';
 import { searchCatalog } from './search.js';
-import { InputError, isNonblank, validateCountry, validateSearch } from './validation.js';
+import { InputError, isNonblank, shoppingCurrencies, validateCountry, validateSearch } from './validation.js';
 
 const maxPhotoBytes = 5 * 1024 * 1024;
 const photoError = 'Choose one JPEG, PNG, or WebP image up to 5 MiB.';
@@ -15,7 +15,7 @@ const signatures = {
 
 const receivePhoto = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxPhotoBytes + 1, files: 1, fields: 1, fieldSize: 64 * 1024 },
+  limits: { fileSize: maxPhotoBytes + 1, files: 1, fields: 2, fieldSize: 64 * 1024 },
   fileFilter(_request, file, callback) {
     if (!Object.hasOwn(signatures, file.mimetype)) return callback(new InputError(photoError));
     callback(null, true);
@@ -28,28 +28,31 @@ function parseInterpretation(request, response, next) {
     if (error instanceof InputError) return next(error);
     if (error?.code === 'LIMIT_FILE_SIZE' || error?.code === 'LIMIT_FILE_COUNT' ||
         error?.code === 'LIMIT_UNEXPECTED_FILE') return next(new InputError(photoError));
-    if (error) return next(new InputError('Send one query field and at most one reference image.'));
+    if (error) return next(new InputError('Send a query, an optional currency, and at most one reference image.'));
     next();
   });
 }
 
 function interpretationInput({ body, file }) {
-  if (Object.keys(body).some((field) => field !== 'query') ||
+  if (Object.keys(body).some((field) => field !== 'query' && field !== 'currency') ||
       (body.query !== undefined && typeof body.query !== 'string')) {
     throw new InputError('Send the request text in the query field.');
   }
   const query = body.query?.trim();
+  const { currency } = body;
+  if (currency !== undefined && !shoppingCurrencies.includes(currency)) throw new InputError('Choose a supported currency.');
   if (!isNonblank(query) && !file) throw new InputError('Enter a query or attach a reference image.');
   if (file && (file.size > maxPhotoBytes || !signatures[file.mimetype](file.buffer))) {
     throw new InputError(photoError);
   }
   return {
     ...(query && { query }),
+    ...(currency && { currency }),
     ...(file && { reference: { bytes: file.buffer, mimeType: file.mimetype } })
   };
 }
 
-export function createApp({ loadCatalog, interpretQuery = interpretFixture }) {
+export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -68,12 +71,29 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture }) {
   });
 
   app.get('/api/stores', async (request, response) => {
-    validateCountry(request.query.country);
+    validateCountry(request.query.country, { live: Boolean(searchLive) });
+    if (searchLive) return response.json({ mode: 'live', stores: [] });
     const { stores } = await loadCatalog();
     response.json({ stores: stores.map(({ id, name, homepageUrl }) => ({ id, name, homepageUrl })) });
   });
 
   app.post('/api/search', express.json(), async (request, response) => {
+    if (searchLive) {
+      const search = validateSearch(request.body, [], { live: true });
+      response.set('Cache-Control', 'no-store');
+      try {
+        return response.json(await searchLive(search));
+      } catch {
+        const message = 'Live retailer search is unavailable. Try again shortly.';
+        console.warn('Live retailer search failed:', message);
+        return response.status(503).json({
+          error: {
+            code: 'LIVE_SEARCH_UNAVAILABLE',
+            message
+          }
+        });
+      }
+    }
     const catalog = await loadCatalog();
     const query = validateSearch(request.body, catalog.stores);
     response.json(searchCatalog(catalog, query));

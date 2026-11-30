@@ -10,6 +10,12 @@ npm run dev
 
 The API listens on `127.0.0.1:3000`. Set `PORT` to override the port. The local Next.js client can call it from port 3001 on localhost or 127.0.0.1.
 
+## Live retailer search
+
+Run `npm run dev:gemini` from `apps/api`. Set `GEMINI_API_KEY` and optionally `GEMINI_MODEL` in `packages/ai/.env` or in the API process environment. The Gemini free tier handles request interpretation and store suggestions. Retailer lookups use public WooCommerce or tokenless Shopify catalogs where available. For Zara, H&M, Reserved, Kasta, Mango, and Intertop, WhereWear uses published product pages for supported storefronts.
+
+`POST /api/interpret` uses Gemini and accepts an optional currency. `GET /api/stores?country=UA` identifies live mode. `POST /api/search` takes the reviewed filters, shopper description, destination, and optional `favoriteWebsites` from the account. Saved sites take precedence. With no favorites, Gemini suggests up to five retailer websites based on the destination country. The response includes product URLs, images, and retailer-published fields when available. Listings with known conflicts are excluded. Unavailable retailer data is reported in the results. The API loads the demo catalog when started with `npm run dev`.
+
 ## Try the demo
 
 List supported stores:
@@ -45,4 +51,4 @@ curl -sS http://127.0.0.1:3000/api/interpret \
 
 The four sweater listings in `fixtures/catalog.json` are synthetic. Their evidence URLs are placeholders, and the snapshot does not track live prices or stock. The demo covers Ukraine and UAH. The interpretation fixture recognizes the sample query and supplies sample preferences for a photo-only request. Other queries return a warning and allow manual filtering.
 
-`src/app.js` exports `createApp({ loadCatalog, interpretQuery })`. Supply the catalog loader and a server-configured interpretation function when integrating the team modules. `src/search.js` can run independently with the same catalog snapshot. Source records should encode unresolved delivery conflicts as `unknown` at their applicable scope, as described in the [shared contract](../../docs/contracts.md).
+`src/app.js` exports `createApp({ loadCatalog, interpretQuery, searchLive })`. `src/search.js` can run independently with the demo catalog snapshot. Source records should encode unresolved delivery conflicts as `unknown` at their applicable scope, as described in the [shared contract](../../docs/contracts.md).

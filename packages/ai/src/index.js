@@ -7,13 +7,17 @@ import { isValidInterpretation } from './validation.js';
 const photoTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const maxPhotoBytes = 5 * 1024 * 1024;
 
-function validateInput({ query, reference }) {
+function validateInput({ query, reference, currency }) {
   if (query !== undefined && typeof query !== 'string') throw new TypeError('The query must be text.');
   const trimmed = query?.trim();
   if (!trimmed && reference === undefined) throw new TypeError('Enter a query or attach a reference image.');
 
   const input = {};
   if (trimmed) input.query = trimmed;
+  if (currency !== undefined) {
+    if (!['UAH', 'EUR', 'PLN', 'GBP', 'USD'].includes(currency)) throw new TypeError('Choose a supported currency.');
+    input.currency = currency;
+  }
   if (reference !== undefined) {
     const { bytes, mimeType } = reference ?? {};
     if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > maxPhotoBytes ||
@@ -43,13 +47,13 @@ async function interpretWithProvider(adapter, request) {
 export async function interpretQuery(input, { provider = 'fixture' } = {}) {
   const request = validateInput(input);
   const adapter = getProvider(provider);
-  const { query, reference } = request;
+  const { query, reference, currency } = request;
 
   try {
     if (!query || !reference) return await interpretWithProvider(adapter, request);
 
     const [text, photo] = await Promise.all([
-      interpretWithProvider(adapter, { query }),
+      interpretWithProvider(adapter, { query, ...(currency && { currency }) }),
       interpretWithProvider(adapter, { reference })
     ]);
     return {
