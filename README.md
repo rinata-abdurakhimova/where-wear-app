@@ -2,7 +2,17 @@
 
 Find clothing you can actually order. WhereWear searches the stores you choose and shows which items meet your requirements and can be delivered to your selected country, with links to the evidence behind each match.
 
-The SLAY HACKS prototype starts with delivery to Ukraine and a small catalog of sweaters. The interface, search queries, and project documentation use English. The catalog can use Ukrainian-language retailer sources.
+The SLAY HACKS prototype includes a synthetic sweater catalog with variant evidence and a live retailer search backed by Serper. The interface and project documentation use English. Live search accepts Ukrainian and English descriptions.
+
+## Run WhereWear
+
+Use Node.js 22.12 or newer. In the repository root, run:
+
+```sh
+npm run dev
+```
+
+The command starts the web app and live API together and installs missing dependencies. Open [WhereWear](http://localhost:3001) once the terminal reports that it is ready. The API reads `SERPER_API_KEY` from `apps/api/.env`. The local photo model downloads on the first photo review if it is missing. Press Ctrl+C to stop the processes started by this terminal.
 
 ## Start here
 
@@ -17,7 +27,7 @@ The SLAY HACKS prototype starts with delivery to Ukraine and a small catalog of 
 | Rinata | Next.js search interface and modular SCSS | [Rinata](docs/roles/rinata.md) | [#3](https://github.com/rinata-abdurakhimova/where-wear-app/issues/3) |
 | Uliana | Search API, strict filters, and result ranking | [Uliana](docs/roles/uliana.md) | [#4](https://github.com/rinata-abdurakhimova/where-wear-app/issues/4) |
 
-After Monday the four owners integrate and test together. Connect Gemini first, then try the paid Claude API through the same provider interface.
+The [evidence demo](apps/web/README.md#demo-walkthrough) uses the synthetic snapshot. The optional Gemini adapter remains available for interpretation experiments.
 
 ## Planned feature — Personal account
 

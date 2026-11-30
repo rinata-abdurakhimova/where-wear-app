@@ -20,6 +20,25 @@
 
 .sectionIcon { @include t.section-icon; }
 
+.cardsToShow {
+  display: inline-flex;
+  align-items: center;
+  gap: t.$space-2;
+  margin-left: auto;
+  color: t.$text-secondary;
+  font-size: 0.84rem;
+
+  select {
+    min-height: 38px;
+    padding-inline: t.$space-2;
+    border: 1px solid t.$border-color;
+    border-radius: t.$button-radius;
+    background: t.$bg-base;
+    color: t.$text-primary;
+    font: inherit;
+  }
+}
+
 .demoBadge, .shipBadge {
   display: inline-flex;
   width: fit-content;

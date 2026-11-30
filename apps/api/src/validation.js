@@ -63,17 +63,21 @@ export function validateSearch(body, stores, { live = false } = {}) {
     throw new InputError('Preferences must be an array of nonblank strings.');
   }
   if (live) {
-    const { query = '', favoriteWebsites = [] } = body;
+    const { query = '', favoriteWebsites = [], queryReviewed = false } = body;
+    if (typeof queryReviewed !== 'boolean') throw new InputError('Use a boolean review status.');
     if (typeof query !== 'string' || query.length > 2000 ||
         preferences.length > 20 || preferences.some((preference) => preference.length > 200)) {
       throw new InputError('Use a shorter clothing description or fewer style preferences.');
     }
-    if (!query.trim() && !preferences.length) throw new InputError('Describe the garment you want to find.');
+    const hasFilters = Object.keys(requirements).some((field) => field !== 'features' || requirements.features.length > 0);
+    if (!query.trim() && !preferences.length && !hasFilters) {
+      throw new InputError('Describe the garment or enter a search filter.');
+    }
     if (!Array.isArray(favoriteWebsites) || favoriteWebsites.length > 20 ||
         !favoriteWebsites.every(retailerWebsite)) {
       throw new InputError('Save up to 20 valid public store websites in Account.');
     }
-    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites };
+    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed };
   }
   return { country, currency, storeIds, requirements, preferences };
 }

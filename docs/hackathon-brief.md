@@ -27,6 +27,8 @@ Later ideas include a persistent wardrobe, outfit planning, virtual try-on, body
 3. Show one matching product and open its composition, size, and delivery evidence. Explain the excluded cotton blend, the store that does not ship that variant to Ukraine, and an item with insufficient delivery evidence. Keep the excluded items outside the main results.
 4. Tighten the budget until no matches remain. Show the empty state and let the shopper choose the next change.
 
+For a live walkthrough, run Serper mode and enter `знайти сині джинси розміру S ціною до 2000 uah`. Show the applied size, color, and inclusive budget, then show the difference between source-backed filters and the checks still needed for indexed listings. To demonstrate the evidence contract for stock and delivery, use the labeled sweater snapshot above. Setup is in the [web README](../apps/web/README.md#try-live-retailer-search).
+
 After integration, the team can compare the prototype with a manual search on the same small set of queries. Record time to the first orderable match, the share of returned listings that satisfy all requirements, and the number excluded for unavailable or unknown delivery. Report measured results with the sample size.
 
 ## Monday and after Monday

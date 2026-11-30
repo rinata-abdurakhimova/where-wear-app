@@ -8,9 +8,16 @@
   },
   "scripts": {
     "dev": "node --watch src/server.js",
-    "dev:gemini": "node --watch --env-file-if-exists=../../packages/ai/.env src/server.js --gemini"
+    "dev:live": "node --watch src/server.js --live",
+    "dev:catalog": "node --watch src/server.js --catalog",
+    "photo:setup": "node scripts/setup-photo.js",
+    "catalog:refresh": "node scripts/refresh-feeds.js",
+    "test": "node --test",
+    "dev:gemini": "node --watch src/server.js --gemini"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "csv-parse": "^7.0.3",
     "express": "^5.3.0",
     "multer": "^2.5.0"
   }
