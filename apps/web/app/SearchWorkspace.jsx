@@ -7,19 +7,9 @@ import {
   demoPreferences, demoQuery, demoRequirements, interpretRequest,
   listStores, maxPhotoBytes, photoTypes, searchMatches, unsupportedDestination,
 } from '../lib/search-client';
+import { editableFilters, mergeSearchFilters } from '../lib/search-filters';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
-
-function editableFilters(requirements) {
-  return {
-    size: requirements.size ?? '',
-    color: requirements.color ?? '',
-    budget: requirements.maxPriceMinor === undefined ? '' : String(requirements.maxPriceMinor / 100),
-    fiber: requirements.fabric?.fiber ?? '',
-    percent: requirements.fabric === undefined ? '' : String(requirements.fabric.minPercent),
-    features: requirements.features?.join(', ') ?? '',
-  };
-}
 
 function readRequirements(filters) {
   const size = filters.size.trim();
@@ -67,6 +57,7 @@ function SearchForm({ account }) {
   const [stores, setStores] = useState(null);
   const [mode, setMode] = useState(null);
   const [favoriteStoreIds] = useState(account.storeIds);
+  const [onlyFavoriteStores, setOnlyFavoriteStores] = useState(true);
   const [storeIds, setStoreIds] = useState([]);
   const [storeError, setStoreError] = useState('');
   const [storeRequest, setStoreRequest] = useState(0);
@@ -76,7 +67,9 @@ function SearchForm({ account }) {
   const [profilePreferences, setProfilePreferences] = useState(() => [...profile.styles, ...profile.colors].join(', '));
   const [preferences, setPreferences] = useState([]);
   const [warnings, setWarnings] = useState([]);
+  const [reviewedQuery, setReviewedQuery] = useState(null);
   const [photo, setPhoto] = useState(null);
+  const [photoReview, setPhotoReview] = useState(null);
   const [preview, setPreview] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [response, setResponse] = useState(null);
@@ -85,7 +78,8 @@ function SearchForm({ account }) {
   const [operation, setOperation] = useState('');
   const [error, setError] = useState('');
   const resultsHeading = useRef(null);
-  const manualFilters = useRef(new Set());
+  const manualFilters = useRef({});
+  const currentOverrides = useRef(new Set());
   const initialMode = useRef(null);
   const live = mode === 'live';
   const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
@@ -145,8 +139,22 @@ function SearchForm({ account }) {
     setSample(false);
   }
 
+  function filtersForRequest(interpreted, selectedCurrency = currency) {
+    const defaults = {
+      ...editableFilters({ size: profile.sizes[0] }),
+      budget: selectedCurrency === profile.currency ? profile.budget : ''
+    };
+    return mergeSearchFilters(defaults, manualFilters.current, currentOverrides.current, interpreted);
+  }
+
   function changeQuery(value) {
     setQuery(value);
+    if (live && value.trim() !== query.trim()) {
+      currentOverrides.current.clear();
+      if (reviewedQuery !== null) setFilters(filtersForRequest());
+      setReviewedQuery(null);
+      setResponse(null);
+    }
     setWarnings([]);
     setPreferences([]);
     setError('');
@@ -163,6 +171,16 @@ function SearchForm({ account }) {
     setError('');
     setPreview('');
     setPhoto(nextPhoto);
+    setPhotoReview(null);
+    if (live) setResponse(null);
+  }
+
+  function requestInterpretation(text, reference) {
+    const form = new FormData();
+    if (text.trim()) form.set('query', text.trim());
+    if (live && currency !== 'UAH') form.set('currency', currency);
+    if (reference) form.set('reference', reference);
+    return interpretRequest(form);
   }
 
   async function reviewRequest() {
@@ -170,24 +188,11 @@ function SearchForm({ account }) {
     setError('');
     setWarnings([]);
     try {
-      const form = new FormData();
-      if (query.trim()) form.set('query', query.trim());
-      if (live && currency !== 'UAH') form.set('currency', currency);
-      if (photo) form.set('reference', photo);
-      const interpreted = await interpretRequest(form);
-      const nextFilters = editableFilters(interpreted.requirements);
-      setFilters((current) => ({
-        ...nextFilters,
-        size: interpreted.requirements.size === undefined && (account.profile || manualFilters.current.has('size'))
-          ? current.size : nextFilters.size,
-        budget: interpreted.requirements.maxPriceMinor === undefined && (account.profile || manualFilters.current.has('budget'))
-          ? current.budget : nextFilters.budget,
-        color: interpreted.requirements.color === undefined && manualFilters.current.has('color') ? current.color : nextFilters.color,
-        ...(interpreted.requirements.fabric === undefined && (manualFilters.current.has('fiber') || manualFilters.current.has('percent'))
-          ? { fiber: current.fiber, percent: current.percent } : {}),
-        features: interpreted.requirements.features === undefined && manualFilters.current.has('features')
-          ? current.features : nextFilters.features,
-      }));
+      const interpreted = await requestInterpretation(query, photo);
+      setReviewedQuery(query.trim());
+      if (photo) setPhotoReview({ fabric: interpreted.photoFabric ?? null });
+      setFilters(filtersForRequest(interpreted.requirements));
+      if (live) setResponse(null);
       setPreferences(interpreted.preferences);
       setWarnings(interpreted.warnings);
     } catch (failure) {
@@ -203,17 +208,50 @@ function SearchForm({ account }) {
     setError('');
     try {
       if (!live && !storeIds.length) throw new Error('Choose at least one store to search.');
-      if (live && !query.trim() && !preferences.length) {
-        throw new Error('Describe the garment or review a reference photo first.');
-      }
-      const requirements = readRequirements(filters);
+      let searchFilters = filters;
+      let searchPreferences = preferences;
+      const searchQuery = query.trim();
+      const photoSearch = live && !searchQuery && Boolean(photo);
+      const reviewText = live && searchQuery && reviewedQuery !== searchQuery;
+      const reviewPhoto = live && photo && (!photoReview || (photoSearch && !searchPreferences.length));
       setOperation('search');
       setResponse(null);
       setSample(false);
+      if (reviewText || reviewPhoto) {
+        try {
+          const interpreted = await requestInterpretation(reviewText ? searchQuery : '', reviewPhoto ? photo : null);
+          if (reviewText) {
+            searchFilters = filtersForRequest(interpreted.requirements);
+            setFilters(searchFilters);
+            setReviewedQuery(searchQuery);
+          }
+          if (reviewPhoto) setPhotoReview({ fabric: interpreted.photoFabric ?? null });
+          if (photoSearch && !interpreted.preferences.length) {
+            throw new Error(interpreted.warnings[0] ?? 'Could not identify the garment in the photo.');
+          }
+          searchPreferences = reviewText && !reviewPhoto && photo
+            ? [...new Set([...interpreted.preferences, ...searchPreferences])] : interpreted.preferences;
+          setPreferences(searchPreferences);
+          setWarnings(interpreted.warnings);
+        } catch (failure) {
+          if (photoSearch) throw failure;
+          setWarnings([reviewText ? 'Could not review the description. Search uses the filters shown below.'
+            : 'Could not review the photo. Results use your written description.']);
+        }
+      }
+      const requirements = readRequirements(searchFilters);
+      const preferred = [...new Set([...searchPreferences, ...splitList(profilePreferences)].map((value) => value.toLowerCase()))];
+      if (live && !searchQuery && !preferred.length && !Object.keys(requirements).length) {
+        throw new Error('Describe the garment, add a reference photo, or enter a search filter.');
+      }
       setResponse(await searchMatches({
         country, currency, requirements,
-        preferences: [...new Set([...splitList(profilePreferences), ...preferences].map((value) => value.toLowerCase()))],
-        ...(live ? { query: query.trim(), favoriteWebsites: account.websites } : { storeIds }),
+        preferences: preferred,
+        ...(live ? {
+          query: searchQuery,
+          queryReviewed: true,
+          favoriteWebsites: onlyFavoriteStores ? account.websites : []
+        } : { storeIds }),
       }));
     } catch (failure) {
       setError(failure.message);
@@ -230,8 +268,10 @@ function SearchForm({ account }) {
           {...options}
           value={filters[key]}
           onChange={(event) => {
-            manualFilters.current.add(key);
+            manualFilters.current[key] = event.target.value;
+            currentOverrides.current.add(key);
             setFilters({ ...filters, [key]: event.target.value });
+            if (live) setResponse(null);
           }}
         />
       </label>
@@ -259,7 +299,14 @@ function SearchForm({ account }) {
               <select value={currency} onChange={(event) => {
                 const next = event.target.value;
                 setCurrency(next);
-                setFilters((current) => ({ ...current, budget: next === profile.currency && account.profile ? profile.budget : '' }));
+                delete manualFilters.current.budget;
+                currentOverrides.current.delete('budget');
+                if (live) {
+                  setReviewedQuery(null);
+                  setFilters(filtersForRequest(undefined, next));
+                } else {
+                  setFilters((current) => ({ ...current, budget: next === profile.currency ? profile.budget : '' }));
+                }
                 setError('');
                 setResponse(null);
                 setSample(false);
@@ -285,9 +332,15 @@ function SearchForm({ account }) {
               </div>
             )}
             {live && stores && (
-              <p className={styles.hint}>{account.websites.length
-                ? 'Search uses the favorite websites saved in your account.'
-                : 'Gemini suggests up to five stores for your delivery country.'}</p>
+              account.websites.length ? (
+                <label className={styles.storeOption}>
+                  <input type="checkbox" checked={onlyFavoriteStores} onChange={(event) => {
+                    setOnlyFavoriteStores(event.target.checked);
+                    setResponse(null);
+                  }} />
+                  Search only favorite stores
+                </label>
+              ) : <p className={styles.hint}>Search looks for products for your delivery country.</p>
             )}
             {mode === 'demo' && (
               <fieldset className={styles.storeField} disabled={!supported}>
@@ -343,6 +396,13 @@ function SearchForm({ account }) {
               {photoError && <Feedback error>{photoError}</Feedback>}
             </div>
 
+            {live && photo && preferences.length > 0 && <p className={styles.hint}>Search suggestions: {preferences.join(', ')}.</p>}
+            {live && photo && photoReview && (
+              <p className={styles.hint} role="status">
+                {photoReview.fabric ? `Estimated fabric appearance: ${photoReview.fabric}.` : 'Fabric appearance is unclear in this photo.'}
+              </p>
+            )}
+
             <button type="button" className={styles.secondaryButton} onClick={reviewRequest}
               disabled={!supported || !stores || (!query.trim() && !photo)}>
               {operation === 'interpret' ? 'Reviewing request…' : 'Review request'}
@@ -350,7 +410,9 @@ function SearchForm({ account }) {
 
             <fieldset className={styles.filterField}>
               <legend>Required filters</legend>
-              <p className={styles.hint}>Review your request to fill these in, or set them directly.</p>
+              <p className={styles.hint}>{live
+                ? 'Find matches applies your description and these filters. Edits made for this request take priority.'
+                : 'Review your request to fill these in, or set them directly.'}</p>
               <div className={styles.filterGrid}>
                 {filterField('size', 'Size', { placeholder: 'Any size', list: profile.sizes.length ? 'usual-sizes' : undefined })}
                 {profile.sizes.length > 0 && <datalist id="usual-sizes">
@@ -370,7 +432,7 @@ function SearchForm({ account }) {
                 <input value={profilePreferences} onChange={(event) => setProfilePreferences(event.target.value)}
                   placeholder="Separate preferences with commas" />
               </label>}
-              {preferences.length > 0 && <p className={styles.hint}>Request preferences · {preferences.join(', ')}</p>}
+              {preferences.length > 0 && (!live || !photo) && <p className={styles.hint}>Request preferences · {preferences.join(', ')}</p>}
               {warnings.length > 0 && <Feedback>{warnings.join(' ')}</Feedback>}
             </fieldset>
 

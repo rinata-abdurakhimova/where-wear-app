@@ -2,17 +2,28 @@ import { readFile } from 'node:fs/promises';
 import { InterpretationUnavailableError } from '../../../packages/ai/src/errors.js';
 import { interpretQuery } from '../../../packages/ai/src/index.js';
 import { createApp } from './app.js';
+import { createFeedCatalogReader, readFeedSettings } from './feed-store.js';
+import { interpretCatalog } from './interpret-catalog.js';
 import { searchLiveRetailers } from './live-search.js';
+import { loadOptionalEnv } from './local-env.js';
+import { createPublicSearch } from './public-search.js';
 
-const port = Number(process.env.PORT ?? 3000);
 const useGemini = process.argv.includes('--gemini');
+const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
+if (useLiveCatalog) loadOptionalEnv();
+if (useGemini) loadOptionalEnv(new URL('../../../packages/ai/.env', import.meta.url));
+const port = Number(process.env.PORT ?? 3000);
 
 if (useGemini && !process.env.GEMINI_API_KEY?.trim()) {
   throw new Error('Set GEMINI_API_KEY in the API environment or in packages/ai/.env to use Gemini.');
 }
 
 const catalogPath = new URL('../fixtures/catalog.json', import.meta.url);
-const catalog = useGemini ? undefined : JSON.parse(await readFile(catalogPath, 'utf8'));
+const catalog = useLiveCatalog ? undefined : JSON.parse(await readFile(catalogPath, 'utf8'));
+const feedSettings = useLiveCatalog ? await readFeedSettings() : null;
+const loadFeedCatalogs = feedSettings ? createFeedCatalogReader(feedSettings) : undefined;
+const searchKey = process.env.SERPER_API_KEY?.trim();
+const searchPublicWeb = useLiveCatalog && searchKey ? createPublicSearch(searchKey) : undefined;
 
 async function interpretWithGemini(input) {
   try {
@@ -28,10 +39,15 @@ async function interpretWithGemini(input) {
 
 const app = createApp({
   loadCatalog: () => catalog,
-  interpretQuery: useGemini ? interpretWithGemini : undefined,
-  searchLive: useGemini ? searchLiveRetailers : undefined
+  interpretQuery: useGemini ? interpretWithGemini : useLiveCatalog ? interpretCatalog : undefined,
+  searchLive: useLiveCatalog ? (request) => searchLiveRetailers(request, {
+    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb
+  }) : undefined
 });
 
 app.listen(port, '127.0.0.1', () => {
-  console.log(`WhereWear API listening at http://127.0.0.1:${port} (${useGemini ? 'live retailer search' : 'demo catalog'})`);
+  console.log(`WhereWear API listening at http://127.0.0.1:${port} (${useLiveCatalog ? 'live retailer search' : 'demo catalog'})`);
+  if (useLiveCatalog) {
+    console.log(searchPublicWeb ? 'Public web search: Google via Serper.' : 'Public web search: set SERPER_API_KEY to enable Google results.');
+  }
 });

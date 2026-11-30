@@ -150,7 +150,7 @@ function FavoriteStores({ account }) {
     <section className={styles.panel} aria-labelledby="stores-title">
       <h2 id="stores-title"><Store aria-hidden size={20} /> Favorite stores</h2>
       <p className={styles.hint}>{mode === 'live'
-        ? 'Live search uses your saved websites. With no favorites, Gemini suggests stores for your delivery country.'
+        ? 'Live search uses your saved websites. With no favorites, it checks stores for your delivery country.'
         : 'Favorite stores are preselected when you search the catalog.'}</p>
       {!stores && !loadError && <p role="status">Loading stores…</p>}
       {loadError && <>

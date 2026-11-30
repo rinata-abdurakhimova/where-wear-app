@@ -1,30 +1,28 @@
 # WhereWear web
 
-Use Node.js 22.12 or later. Start the [Express API](../api/README.md) in one terminal from the repository root.
+Use Node.js 22.12 or later. Start the full app from the repository root:
 
 ```sh
-cd apps/api
-npm ci
 npm run dev
 ```
 
-Start the web app in a second terminal from the repository root.
-
-```sh
-cd apps/web
-npm ci
-npm run dev -- --port 3001
-```
-
-Open [http://localhost:3001](http://localhost:3001). The API serves the synthetic catalog and fixture-based interpretation without credentials.
+Open [WhereWear](http://localhost:3001) when the terminal reports that it is ready. The launcher runs the Next.js web app and the live Express API together.
 
 ## Try live retailer search
 
-Use your existing free `GEMINI_API_KEY` and `GEMINI_MODEL` in `packages/ai/.env` or in the API process environment. Stop the API and run `npm run dev:gemini` from `apps/api`. Keep the frontend running on port 3001 and reload the search page.
+Set `SERPER_API_KEY` for the backend using the [API setup](../api/README.md#live-retailer-search). From the repository root, `npm run dev` starts live search. Gemini credentials and retailer feeds are optional.
 
-Save a delivery country, currency, and any favorite websites in **Account**. Then open [the search page](http://localhost:3001/search), describe a garment, and review or edit the filters. Explicit details such as sparkle can be required. **Find matches** uses your favorite websites when saved. Otherwise, Gemini suggests up to five stores for your delivery country. Listings appear as cards when the retailer publishes evidence for the required filters. Confirm exact variant stock and delivery on the product page.
+Save a delivery country, currency, and any favorite websites in **Account**. On the [search page](http://localhost:3001/search), enter `знайти сині джинси розміру S ціною до 2000 uah` and click **Find matches**. The form and the applied filters above the results show size `S`, color `blue`, and a maximum of `2,000 UAH`, including when your profile has different defaults. **Review request** previews these filters. An edit you make for the current description takes priority in the edited field. You can also search using manual filters alone. Google results appear in **Possible matches** with a link to the product. Confirm price, exact variant stock and delivery on the product page.
+
+For a photo-only search, add a clear photo of one garment and click **Find matches**. The first photo review downloads the local model if needed. The form displays the terms it used. **Review request** previews those terms before you search.
+
+Turn off **Search only favorite stores** to include shops outside your saved list. Results start with a mix of stores when matches are available. For an attached photo, **Estimated fabric appearance** shows the visible fabric type when the model can distinguish it. The percentage filter uses composition data from product sources.
+
+Use **Cards to show** next to the results heading to display up to 5, 10, 20, 30 or 40 cards. The count can be changed using the current results.
 
 ## Demo walkthrough
+
+For the synthetic demo, run `npm run dev` from `apps/api` and `npm run dev -- --port 3001` from `apps/web` in separate terminals.
 
 1. From the homepage, select **Go to the search catalog**. Leave Ukraine and both demo stores selected. The query “Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.” is prefilled. The example result loads from the API.
 2. Optionally add a JPEG, PNG or WebP up to 5 MiB. Preview it or remove it. Choose **Review request** to fill the required filters from the demo query. Photo preferences are sample values.

@@ -1,5 +1,6 @@
 const names = {
-  sparkle: ['sparkl', 'glitter', 'sequin', 'rhinestone', 'блискіт', 'паєтк', 'пайєтк', 'страз', 'glitzer', 'pailletten', 'strass', 'cekin', 'brokat', 'cyrkoni'],
+  sparkle: ['sparkl', 'glitter', 'sequin', 'rhinestone', 'блискіт', 'паєтк', 'пайєтк', 'пайетк', 'блестк', 'блёстк',
+    'страз', 'декоративні камінц', 'декоративними камінц', 'glitzer', 'pailletten', 'strass', 'cekin', 'brokat', 'cyrkoni'],
   glitter: ['glitter', 'блискіт', 'glitzer', 'brokat'],
   sequins: ['sequin', 'паєтк', 'пайєтк', 'pailletten', 'cekin'],
   rhinestones: ['rhinestone', 'страз', 'strass', 'cyrkoni'],
@@ -22,8 +23,12 @@ export function hasFeature(text, feature) {
 }
 
 export function searchFeatures(query, reviewed = []) {
-  // Preserve specific reviewed decoration, even when the raw wording is broad.
-  if (reviewed.some((feature) => ['sparkle', 'glitter', 'sequins', 'rhinestones'].includes(feature))) return reviewed;
-  if (/\bprefer\b|бажано|по можливості/iu.test(query)) return reviewed;
-  return hasFeature(query, 'sparkle') ? [...reviewed, 'sparkle'] : reviewed;
+  if (/\b(?:prefer|preferably|ideally)\b|бажано|по можливості|за можливості/iu.test(query)) return reviewed;
+  const decorations = ['glitter', 'sequins', 'rhinestones'];
+  const inferred = reviewed.some((feature) => feature === 'sparkle' || decorations.includes(feature)) ? []
+    : decorations.filter((feature) => hasFeature(query, feature) && (feature !== 'glitter' || /\bglitter\w*\b/iu.test(query)));
+  if (!inferred.length && !reviewed.some((feature) => feature === 'sparkle' || decorations.includes(feature)) &&
+      hasFeature(query, 'sparkle')) inferred.push('sparkle');
+  if (hasFeature(query, 'embroidery')) inferred.push('embroidery');
+  return [...new Set([...reviewed, ...inferred])].slice(0, 5);
 }
