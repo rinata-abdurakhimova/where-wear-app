@@ -27,6 +27,30 @@ export const colors = termMap({
   yellow: adjective('жовт')
 });
 
+const localizedColors = {
+  UA: { red: 'червоний', burgundy: 'бордовий', cream: 'молочний', navy: 'темно-синій', blue: 'синій',
+    grey: 'сірий', black: 'чорний', white: 'білий', beige: 'бежевий', green: 'зелений',
+    brown: 'коричневий', pink: 'рожевий', yellow: 'жовтий' },
+  DE: { red: 'rot', burgundy: 'bordeaux', cream: 'creme', navy: 'dunkelblau', blue: 'blau',
+    grey: 'grau', black: 'schwarz', white: 'weiß', beige: 'beige', green: 'grün',
+    brown: 'braun', pink: 'rosa', yellow: 'gelb' },
+  PL: { red: 'czerwony', burgundy: 'bordowy', cream: 'kremowy', navy: 'granatowy', blue: 'niebieski',
+    grey: 'szary', black: 'czarny', white: 'biały', beige: 'beżowy', green: 'zielony',
+    brown: 'brązowy', pink: 'różowy', yellow: 'żółty' }
+};
+
+for (const translations of Object.values(localizedColors)) {
+  for (const [canonical, translated] of Object.entries(translations)) colors.set(translated, canonical);
+}
+
+export function colorSearchTerms(color, country) {
+  if (!color) return [];
+  const aliases = [...colors].filter(([, canonical]) => canonical === color).map(([alias]) => alias);
+  const translations = localizedColors[country];
+  const localized = translations && Object.hasOwn(translations, color) ? translations[color] : null;
+  return [...new Set([localized, color, ...aliases].filter(Boolean))];
+}
+
 export const fibers = termMap({
   cotton: [
     'organic cotton', 'коттон', 'котон', 'органічна бавовна', 'органічної бавовни',

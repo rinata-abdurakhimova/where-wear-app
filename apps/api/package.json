@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "node --watch src/server.js",
+    "awin:refresh": "node --env-file-if-exists=../../packages/ai/.env scripts/refresh-awin.js",
     "dev:gemini": "node --watch --env-file-if-exists=../../packages/ai/.env src/server.js --gemini"
   },
   "dependencies": {

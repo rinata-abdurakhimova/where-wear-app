@@ -1,3 +1,4 @@
+import { colorSearchTerms } from '../../../packages/ai/src/catalog-terms.js';
 import { readRetailerDocument, retailerAddress, RetailerReadError } from './retailer-source.js';
 
 const markets = {
@@ -220,16 +221,25 @@ function extractProduct(document, url) {
   const properties = list(product?.additionalProperty);
   const materialProperty = properties.find((entry) =>
     /^(?:material|composition|fabric|матеріал|склад|skład)$/i.test(text(entry?.name)));
-  const shippingCountries = offers.flatMap((offer) => list(offer?.shippingDetails))
-    .filter((details) => details?.doesNotShip !== true)
-    .flatMap((details) => list(details?.shippingDestination))
-    .flatMap((destination) => list(destination?.addressCountry))
-    .filter((code) => typeof code === 'string' && /^[A-Z]{2}$/.test(code));
+  const deliveryRules = offers.flatMap((offer) => list(offer?.shippingDetails))
+    .flatMap((details) => list(details?.shippingDestination).flatMap((region) => {
+      if (typeof region?.addressCountry !== 'string') return [];
+      const places = list(region.postalCode).length ? list(region.postalCode) : [undefined];
+      return places.map((postalCode) => ({
+        country: region.addressCountry.toUpperCase(),
+        city: typeof region.addressLocality === 'string' ? region.addressLocality : undefined,
+        postalCode,
+        unavailable: details.doesNotShip === true,
+        otherRestriction: Boolean(region.addressRegion || region.postalCodeRange || region.geoShape ||
+          (postalCode !== undefined && typeof postalCode !== 'string'))
+      }));
+    }));
   return {
     title, permalink: url.href, imageUrl, price, inStock,
     description: text(product?.description ?? fields.get('og:description')),
     material: text(product?.material ?? materialProperty?.value ?? fields.get('material')),
-    shippingCountries,
+    deliveryRules,
+    variantUnconfirmed: !variant && (Boolean(product?.hasVariant) || colors.length > 1 || sizes.length > 1),
     attributes: [
       { name: 'color', terms: colors.map((name) => ({ name })) },
       { name: 'size', terms: sizes.map((name) => ({ name })) }
@@ -280,8 +290,6 @@ export async function searchStorefrontPages(id, country, terms, garment, color, 
   let categories = [];
   if (country === 'UA' && garment === 'sweater' && config.sweaterCategory) {
     categories.push({ url: new URL(market + config.sweaterCategory, base) });
-  } else if (country === 'UA' && garment === 'sweater' && config.market === 'zara' && color === 'red') {
-    categories.push({ url: new URL(market + 'woman-knitwear-red-l7700.html', base) });
   }
   if (!categories.length) {
     const categoryLinks = links((await readPage(home)).document, base, market);
@@ -298,11 +306,9 @@ export async function searchStorefrontPages(id, country, terms, garment, color, 
       (reason instanceof RetailerReadError ? ' ' + reason.message : ''));
   }
   const items = categoryPages.flatMap((page) => page.status === 'fulfilled' ? links(page.value.document, base, market) : []);
-  const colorTerms = { red: ['червон', 'rot', 'czerwon'], white: ['білий', 'біла', 'біле', 'weiss', 'biały'] };
-  const colorSynonyms = Object.hasOwn(colorTerms, color) ? colorTerms[color] : [];
   const candidates = rank(items.filter(({ url }) => config.product.test(url.pathname) && allowed(rules, url)),
-    [...featureKeywords, color, ...colorSynonyms, ...searchTerms].filter(Boolean));
-  const urls = [...new Set(candidates.map(({ url }) => url.href))].slice(0, 6);
+    [...featureKeywords, ...colorSearchTerms(color, country), ...searchTerms].filter(Boolean));
+  const urls = [...new Set(candidates.map(({ url }) => url.href))].slice(0, 10);
   const products = await Promise.allSettled(urls.map(async (href) => {
     const url = new URL(href);
     const page = await readPage(url);

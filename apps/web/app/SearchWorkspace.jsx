@@ -62,6 +62,8 @@ function SearchForm({ account }) {
   const profile = account.profile ?? defaultProfile;
   const showDemoExample = !account.profile && !account.storeIds.length && !account.websites.length;
   const [country, setCountry] = useState(profile.country);
+  const [city, setCity] = useState(profile.city);
+  const [postalCode, setPostalCode] = useState('');
   const [currency, setCurrency] = useState(profile.currency);
   const [query, setQuery] = useState('');
   const [stores, setStores] = useState(null);
@@ -87,6 +89,7 @@ function SearchForm({ account }) {
   const resultsHeading = useRef(null);
   const manualFilters = useRef(new Set());
   const initialMode = useRef(null);
+  const reviewedInput = useRef(null);
   const live = mode === 'live';
   const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
   const demoDestinationUnavailable = mode === 'demo' && country !== 'UA';
@@ -139,7 +142,10 @@ function SearchForm({ account }) {
   }, [response, sample]);
 
   function changeCountry(event) {
-    setCountry(event.target.value);
+    const next = event.target.value;
+    setCountry(next);
+    setCity(next === profile.country ? profile.city : '');
+    setPostalCode('');
     setError('');
     setResponse(null);
     setSample(false);
@@ -147,6 +153,11 @@ function SearchForm({ account }) {
 
   function changeQuery(value) {
     setQuery(value);
+    reviewedInput.current = null;
+    if (live) {
+      setFilters((current) => mergeFilters({}, current));
+      setResponse(null);
+    }
     setWarnings([]);
     setPreferences([]);
     setError('');
@@ -158,6 +169,11 @@ function SearchForm({ account }) {
       return;
     }
     setPhotoError('');
+    reviewedInput.current = null;
+    if (live) {
+      setFilters((current) => mergeFilters({}, current));
+      setResponse(null);
+    }
     setWarnings([]);
     setPreferences([]);
     setError('');
@@ -165,31 +181,43 @@ function SearchForm({ account }) {
     setPhoto(nextPhoto);
   }
 
+  function mergeFilters(requirements, current, { preserveExplicit = false } = {}) {
+    const explicit = editableFilters(requirements);
+    const next = { ...explicit };
+    const defaults = {
+      size: profile.sizes[0] ?? '',
+      budget: currency === profile.currency ? profile.budget : '',
+    };
+    if (requirements.size === undefined) next.size = defaults.size;
+    if (requirements.maxPriceMinor === undefined) next.budget = defaults.budget;
+    for (const key of manualFilters.current) {
+      if (!preserveExplicit || explicit[key] === '') next[key] = current[key];
+    }
+    return next;
+  }
+
+  async function interpretCurrentRequest() {
+    const form = new FormData();
+    if (query.trim()) form.set('query', query.trim());
+    if (live) form.set('currency', currency);
+    if (photo) form.set('reference', photo);
+    const interpreted = await interpretRequest(form);
+    const nextFilters = live
+      ? mergeFilters(interpreted.requirements, filters)
+      : mergeFilters(interpreted.requirements, filters, { preserveExplicit: true });
+    reviewedInput.current = { query, photo, currency, warnings: interpreted.warnings };
+    setFilters(nextFilters);
+    setPreferences(interpreted.preferences);
+    setWarnings(interpreted.warnings);
+    return { filters: nextFilters, preferences: interpreted.preferences };
+  }
+
   async function reviewRequest() {
     setOperation('interpret');
     setError('');
     setWarnings([]);
     try {
-      const form = new FormData();
-      if (query.trim()) form.set('query', query.trim());
-      if (live && currency !== 'UAH') form.set('currency', currency);
-      if (photo) form.set('reference', photo);
-      const interpreted = await interpretRequest(form);
-      const nextFilters = editableFilters(interpreted.requirements);
-      setFilters((current) => ({
-        ...nextFilters,
-        size: interpreted.requirements.size === undefined && (account.profile || manualFilters.current.has('size'))
-          ? current.size : nextFilters.size,
-        budget: interpreted.requirements.maxPriceMinor === undefined && (account.profile || manualFilters.current.has('budget'))
-          ? current.budget : nextFilters.budget,
-        color: interpreted.requirements.color === undefined && manualFilters.current.has('color') ? current.color : nextFilters.color,
-        ...(interpreted.requirements.fabric === undefined && (manualFilters.current.has('fiber') || manualFilters.current.has('percent'))
-          ? { fiber: current.fiber, percent: current.percent } : {}),
-        features: interpreted.requirements.features === undefined && manualFilters.current.has('features')
-          ? current.features : nextFilters.features,
-      }));
-      setPreferences(interpreted.preferences);
-      setWarnings(interpreted.warnings);
+      await interpretCurrentRequest();
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -203,17 +231,24 @@ function SearchForm({ account }) {
     setError('');
     try {
       if (!live && !storeIds.length) throw new Error('Choose at least one store to search.');
-      if (live && !query.trim() && !preferences.length) {
+      if (live && !query.trim() && !photo) {
         throw new Error('Describe the garment or review a reference photo first.');
       }
-      const requirements = readRequirements(filters);
       setOperation('search');
+      const reviewed = reviewedInput.current;
+      const current = live && (reviewed?.query !== query || reviewed.photo !== photo || reviewed.currency !== currency)
+        ? await interpretCurrentRequest()
+        : { filters, preferences };
+      const requirements = readRequirements(current.filters);
+      if (live && !requirements.color && reviewedInput.current?.warnings.some((warning) => /^color:/i.test(warning))) {
+        throw new Error('Choose one required color in the Color filter before searching.');
+      }
       setResponse(null);
       setSample(false);
       setResponse(await searchMatches({
         country, currency, requirements,
-        preferences: [...new Set([...splitList(profilePreferences), ...preferences].map((value) => value.toLowerCase()))],
-        ...(live ? { query: query.trim(), favoriteWebsites: account.websites } : { storeIds }),
+        preferences: [...new Set([...splitList(profilePreferences), ...current.preferences].map((value) => value.toLowerCase()))],
+        ...(live ? { query: query.trim(), reviewed: true, favoriteWebsites: account.websites, city: city.trim(), postalCode: postalCode.trim() } : { storeIds }),
       }));
     } catch (failure) {
       setError(failure.message);
@@ -259,6 +294,7 @@ function SearchForm({ account }) {
               <select value={currency} onChange={(event) => {
                 const next = event.target.value;
                 setCurrency(next);
+                manualFilters.current.delete('budget');
                 setFilters((current) => ({ ...current, budget: next === profile.currency && account.profile ? profile.budget : '' }));
                 setError('');
                 setResponse(null);
@@ -268,6 +304,22 @@ function SearchForm({ account }) {
               </select>
             </label>
             {mode === 'demo' && currency !== 'UAH' && <Feedback>Choose UAH to search the demo catalog.</Feedback>}
+            {live && <div className={styles.filterGrid}>
+              <label className={styles.field}>
+                <span>Delivery city (optional)</span>
+                <input value={city} maxLength={100} onChange={(event) => {
+                  setCity(event.target.value);
+                  setResponse(null);
+                }} />
+              </label>
+              <label className={styles.field}>
+                <span>Postal code (optional)</span>
+                <input value={postalCode} maxLength={16} onChange={(event) => {
+                  setPostalCode(event.target.value);
+                  setResponse(null);
+                }} />
+              </label>
+            </div>}
             {profile.city && country === profile.country && (
               <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">
                 Find clothing stores near {profile.city} on Maps
@@ -286,8 +338,8 @@ function SearchForm({ account }) {
             )}
             {live && stores && (
               <p className={styles.hint}>{account.websites.length
-                ? 'Search uses the favorite websites saved in your account.'
-                : 'Gemini suggests up to five stores for your delivery country.'}</p>
+                ? 'Search checks your favorite stores first, then discovers more stores.'
+                : 'Search discovers stores for your garment and delivery country.'}</p>
             )}
             {mode === 'demo' && (
               <fieldset className={styles.storeField} disabled={!supported}>

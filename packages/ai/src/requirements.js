@@ -9,7 +9,7 @@ export function normalizeRequirements(result) {
     if (color) requirements.color = color;
     else {
       delete requirements.color;
-      warnings.push('The requested color could not be matched to a catalog color. Choose a color manually.');
+      warnings.push('Color: The requested color could not be matched to a catalog color. Choose a color manually.');
     }
   }
   if (requirements.fabric !== undefined) {

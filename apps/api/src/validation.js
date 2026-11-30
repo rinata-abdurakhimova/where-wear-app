@@ -63,8 +63,12 @@ export function validateSearch(body, stores, { live = false } = {}) {
     throw new InputError('Preferences must be an array of nonblank strings.');
   }
   if (live) {
-    const { query = '', favoriteWebsites = [] } = body;
-    if (typeof query !== 'string' || query.length > 2000 ||
+    const { query = '', favoriteWebsites = [], city = '', postalCode = '', reviewed = false } = body;
+    if (typeof city !== 'string' || city.length > 100 || typeof postalCode !== 'string' ||
+        postalCode.length > 16 || (postalCode.trim() && !/^[a-z0-9][a-z0-9 -]*$/i.test(postalCode.trim()))) {
+      throw new InputError('Enter a valid delivery city and postal code.');
+    }
+    if (typeof reviewed !== 'boolean' || typeof query !== 'string' || query.length > 2000 ||
         preferences.length > 20 || preferences.some((preference) => preference.length > 200)) {
       throw new InputError('Use a shorter clothing description or fewer style preferences.');
     }
@@ -73,7 +77,7 @@ export function validateSearch(body, stores, { live = false } = {}) {
         !favoriteWebsites.every(retailerWebsite)) {
       throw new InputError('Save up to 20 valid public store websites in Account.');
     }
-    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites };
+    return { country, currency, requirements, preferences, query: query.trim(), reviewed, favoriteWebsites, city: city.trim(), postalCode: postalCode.trim() };
   }
   return { country, currency, storeIds, requirements, preferences };
 }

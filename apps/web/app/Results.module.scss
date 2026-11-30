@@ -206,3 +206,36 @@
 
   &:hover, &[aria-pressed='true'] { background: t.$bg-subtle; }
 }
+
+.storeDiagnostics {
+  padding-block: t.$space-3;
+  border-top: 1px solid t.$border-color;
+  color: t.$text-secondary;
+  font-size: 0.875rem;
+
+  summary { color: t.$text-primary; font-weight: 650; }
+
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+
+  li {
+    padding-block: t.$space-3;
+    border-bottom: 1px solid t.$border-color;
+  }
+
+  a { font-weight: 650; }
+
+  dl {
+    display: grid;
+    gap: t.$space-1;
+    margin-top: t.$space-2;
+  }
+
+  dl div {
+    display: grid;
+    grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
+    gap: t.$space-2;
+  }
+}

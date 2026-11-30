@@ -83,6 +83,9 @@ test('Gemini receives the Ukrainian query with canonical English output rules', 
   const prompt = body.systemInstruction.parts[0].text;
   assert.match(prompt, /regardless of the input language, including Ukrainian/i);
   assert.match(prompt, /requirements\.color.*requirements\.fabric\.fiber.*lowercase English.*"red".*"cotton"/);
+  assert.match(prompt, /canonical color list: red, burgundy, cream, navy, blue/);
+  assert.match(prompt, /Preserve red vs burgundy, blue vs navy/);
+  assert.match(prompt, /use its final explicit choice/);
   assert.match(prompt, /letter sizes.*requirements\.size.*uppercase.*"XS".*"M".*"XL"/);
   assert.match(prompt, /"грн" as UAH.*2500 грн.*250000/);
 });

@@ -102,8 +102,24 @@ export function ProductCard({ result, saved }) {
   );
 }
 
-function LiveListing({ listing }) {
-  const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry } = listing;
+function deliveryMessage(delivery) {
+  if (!delivery) return 'Check with retailer';
+  const { status, label, country, needsPostalCode } = delivery;
+  if (status === 'confirmed') return `Delivery confirmed for ${label}`;
+  if (status === 'unavailable') return `No delivery to ${label}`;
+  if (status === 'country-only') {
+    const region = new Intl.DisplayNames('en', { type: 'region' }).of(country);
+    return `Delivery to ${region} listed; check delivery to ${label}`;
+  }
+  return needsPostalCode ? `Enter a postal code to check delivery to ${label}` : `Delivery to ${label} unconfirmed`;
+}
+
+const filterLabels = {
+  size: 'size', color: 'color', budget: 'price', fabric: 'material', details: 'required details', stock: 'stock', variant: 'size and color combination',
+};
+
+function LiveListing({ listing, alternative = false }) {
+  const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, delivery, indexed, conflicts = [], unverified = [] } = listing;
   const [imageFailed, setImageFailed] = useState(false);
   return (
     <article className={styles.card}>
@@ -117,6 +133,11 @@ function LiveListing({ listing }) {
         <div className={styles.productInfo}>
           <p className={styles.storeName}>{storeName}</p>
           <h4>{title}</h4>
+          {alternative && <p className={styles.catalogStatus}>
+            {indexed && 'From a shopping index. '}
+            {conflicts.length > 0 && `Outside your filters: ${conflicts.map((key) => filterLabels[key]).join(', ')}. `}
+            {unverified.length > 0 && `Check with retailer: ${unverified.map((key) => filterLabels[key]).join(', ')}.`}
+          </p>}
           <p className={styles.price}>{price ? (
             <>{price.startingAt ? 'From ' : ''}{new Intl.NumberFormat('en', {
               style: 'currency', currency: price.currency, currencyDisplay: 'code',
@@ -128,9 +149,7 @@ function LiveListing({ listing }) {
             <div><dt>Material</dt><dd>{material || 'Unconfirmed'}</dd></div>
             {features.length > 0 && <div><dt>Requested details</dt><dd>{features.join(', ')}</dd></div>}
             <div><dt>Stock</dt><dd>{inStock ? 'Product listed in stock' : 'Unconfirmed'}</dd></div>
-            <div><dt>Delivery</dt><dd>{deliveryCountry
-              ? 'Listed for ' + new Intl.DisplayNames('en', { type: 'region' }).of(deliveryCountry) + ' · confirm address'
-              : 'Check with retailer'}</dd></div>
+            <div><dt>Delivery</dt><dd>{deliveryMessage(delivery)}</dd></div>
           </dl>
         </div>
       </div>
@@ -143,41 +162,61 @@ function LiveListing({ listing }) {
   );
 }
 
+function checkDescription({ status, reason, listings, missing = [], conflicts = [] }) {
+  if (reason) return reason;
+  if (status === 'matched') return 'Returned an exact match.';
+  if (status === 'empty') return 'The catalog responded, but returned no usable listings for this search.';
+  return [
+    `${listings} checked.`,
+    missing.length && `Could not confirm ${missing.map((key) => filterLabels[key]).join(', ')}.`,
+    conflicts.length && `Some listings did not meet the requested ${conflicts.map((key) => filterLabels[key]).join(', ')}.`
+  ].filter(Boolean).join(' ');
+}
+
+function RetailerDiagnostics({ retailers }) {
+  const unsuccessful = retailers.filter(({ exactMatches }) => !exactMatches);
+  if (!unsuccessful.length) return null;
+  return (
+    <details className={styles.storeDiagnostics}>
+      <summary>Why {unsuccessful.length} {unsuccessful.length === 1 ? 'store returned' : 'stores returned'} no exact matches</summary>
+      <ul>
+        {unsuccessful.map(({ id, name, website, checks, issue }) => (
+          <li key={id}>
+            <a href={website} target="_blank" rel="noopener noreferrer">{name}</a>
+            {checks?.length ? (
+              <dl>
+                {checks.map((check) => (
+                  <div key={check.source}>
+                    <dt>{check.source}</dt>
+                    <dd>{checkDescription(check)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : <p>{issue || 'No exact matches found.'}</p>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function LiveResults({ response }) {
-  const { discovery, listingsChecked, catalogsChecked, retailers, source, unconfirmedCount = 0 } = response;
-  const unavailable = retailers.filter(({ catalogAvailable }) => !catalogAvailable);
-  const heading = discovery.length ? 'Product listings to confirm'
-    : catalogsChecked > 0 ? 'No matching listings found' : 'Search could not check retailer listings';
+  const { discovery, alternatives = [], retailers } = response;
   return (
     <section className={styles.liveSection} aria-labelledby="live-listings-title">
-      <h3 id="live-listings-title">{heading}</h3>
-      {discovery.length ? (
+      <h3 id="live-listings-title">{discovery.length ? 'Matches for your filters' : 'No verified exact matches'}</h3>
+      {discovery.map((listing) => <LiveListing key={listing.url} listing={listing} />)}
+      {alternatives.length > 0 && (
         <>
-          <p className={styles.catalogStatus}>Retailer listings support your required filters. Confirm variant stock and delivery with the retailer.</p>
-          {discovery.map((listing) => <LiveListing key={listing.url} listing={listing} />)}
+          <h3>Related products</h3>
+          <p className={styles.catalogStatus}>Check the notes on each item for missing details or differences from your filters.</p>
+          {alternatives.map((listing) => <LiveListing key={listing.url} listing={listing} alternative />)}
         </>
-      ) : (
-        <p>{listingsChecked
-          ? `Checked ${listingsChecked} ${listingsChecked === 1 ? 'listing' : 'listings'}. ${unconfirmedCount
-            ? 'Some listings lacked evidence for one or more required filters. Others may have had a confirmed conflict.'
-            : 'Each had a known filter or stock conflict.'}`
-          : catalogsChecked > 0 ? 'The stores we could read returned no listings for this garment.'
-            : retailers.length ? 'Check the store details below for the reported errors.'
-              : 'Gemini did not return store suggestions for this country.'}</p>
       )}
-      {retailers.length > 0 && (
-        <details className={styles.catalogStatus}>
-          <summary>{source === 'favorites' ? 'Favorite stores checked' : 'Suggested stores checked'}</summary>
-          <p>{retailers.map(({ name }) => name).join(', ')}</p>
-          {unavailable.length > 0 && (
-            <ul className={styles.evidence}>
-              {unavailable.map(({ id, name, issue }) => (
-                <li key={id}><strong>{name}</strong><span>{issue ?? 'Product data unavailable.'}</span></li>
-              ))}
-            </ul>
-          )}
-        </details>
+      {discovery.length === 0 && alternatives.length === 0 && (
+        <p>We didn’t find product pages for this search. Try a simpler garment description or a wider budget.</p>
       )}
+      <RetailerDiagnostics retailers={retailers} />
     </section>
   );
 }
