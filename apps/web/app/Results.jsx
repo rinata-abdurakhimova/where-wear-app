@@ -1,5 +1,7 @@
-import { ArrowUpRight, BadgeCheck, CalendarDays, LoaderCircle, Search, Shirt } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpRight, BadgeCheck, CalendarDays, Heart, LoaderCircle, Search, Shirt } from 'lucide-react';
 import catalog from '../fixtures/catalog.json';
+import { toggleItem } from '../lib/account';
 import { formatDate, formatPrice } from '../lib/format';
 import styles from './Results.module.scss';
 
@@ -47,7 +49,8 @@ function Evidence({ label, evidence }) {
   );
 }
 
-function ProductCard({ result }) {
+export function ProductCard({ result, saved }) {
+  const [error, setError] = useState('');
   const composition = result.composition?.map(({ fiber, percent }) => `${percent}% ${fiber}`).join(', ');
   return (
     <article className={styles.card}>
@@ -81,12 +84,25 @@ function ProductCard({ result }) {
           aria-label="View demo retailer listing (opens in a new tab)">
           View demo retailer listing<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
         </a>
+        <button className={styles.favorite} type="button" aria-pressed={saved}
+          aria-label={`${saved ? 'Remove from favorites' : 'Save to favorites'}: ${result.title}, size ${result.size}`} onClick={() => {
+            setError('');
+            try {
+              toggleItem(result);
+            } catch (failure) {
+              setError(failure.message);
+            }
+          }}>
+          <Heart size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden />
+          {saved ? 'Remove from favorites' : 'Save to favorites'}
+        </button>
+        {error && <p role="alert">{error}</p>}
       </div>
     </article>
   );
 }
 
-export default function Results({ headingRef, response, sample, loading, supported }) {
+export default function Results({ headingRef, response, sample, loading, unavailableMessage, savedItems }) {
   const count = response?.results.length;
   const exclusions = Object.entries(response?.excludedCounts ?? {}).filter(([, count]) => count > 0);
   return (
@@ -99,7 +115,7 @@ export default function Results({ headingRef, response, sample, loading, support
       <div className={styles.resultStatus} role="status" aria-atomic="true">
         {loading && <><LoaderCircle className={styles.spinner} size={17} strokeWidth={1.5} aria-hidden /> Checking the selected stores…</>}
         {response && <span>{count} {count === 1 ? 'match' : 'matches'}</span>}
-        {!response && !loading && <span>{supported ? 'Run a search to see matching items.' : 'Choose a supported destination to see matches.'}</span>}
+        {!response && !loading && <span>{unavailableMessage || 'Run a search to see matching items.'}</span>}
       </div>
       {response && (
         <>
@@ -113,7 +129,10 @@ export default function Results({ headingRef, response, sample, loading, support
               <h3>No matches for these filters</h3>
               <p>Try raising your budget, changing a required filter, or selecting more stores.</p>
             </div>
-          ) : response.results.map((result) => <ProductCard key={result.variantId} result={displayListing(result)} />)}
+          ) : response.results.map((result) => (
+            <ProductCard key={result.variantId} result={displayListing(result)}
+              saved={savedItems.some(({ variantId }) => variantId === result.variantId)} />
+          ))}
           {exclusions.length > 0 && (
             <section className={styles.exclusions} aria-labelledby="exclusion-title">
               <h3 id="exclusion-title">Why other variants were excluded</h3>

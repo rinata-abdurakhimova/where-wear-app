@@ -179,3 +179,21 @@
   .results { padding: t.$space-4; }
   .cardTop { grid-template-columns: minmax(0, 1fr); }
 }
+
+.favorite {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: t.$space-2;
+  min-height: 44px;
+  margin-top: t.$space-3;
+  padding: t.$space-2 t.$space-3;
+  border: 1px solid t.$border-color;
+  border-radius: t.$button-radius;
+  color: t.$accent-hover;
+  background: t.$bg-surface;
+  font-size: 0.875rem;
+  font-weight: 650;
+
+  &:hover, &[aria-pressed='true'] { background: t.$bg-subtle; }
+}

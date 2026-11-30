@@ -18,3 +18,12 @@ The SLAY HACKS prototype starts with delivery to Ukraine and a small catalog of 
 | Uliana | Search API, strict filters, and result ranking | [Uliana](docs/roles/uliana.md) | [#4](https://github.com/rinata-abdurakhimova/where-wear-app/issues/4) |
 
 After Monday the four owners integrate and test together. Connect Gemini first, then try the paid Claude API through the same provider interface.
+
+## Planned feature — Personal account
+
+A WhereWear account lets shoppers save their preferences and keep a shortlist of items they want to revisit.
+
+- **Profile.** Set a delivery country, preferred currency, usual sizes, budget, favorite styles, and favorite colors. Add a city optionally to search for nearby stores or pickup options.
+- **Favorite stores.** Save stores from the catalog or add a store URL to check whether WhereWear supports searching it. Choose one or more supported stores for each search.
+- **Personalized search.** Use saved preferences as a starting point for both filter-based and chat-based searches. Change the settings for an individual search without updating the profile. Use favorite styles and colors to rank items that meet the confirmed requirements.
+- **Saved items.** Add multiple products to Favorites from either filter-based or chat-based results. Open Favorites from the account to revisit product links, review the saved options, or remove items from the shortlist.
