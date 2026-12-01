@@ -4,6 +4,7 @@ import { listedMaterial, normalizeCatalogSize, readCatalogSize } from './catalog
 import { catalogColor } from './interpret-catalog.js';
 import { listingAudience } from './listing-audience.js';
 import { documentText, offerDelivery, policyDelivery, readRetailerHtml, retailerPolicyDelivery, retailerPolicyUrl } from './delivery-evidence.js';
+import { stockStatus } from './listing-availability.js';
 import { htmlProductMetadata, productSizeOptions } from './html-product-metadata.js';
 import { publishedPrice } from './retailer-product.js';
 import { readProductPanels } from './product-panels.js';
@@ -56,17 +57,20 @@ export function indexedProductDetails(product) {
   const page = product.pageDetails ?? {};
   const titleSize = readCatalogSize(product.title);
   const facts = listingTextFacts(snippet);
-  const titleColor = catalogColor(product.title);
+  const url = new URL(product.retailerUrl ?? product.url);
+  const titleColor = catalogColor(page.title ?? '') ?? catalogColor(product.title);
+  const pathColor = (!product.googleShopping || product.retailerUrl) &&
+    catalogColor(url.pathname.replace(/[-_/]+/gu, ' '));
   return {
     sizes: page.sizes?.length ? page.sizes : facts.sizes.length ? facts.sizes : validSizes([titleSize]),
     unavailableSizes: page.unavailableSizes ?? [],
-    colors: page.colors?.length ? page.colors : facts.colors.length ? facts.colors : [titleColor].filter(Boolean),
+    colors: page.colors?.length ? page.colors : facts.colors.length ? facts.colors : [titleColor ?? pathColor].filter(Boolean),
     material: page.material || facts.material || listedMaterial(product.title, snippet),
-    audience: page.audience ?? listingAudience(product.title, new URL(product.url).pathname.replace(/[-/_]/g, ' '), snippet),
+    audience: page.audience ?? listingAudience(product.title, url.pathname.replace(/[-/_]/g, ' '), snippet),
     description: [snippet, page.description].filter(Boolean).join('\n'),
     price: product.price && page.price?.currency !== product.price.currency ? product.price : page.price ?? product.price,
     imageUrls: unique([page.imageUrl, product.imageUrl, ...(page.imageUrls ?? [])]),
-    inStock: page.inStock,
+    inStock: product.verifiedStock ?? page.inStock ?? product.indexedStock,
     delivery: page.delivery
   };
 }
@@ -91,9 +95,9 @@ function offerDetails(offers) {
     ? { amount, currency: priced[0].currency, startingAt,
       ...(startingAt && Number.isFinite(maxAmount) && maxAmount >= amount && { maxAmount }) }
     : undefined;
-  const availability = offers.map((offer) => typeof offer?.availability === 'string' && offer.availability.split('/').pop());
-  const inStock = availability.includes('InStock') ? true
-    : availability.length && availability.every((value) => ['OutOfStock', 'SoldOut', 'Discontinued'].includes(value))
+  const availability = offers.map((offer) => stockStatus(offer.availability));
+  const inStock = availability.includes(true) ? true
+    : availability.includes(false) && !availability.includes(undefined)
       ? false : undefined;
   return { price, inStock };
 }
@@ -117,10 +121,11 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
   const matchesUrl = (value, includeVariants = false) => {
     const target = typeof value === 'string' && URL.parse(value, url);
     return target && target.origin === url.origin && target.pathname === url.pathname &&
-      (target.search === url.search || (includeVariants && !url.search));
+      (target.search === url.search || (includeVariants && (!url.search || !target.search)));
   };
+  const soleSubject = groups.length === 1 ? groups[0] : !groups.length && products.length === 1 ? products[0] : null;
   const subject = groups.find(({ url: link }) => matchesUrl(link)) ?? products.find(({ url: link }) => matchesUrl(link)) ??
-    (groups.length === 1 ? groups[0] : !groups.length && products.length === 1 ? products[0] : null);
+    (soleSubject && (!soleSubject.url || matchesUrl(soleSubject.url, true)) ? soleSubject : null);
   const summary = $('.summary.entry-summary, .woocommerce-product-details__short-description, [itemtype$="/Product"] .product-description').first();
   const metadata = htmlProductMetadata($, Boolean(subject));
   const subjectSku = clean(subject?.sku);
@@ -163,14 +168,18 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
     .map((value) => catalogColor(value) ?? value.toLowerCase()));
   const structuredOffer = offerDetails(offers);
   const htmlOffer = offerDetails(metadata.offers);
+  const visibleStock = summary.find('.stock').first();
+  const stock = [structuredOffer.inStock, htmlOffer.inStock, stockStatus(metadata.availability), stockStatus(visibleStock.text()),
+    visibleStock.hasClass('out-of-stock') || (unavailableSizes.length > 0 && !availableSizes.length) ? false : undefined];
   const priceBlock = $('.summary.entry-summary .price').first();
   const currentPrice = priceBlock.find('ins').first();
   const displayPrice = (currentPrice.length ? currentPrice : priceBlock).clone();
   displayPrice.find('del, s').remove();
   const visiblePrice = publishedPrice(displayPrice.text().trim(), country);
   return {
-    isProduct: metadata.isProduct && !aggregateOnly,
+    isProduct: (metadata.isProduct || visibleStock.length > 0) && !aggregateOnly,
     isCategory: metadata.isCategory || aggregateOnly,
+    title: clean(subject?.name) || (metadata.isProduct ? clean($('h1').first().text() || $('meta[property="og:title"]').attr('content')) : ''),
     sizes: availableSizes.length || unavailableSizes.length ? availableSizes : structuredSizes.length ? structuredSizes : facts.sizes,
     unavailableSizes,
     colors: facts.colors.length ? facts.colors : structuredColors,
@@ -183,18 +192,20 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
     imageUrl: imageUrls[0], imageUrls,
     delivery: (country && offerDelivery(offers, country, url.href, resolve)) || productDelivery,
     price: structuredOffer.price ?? htmlOffer.price ?? visiblePrice ?? undefined,
-    inStock: structuredOffer.inStock ?? htmlOffer.inStock
+    inStock: stock.includes(false) ? false : stock.includes(true) ? true : undefined
   };
 }
 
 export async function readIndexedProductPage(product, signal, country, policyCache = new Map()) {
   const url = new URL(product.url);
   if (product.googleShopping) return {};
-  const html = await readRetailerHtml(url, signal).catch(() => '');
+  const document = await readRetailerHtml(url, signal).catch((error) => ({ status: error?.status ?? null }));
+  const html = typeof document === 'string' ? document : '';
+  const pageStatus = typeof document === 'string' ? 200 : document.status;
   const $ = load(html);
   const page = readProductMarkup(html, url, country, $);
-  const policy = country && !page.delivery
-    ? await retailerPolicyDelivery(retailerPolicyUrl($, url), country, signal, policyCache) : null;
+  const policy = country && !page.delivery ? await retailerPolicyDelivery(retailerPolicyUrl($, url), country,
+    AbortSignal.any([signal, AbortSignal.timeout(1_200)]), policyCache) : null;
   let delivery = page.delivery ?? policy;
   if (country && page.carrier) {
     delivery = { ...(delivery ?? { status: 'unknown', sourceUrl: url.href, scope: 'product' }), carrier: page.carrier };
@@ -207,7 +218,7 @@ export async function readIndexedProductPage(product, signal, country, policyCac
     }
   }
   const source = product.catalogProduct;
-  if (!source) return { ...page, delivery };
+  if (!source) return { ...page, delivery, pageStatus };
   const facts = catalogProductFacts(source);
   return {
     ...page,
@@ -216,20 +227,20 @@ export async function readIndexedProductPage(product, signal, country, policyCac
     material: facts.material || page.material,
     price: source.price ?? page.price,
     imageUrl: source.imageUrl ?? page.imageUrl,
-    inStock: source.inStock ?? page.inStock,
+    inStock: source.inStock === false || page.inStock === false ? false : page.inStock ?? source.inStock,
     description: [facts.description, page.description].filter(Boolean).join('\n'),
-    delivery
+    delivery, pageStatus
   };
 }
 
-export async function enrichProductPages(products, readProductPage, country) {
+export async function enrichProductPages(products, readProductPage, country, timeout = 3_000) {
   if (!readProductPage || !products.length) return;
   const requests = new AbortController();
   const timer = new AbortController();
   const policyCache = new Map();
   try {
     await Promise.race([
-      delay(3_000, undefined, { signal: timer.signal }),
+      delay(timeout, undefined, { signal: timer.signal }),
       Promise.allSettled(products.map(async (product) => {
         const details = await readProductPage(product, requests.signal, country, policyCache);
         if (!requests.signal.aborted) product.pageDetails = details;

@@ -59,13 +59,14 @@ export function htmlProductMetadata($, hasStructuredProduct) {
     offers.push({ price: field(product, 'price'), priceCurrency: field(product, 'priceCurrency'),
       availability: field(product, 'availability') });
   }
-  if (amount && currency) offers.push({ price: amount, priceCurrency: currency });
+  const availability = meta('product:availability')[0];
+  if (amount && currency) offers.push({ price: amount, priceCurrency: currency, availability });
   const pairs = product.find('tr').add($('table.woocommerce-product-attributes tr')).toArray().flatMap((row) => {
     const cells = $(row).children('th, td');
     return cells.length === 2 ? [`${cells.first().text().trim().replace(/:\s*$/, '')}: ${cells.last().text().trim()}`] : [];
   });
   return {
-    isProduct, declaredProduct, offers, sizes: fields(product, 'size'), colors: fields(product, 'color'),
+    isProduct, declaredProduct, offers, availability, sizes: fields(product, 'size'), colors: fields(product, 'color'),
     material: field(product, 'material'),
     description: [field(product, 'description'), meta('description')[0], ...pairs].filter(Boolean).join('\n'),
     images: [...fields(product, 'image'), ...meta('og:image:secure_url'), ...meta('og:image'), ...meta('twitter:image')]

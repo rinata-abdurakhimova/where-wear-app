@@ -12,6 +12,7 @@ const requirements = {
 const listing = {
   title: 'Джинси з паєтками', colors: ['сині'], sizes: ['m'], material: 'Бавовна 100%',
   price: { currency: 'UAH', amount: 2999, startingAt: false },
+  inStock: true, shipsToMarket: true
 };
 
 test('the Ukrainian request preserves sparkle, including when review was skipped', () => {
@@ -104,6 +105,20 @@ test('photo suggestions become shopping search terms without adding hard filters
     }
   });
   assert.equal(response.unconfirmed[0].url, 'https://answear.ua/p/cardigan');
+});
+
+test('a description can search for clothing outside the recognized garment types', async () => {
+  const query = 'рожева балаклава розмір M';
+  const { requirements } = interpretCatalogText(query);
+  const url = 'https://answear.ua/p/pink-balaclava';
+  const response = await searchLiveRetailers({
+    query, queryReviewed: true, country: 'UA', currency: 'UAH', requirements, preferences: [], favoriteWebsites: []
+  }, { searchPublicWeb: async ({ query: terms }) => {
+    assert.equal(terms, query);
+    return { checked: true, products: [{ title: 'Рожева балаклава розмір M', url, retailerId: 'answear.ua', storeName: 'Answear' }] };
+  } });
+  assert.deepEqual(response.appliedRequirements, { size: 'M', color: 'pink' });
+  assert.equal(response.unconfirmed[0].url, url);
 });
 
 test('a fabric-only photo can return an appearance estimate independently of the garment', async () => {

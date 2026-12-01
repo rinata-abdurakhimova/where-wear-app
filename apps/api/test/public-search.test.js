@@ -4,6 +4,8 @@ import { searchLiveRetailers } from '../src/live-search.js';
 import { createPublicSearch } from '../src/public-search.js';
 import { readProductMarkup } from '../src/indexed-product-details.js';
 import { policyDelivery } from '../src/delivery-evidence.js';
+import { createSearchSnapshots } from '../src/search-snapshot.js';
+import { validateSearch } from '../src/validation.js';
 
 const request = {
   country: 'UA', currency: 'UAH', query: 'чорні джинси з блискітками', requirements: { maxPriceMinor: 200000 },
@@ -18,10 +20,10 @@ test('Google results yield usable product links without an imported feed', async
       if (url.endsWith('/shopping')) return Response.json({ shopping: [
         { title: 'Чорні джинси з паєтками', link: 'https://answear.ua/p/jeans-1?utm_source=google', price: '1 899,00 грн',
           imageUrl: 'https://images.example.org/photos/jeans.jpg', inStock: true },
-        { title: 'Сині джинси з блискітками', link: 'https://answear.ua/p/blue-jeans', price: '₴1,499' },
-        { title: 'Чорні джинси прямого крою', link: 'https://answear.ua/p/plain-jeans', price: '₴1,299' },
-        { title: 'Чорні джинси без блискіток', link: 'https://answear.ua/p/no-sparkle', price: '₴1,199' },
-        { title: 'Чорні джинси зі стразами', link: 'https://answear.ua/p/expensive', price: '2 100 UAH' },
+        { title: 'Сині джинси з блискітками', link: 'https://answear.ua/p/blue-jeans', price: '₴1,499', inStock: true },
+        { title: 'Чорні джинси прямого крою', link: 'https://answear.ua/p/plain-jeans', price: '₴1,299', inStock: true },
+        { title: 'Чорні джинси без блискіток', link: 'https://answear.ua/p/no-sparkle', price: '₴1,199', inStock: true },
+        { title: 'Чорні джинси зі стразами', link: 'https://answear.ua/p/expensive', price: '2 100 UAH', inStock: true },
         { title: 'Чорні джинси зі стразами', link: 'https://another-store.example.org/items/123', price: '$10' }
       ] });
       return Response.json({ organic: [
@@ -42,15 +44,20 @@ test('Google results yield usable product links without an imported feed', async
     ['https://answear.ua/p/jeans-1', 'shopping'], ['https://rozetka.com.ua/ua/564885443/p564885443/', 'organic']
   ]);
   assert.deepEqual(response.unconfirmed[0].price, { amount: 1899, currency: 'UAH', startingAt: false });
-  assert.equal(response.unconfirmed[0].inStock, undefined);
-  assert.deepEqual(response.unconfirmed[0].unconfirmedFields, ['stock', 'delivery']);
-  assert.deepEqual(response.unconfirmed[1].unconfirmedFields, ['budget', 'stock', 'delivery']);
-  assert.equal(response.retailers[0].indexedMatches, 1);
-  assert.equal(response.missingRequiredDetailsCount, 2);
+  assert.equal(response.unconfirmed[0].inStock, true);
+  assert.deepEqual(response.unconfirmed[0].unconfirmedFields, ['delivery']);
+  assert.deepEqual(response.unconfirmed[1].unconfirmedFields, ['stock', 'delivery', 'budget']);
+  assert.deepEqual(response.similar.map(({ url, similarReason, unconfirmedFields }) =>
+    [new URL(url).pathname, similarReason, unconfirmedFields]), [
+    ['/p/plain-jeans', undefined, ['delivery', 'features']],
+    ['/p/expensive', 'The listed price is above your budget.', ['delivery']]
+  ]);
+  assert.equal(response.retailers[0].indexedMatches, 3);
+  assert.equal(response.missingRequiredDetailsCount, 1);
   assert.deepEqual(calls.map(({ url }) => url), ['https://google.serper.dev/shopping', 'https://google.serper.dev/search']);
   assert.equal(calls[0].headers['X-API-KEY'], 'test-search-key');
   assert.equal(calls[0].redirect, 'error');
-  assert.deepEqual(JSON.parse(calls[0].body), { q: request.query, gl: 'ua', hl: 'uk', num: 20 });
+  assert.deepEqual(JSON.parse(calls[0].body), { q: request.query, gl: 'ua', hl: 'uk', num: 40 });
   assert.equal(JSON.parse(calls[1].body).q, request.query);
 });
 
@@ -58,12 +65,13 @@ test('Shopping entries without retailer URLs have product search links on a free
   const searchPublicWeb = createPublicSearch('test-search-key', {
     fetchResults: async (url, options) => {
       const { q } = JSON.parse(options.body);
-      assert.equal(q, `${request.query} Answear`);
       assert.doesNotMatch(q, /site:/);
-      return url.endsWith('/shopping') ? Response.json({ shopping: [
-        { title: 'Чорні джинси зі стразами', source: 'Answear', productId: '12345', price: '1 899 грн' },
+      if (!url.endsWith('/shopping')) return Response.json({ organic: [] });
+      assert.equal(q, `${request.query} Answear`);
+      return Response.json({ shopping: [
+        { title: 'Чорні джинси зі стразами', source: 'Answear', productId: '12345', price: '1 899 грн', availability: 'InStock' },
         { title: 'Чорні джинси з блискітками', source: 'Shafa', productId: '12346', price: '1 599 грн' }
-      ] }) : Response.json({ organic: [] });
+      ] });
     }
   });
   const response = await searchLiveRetailers({ ...request, favoriteWebsites: ['https://answear.ua'] }, { searchPublicWeb });
@@ -97,14 +105,15 @@ test('an empty search for black jeans retries by store and still applies size an
       if (q === query || url.endsWith('/search')) {
         return Response.json({ organic: [], shopping: [] });
       }
-      return Response.json({ shopping: [
+      const shopping = [
         { title: 'Чорні джинси розміру М', price: '1 800 грн', link: 'https://answear.ua/p/m' },
         { title: 'Чорні джинси', price: '1 900 грн', link: 'https://rozetka.com.ua/ua/123/p123/' },
         { title: 'Чорні джинси розміру L', price: '1 500 грн', link: 'https://answear.ua/p/l' },
         { title: 'Чорні джинси', price: '2 500 грн', link: 'https://answear.ua/p/over-budget' },
         { title: 'Сині джинси', price: '1 500 грн', link: 'https://answear.ua/p/blue' },
         { title: 'Чорні джинси', price: '1 500 грн', link: 'https://other-store.com/products/jeans' }
-      ] });
+      ];
+      return Response.json({ shopping: shopping.map((product) => ({ ...product, inStock: true })) });
     }
   });
 
@@ -134,9 +143,9 @@ test('indexed cards merge snippets and retailer variants, and filter by departme
       calls.push(JSON.parse(body).q);
       return url.endsWith('/shopping') ? Response.json({ shopping: [
         { title: 'Jeans', link: sku, price: '2 100 UAH' },
-        { title: "Men’s jeans", link: 'https://answear.ua/p/mens-jeans' },
-        { title: 'Unisex jeans', link: 'https://answear.ua/p/unisex-jeans' },
-        { title: 'Straight cotton jeans', link: 'https://answear.ua/p/straight-jeans' }
+        { title: "Men’s jeans", link: 'https://answear.ua/p/mens-jeans', inStock: true },
+        { title: 'Unisex jeans', link: 'https://answear.ua/p/unisex-jeans', inStock: true },
+        { title: 'Straight cotton jeans', link: 'https://answear.ua/p/straight-jeans', inStock: true }
       ] }) : Response.json({ organic: [
         { title: 'Jeans', link: sku + '?utm_source=search', snippet: 'Color: Black; Composition: 98% cotton, 2% elastane.' },
         { title: 'Unisex jeans', link: 'https://answear.ua/p/unisex-jeans', snippet: 'Sizes: S/M/L. Color: Black.' },
@@ -172,7 +181,7 @@ test('indexed cards merge snippets and retailer variants, and filter by departme
   assert.equal(unknown.material, 'cotton (percentage unlisted)');
 });
 
-test('a plain retailer detail lookup adds direct cards when Shopping has no product links', async () => {
+test('a retailer detail lookup confirms stock and preserves the Shopping link when the store returns 403', async () => {
   const calls = [];
   const searchPublicWeb = createPublicSearch('test-search-key', {
     fetchResults: async (url, { body }) => {
@@ -181,18 +190,22 @@ test('a plain retailer detail lookup adds direct cards when Shopping has no prod
       if (url.endsWith('/shopping')) return Response.json({ shopping: [
         { title: 'Straight jeans', source: 'Answear', productId: '123' }
       ] });
-      return Response.json({ organic: q.includes('розмір ціна') ? [
-        { title: 'Straight jeans', link: 'https://answear.ua/p/jeans', snippet: 'Sizes: 36, 38.' }
+      return Response.json({ organic: q.includes('розмір ціна') || q === 'Straight jeans Answear' ? [
+        { title: 'Straight jeans', link: 'https://answear.ua/p/jeans', snippet: 'Sizes: 36, 38. · В наявності' }
       ] : [] });
     },
-    readProductPage: async () => { throw new Error('Retailer request denied'); }
+    readProductPage: async () => ({ pageStatus: 403 })
   });
   const response = await searchLiveRetailers({ ...request, query: 'straight jeans', queryReviewed: true,
     requirements: {}, favoriteWebsites: ['https://answear.ua'] }, { searchPublicWeb });
-  assert.deepEqual(calls, ['straight jeans Answear', 'straight jeans Answear', 'straight jeans Answear розмір ціна']);
+  assert.deepEqual(calls, ['straight jeans Answear', 'straight jeans Answear', 'straight jeans Answear розмір ціна', 'Straight jeans Answear']);
   assert.equal(response.unconfirmed.length, 1);
-  assert.equal(response.unconfirmed[0].url, 'https://answear.ua/p/jeans');
-  assert.deepEqual(response.unconfirmed[0].sizes, ['36', '38']);
+  const [listing] = response.unconfirmed;
+  assert.equal(new URL(listing.url).searchParams.get('prds'), 'catalogid:123');
+  assert.equal(listing.googleShopping, true);
+  assert.equal(listing.inStock, true);
+  assert.equal(listing.stockSource, 'google');
+  assert.deepEqual(listing.sizes, ['36', '38']);
 });
 
 test('Shopping products link directly when verified and use country-specific retailer evidence', async () => {
@@ -226,6 +239,7 @@ test('Shopping products link directly when verified and use country-specific ret
     requirements: { size: 'M', color: 'yellow' }, favoriteWebsites: [] }, { searchPublicWeb });
   assert.deepEqual(new Set(checked), new Set([url, otherUrl]));
   assert.equal(response.unresolvedLinks, 1);
+  assert.equal(response.unverifiedShoppingCount, 1);
   assert.equal(response.excludedForDelivery, 1);
   assert.equal(response.unconfirmed.length, 1);
   const [listing] = response.unconfirmed;
@@ -237,6 +251,69 @@ test('Shopping products link directly when verified and use country-specific ret
   assert.equal(listing.deliveryCountry, 'UA');
   assert.deepEqual(listing.delivery, { status: 'confirmed', scope: 'product', sourceUrl: url });
   assert.deepEqual(listing.unconfirmedFields, ['size']);
+});
+
+test('blocked Shopping links require stock evidence for the same offer, and explicit unavailable evidence wins', async () => {
+  const verifiedLink = 'https://www.google.com/search?ibp=oshop&prds=catalogid:101&gl=ua&udm=28';
+  const ids = ['confirmed', 'unknown', 'sold', 'wrong-offer', 'gone'];
+  const url = (id) => `https://answear.ua/p/${id}`;
+  const title = (id) => `Black sweater ${id}`;
+  const seen = [];
+  const search = createPublicSearch('test-search-key', {
+    fetchResults: async (endpoint, { body }) => {
+      const { q } = JSON.parse(body);
+      seen.push(q);
+      if (endpoint.endsWith('/shopping')) return Response.json({ shopping: [
+        { title: title('confirmed'), source: 'Answear', link: verifiedLink, productId: '101' },
+        ...ids.slice(1).map((id, index) => ({ title: title(id), source: 'Answear', link: url(id), productId: String(102 + index) }))
+      ] });
+      const entries = {
+        [`${title('confirmed')} Answear`]: [{ title: title('confirmed') + ' ▻ купити у магазині', link: url('confirmed'), snippet: '999 грн · В наявності.' }],
+        [`${title('sold')} Answear`]: [{ title: title('sold'), link: url('sold'), snippet: 'Black sweater. Нет в наличии.' }],
+        [`${title('wrong-offer')} Answear`]: [{ title: title('wrong-offer'), link: url('other-variant'), snippet: 'In stock' }]
+      };
+      return Response.json({ organic: entries[q] ?? [] });
+    },
+    readProductPage: async (product) => ({ pageStatus: product.url === url('gone') ? 410 : 403 })
+  });
+  const result = await search({ query: 'black sweater', country: 'UA', currency: 'UAH', retailers: [], onlySelected: false });
+  assert.deepEqual(result.products.map(({ url, verifiedStock, stockSource }) => [url, verifiedStock, stockSource]), [
+    [verifiedLink, true, 'google']
+  ]);
+  assert.equal(result.unverifiedShoppingCount, 4);
+  assert.ok(seen.includes(`${title('unknown')} Answear`));
+  assert.ok(result.unavailableShopping.includes(url('sold')));
+  assert.ok(result.unavailableShopping.includes(url('gone')));
+});
+
+test('photo criteria keep their texture hint on retry and prioritize matches of the garment and evidenced color', async () => {
+  const calls = [];
+  const product = (id, title, store = 'one', pageDetails) => ({
+    title, url: `https://${store}.com.ua/product/${id}`, storeName: store, retailerId: `${store}.com.ua`, pageDetails
+  });
+  const result = await searchLiveRetailers({ ...request, query: '', queryReviewed: true, favoriteWebsites: [],
+    requirements: { garment: 'dress', color: 'black', appearance: 'velvet-like fabric' } }, {
+    minimumMatches: 6,
+    searchPublicWeb: async ({ query }) => {
+      calls.push(query);
+      return { checked: true, products: [
+        product('unclear-texture', 'Чорна сукня', 'two'),
+        product('velvet', 'Чорна оксамитова сукня'),
+        product('velour', 'Чорна велюрова сукня'),
+        product('satin', 'Чорна атласна сукня'),
+        product('pink', 'Рожева оксамитова сукня'),
+        product('unclear-color', 'Оксамитова сукня'),
+        product('wrong-garment', 'Чорна оксамитова спідниця')
+      ] };
+    }
+  });
+  assert.deepEqual(calls, ['чорна сукня оксамит', 'чорна сукня оксамит купити']);
+  assert.deepEqual(result.unconfirmed.map(({ title }) => title), [
+    'Чорна оксамитова сукня', 'Чорна велюрова сукня', 'Чорна сукня'
+  ]);
+  assert.deepEqual(result.similar.map(({ title, unconfirmedFields }) => [title, unconfirmedFields]), [
+    ['Оксамитова сукня', ['stock', 'delivery', 'color']]
+  ]);
 });
 
 test('delivery policy requires an explicit country-level shipping statement', () => {
@@ -283,10 +360,67 @@ test('a sparse first search adds distinct direct listings and rechecks the activ
       ] };
     }
   });
-  assert.deepEqual(calls, ['бежеві светр', 'бежеві светр купити']);
+  assert.deepEqual(calls, ['бежевий светр', 'бежевий светр купити']);
   assert.deepEqual(response.unconfirmed.map(({ url }) => new URL(url).pathname), ['/product/first', '/product/second']);
   assert.deepEqual(response.unconfirmed[0].sizes, ['M']);
-  assert.equal(response.excludedIndexed, 1);
+  assert.equal(response.excludedIndexed, 0);
+  assert.equal(new URL(response.similar[0].url).pathname, '/product/too-expensive');
+  assert.equal(response.similar[0].similarReason, 'The listed price is above your budget.');
+});
+
+test('paging counts eligible products, resumes from cached pages, and stops at the target or exhaustion', async () => {
+  const calls = [];
+  const offer = (id, title = 'Чорний светр', inStock = true) => ({
+    title, link: `https://answear.ua/p/${id}`, price: '1 000 UAH', inStock
+  });
+  const shopping = [
+    [offer('one'), offer('sold', 'Чорний светр', false)],
+    [offer('one'), offer('wrong-color', 'Червоний светр'), offer('two')],
+    [offer('three')]
+  ];
+  const searchPublicWeb = createSearchSnapshots(createPublicSearch('test-search-key', {
+    fetchResults: async (url, { body }) => {
+      const query = JSON.parse(body);
+      const provider = url.endsWith('/shopping') ? 'shopping' : 'organic';
+      calls.push([provider, query.page ?? 1, query.q]);
+      return provider === 'shopping' ? Response.json({ shopping: shopping[(query.page ?? 1) - 1] ?? [] })
+        : Response.json({ organic: [] });
+    }
+  }), { isSuccessful: (result) => result.checked, hasResults: (result) => result.products.length > 0 });
+  const input = { ...request, query: 'чорний светр', queryReviewed: true, requirements: { color: 'black' }, favoriteWebsites: [] };
+  const run = (targetCount) => searchLiveRetailers(validateSearch({ ...input, targetCount }, [], { live: true }), { searchPublicWeb });
+  const urls = (result) => result.unconfirmed.map(({ url }) => new URL(url).pathname);
+
+  const initial = await run(2);
+  assert.deepEqual(urls(initial), ['/p/one', '/p/two']);
+  assert.equal(initial.canSearchMore, true);
+  assert.deepEqual(calls.map(([provider, page]) => [provider, page]), [['shopping', 1], ['organic', 1], ['shopping', 2]]);
+
+  const expanded = await run(40);
+  assert.deepEqual(urls(expanded), ['/p/one', '/p/two', '/p/three']);
+  assert.equal(expanded.canSearchMore, false);
+  assert.equal(expanded.unverifiedShoppingCount, 1);
+  assert.deepEqual(calls.slice(3), [['shopping', 3, input.query]]);
+  assert.throws(() => validateSearch({ ...input, targetCount: 41 }, [], { live: true }), /result count/);
+});
+
+test('pagination stops when the next provider page is empty', async () => {
+  const requestedPages = [];
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    fetchResults: async (url, { body }) => {
+      const { page = 1 } = JSON.parse(body);
+      if (url.endsWith('/search')) return Response.json({ organic: [] });
+      requestedPages.push(page);
+      return Response.json({ shopping: page === 1 ? [{
+        title: 'Black sweater', link: 'https://answear.ua/p/sweater', inStock: true
+      }] : [] });
+    }
+  });
+  const result = await searchLiveRetailers({ ...request, query: 'black sweater', requirements: {}, favoriteWebsites: [],
+    targetCount: 5 }, { searchPublicWeb });
+  assert.deepEqual(requestedPages, [1, 2]);
+  assert.equal(result.unconfirmed.length, 1);
+  assert.equal(result.canSearchMore, false);
 });
 
 test('a strict wool search retries with the requested percentage and labels one-filter alternatives', async () => {
@@ -371,7 +505,7 @@ test('generated search queries stay local and precise criteria still reject cont
       ] };
     }
   });
-  assert.equal(sent.query, 'жіночий бежеві светр');
+  assert.equal(sent.query, 'жіночий бежевий светр');
   assert.deepEqual(sent.requirements.fabric, { fiber: 'cotton', minPercent: 100 });
   assert.deepEqual(response.unconfirmed, []);
 });
@@ -395,7 +529,36 @@ test('an exact Shopping offer fills an organic product card without replacing th
   });
   const response = await search({ query: 'sweaters', country: 'UA', retailers: [], onlySelected: false });
   assert.equal(response.incompleteCount, 1);
-  assert.deepEqual(response.products.map(({ url, imageUrl, price }) => [url, imageUrl, price.amount]), [[url, photo, 999]]);
+  const [enriched, incomplete] = response.products;
+  assert.deepEqual([enriched.url, enriched.imageUrl, enriched.price.amount], [url, photo, 999]);
+  assert.equal(incomplete.url, 'https://answear.ua/p/beige-sweater');
+  assert.equal(incomplete.incompleteDetails, true);
+});
+
+test('confirmed matches lead while identifiable retailer listings with sparse details remain visible', async () => {
+  const retailerUrl = (id) => `https://answear.ua/p/${id}`;
+  const candidates = [['Black dress with embroidery size M', 'exact'], ['Black dress', 'minimal'],
+    ['Black dress with embroidery size S', 'other-size'], ['Blue dress', 'wrong-color'], ['Black dress', 'sold']];
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    resolveProductLink: async () => null,
+    fetchResults: async (endpoint) => endpoint.endsWith('/shopping') ? Response.json({ shopping: [] }) :
+      Response.json({ organic: candidates.map(([title, id]) => ({ title, link: retailerUrl(id) })) }),
+    readProductPage: async ({ url }) => {
+      if (url === retailerUrl('sold')) return { isProduct: true, inStock: false };
+      if (url !== retailerUrl('exact') && url !== retailerUrl('other-size')) return { isProduct: true };
+      return { isProduct: true, inStock: true, price: { amount: 900, currency: 'UAH' },
+        delivery: { status: 'confirmed', sourceUrl: url, scope: 'product' } };
+    }
+  });
+  const result = await searchLiveRetailers({ ...request, query: 'black dress', queryReviewed: true, targetCount: 1,
+    favoriteWebsites: ['https://answear.ua'], requirements: { size: 'M', color: 'black', maxPriceMinor: 100000, features: ['embroidery'] }
+  }, { searchPublicWeb });
+  assert.deepEqual(result.discovery.map(({ url }) => url), [retailerUrl('exact')]);
+  assert.deepEqual(result.unconfirmed, []);
+  assert.deepEqual(result.similar.map(({ url }) => url), [retailerUrl('minimal'), retailerUrl('other-size')]);
+  assert.deepEqual(result.similar[0].unconfirmedFields, ['stock', 'delivery', 'size', 'budget', 'features', 'photo', 'price']);
+  assert.match(result.similar[1].similarReason, /You asked for M/);
+  assert.equal(result.similar[1].unconfirmedFields, undefined);
 });
 
 test('possible matches show different merchants near the top, with room for up to forty results', async () => {

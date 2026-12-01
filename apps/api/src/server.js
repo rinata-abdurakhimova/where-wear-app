@@ -28,7 +28,10 @@ const feedSettings = useLiveCatalog ? await readFeedSettings() : null;
 const loadFeedCatalogs = feedSettings ? createFeedCatalogReader(feedSettings) : undefined;
 const searchKey = process.env.SERPER_API_KEY?.trim();
 const searchPublicWeb = useLiveCatalog && searchKey
-  ? createPublicSearch(searchKey, { readProductPage: readIndexedProductPage, resolveProductLink: resolveWooListing }) : undefined;
+  ? createSearchSnapshots(createPublicSearch(searchKey, { readProductPage: readIndexedProductPage, resolveProductLink: resolveWooListing }), {
+    isSuccessful: (result) => result.checked,
+    hasResults: (result) => result.products.length > 0
+  }) : undefined;
 
 async function interpretWithGemini({ query, currency, reference }) {
   try {

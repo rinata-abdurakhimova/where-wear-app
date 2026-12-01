@@ -12,13 +12,15 @@ Open [WhereWear](http://localhost:3001) when the terminal reports that it is rea
 
 Set `SERPER_API_KEY` for the backend using the [API setup](../api/README.md#live-retailer-search). From the repository root, `npm run dev` starts live search. Gemini credentials and retailer feeds are optional.
 
-Save a delivery country, currency, and any favorite websites in **Account**. On the [search page](http://localhost:3001/search), enter `знайти сині джинси розміру S ціною до 2000 uah` and click **Find matches**. The form and the applied filters above the results show size `S`, color `blue`, and a maximum of `2,000 UAH`, including when your profile has different defaults. **Review request** previews these filters. An edit you make for the current description takes priority in the edited field. You can also search using manual filters alone. Google results appear in **Possible matches** with a link to the product. Confirm price, exact variant stock and delivery on the product page.
+Save a delivery country, currency, and any favorite websites in **Account**. On the [search page](http://localhost:3001/search), enter `знайти сині джинси розміру S ціною до 2000 uah` and click **Find matches**. The form and the applied filters above the results show size `S`, color `blue`, and a maximum of `2,000 UAH`, including when your profile has different defaults. **Review request** previews these filters. An edit you make for the current description takes priority in the edited field. You can also search using manual filters alone. Indexed results appear with links to the retailer or, when the retailer page is blocked and stock evidence is available, Google Shopping. **Possible matches** shows any details still to verify, such as stock for an exact size or delivery.
 
-For a photo-only search, add a clear photo of one garment and click **Find matches**. The first photo review downloads the local model if needed. The form displays the terms it used. **Review request** previews those terms before you search.
+Describe any garment in **What are you looking for?**. For a photo-only search, add a clear photo of one garment and click **Find matches**. The app uses the recognized garment as a search term. The first photo review downloads the local model if needed. **Review request** previews the editable filters before you search.
 
 Turn off **Search only favorite stores** to include shops outside your saved list. Results start with a mix of stores when matches are available. For an attached photo, **Estimated fabric appearance** shows the visible fabric type when the model can distinguish it. The percentage filter uses composition data from product sources.
 
-Use **Cards to show** next to the results heading to display up to 5, 10, 20, 30 or 40 cards. The count can be changed using the current results.
+Use **Cards to show** next to the results heading to choose a target of 5, 10, 20, 30 or 40 cards. The default is 20. If the first page has too few matching products, WhereWear can check up to two more Google result pages. Raising the target can continue the current search while keeping its cards visible. The results show the number of matching products found.
+
+Confirmed matches appear first. Cards below them indicate which details need verification. Close alternatives with a documented difference show what differs, such as the listed size or price.
 
 ## Demo walkthrough
 

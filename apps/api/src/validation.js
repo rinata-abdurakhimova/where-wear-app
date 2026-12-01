@@ -13,6 +13,7 @@ export const isNonblank = (value) => typeof value === 'string' && value.trim().l
 const isCanonical = (value) => isNonblank(value) && value === value.trim().toLowerCase();
 
 export const shoppingCurrencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
+export const liveResultLimit = 40;
 const shoppingCountries = ['UA', 'DE', 'PL', 'GB', 'US'];
 
 export function validateCountry(country, { live = false } = {}) {
@@ -69,8 +70,11 @@ export function validateSearch(body, stores, { live = false } = {}) {
     throw new InputError('Preferences must be an array of nonblank strings.');
   }
   if (live) {
-    const { query = '', favoriteWebsites = [], queryReviewed = false } = body;
+    const { query = '', favoriteWebsites = [], queryReviewed = false, targetCount = 20 } = body;
     if (typeof queryReviewed !== 'boolean') throw new InputError('Use a boolean review status.');
+    if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > liveResultLimit) {
+      throw new InputError(`Choose a result count from 1 to ${liveResultLimit}.`);
+    }
     if (typeof query !== 'string' || query.length > 2000 ||
         preferences.length > 20 || preferences.some((preference) => preference.length > 200)) {
       throw new InputError('Use a shorter clothing description or fewer style preferences.');
@@ -83,7 +87,7 @@ export function validateSearch(body, stores, { live = false } = {}) {
         !favoriteWebsites.every(retailerWebsite)) {
       throw new InputError('Save up to 20 valid public store websites in Account.');
     }
-    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed };
+    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed, targetCount };
   }
   return { country, currency, storeIds, requirements, preferences };
 }
