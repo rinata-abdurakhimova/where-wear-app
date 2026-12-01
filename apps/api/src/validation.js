@@ -1,4 +1,5 @@
 import { retailerWebsite } from './retailer-source.js';
+import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
 
 export class InputError extends Error {
   constructor(message, code = 'INVALID_INPUT') {
@@ -26,11 +27,16 @@ export function validateCountry(country, { live = false } = {}) {
 function validateRequirements(requirements, live) {
   if (!isObject(requirements)) throw new InputError('Requirements must be an object.');
   const supported = ['size', 'color', 'maxPriceMinor', 'fabric'];
-  if (live) supported.push('features');
+  if (live) supported.push('features', 'audience', 'garment', 'appearance');
   if (Object.keys(requirements).some((key) => !supported.includes(key))) {
     throw new InputError('Use only the supported search requirements.');
   }
-  const { size, color, maxPriceMinor, fabric, features } = requirements;
+  const { size, color, maxPriceMinor, fabric, features, audience, garment, appearance } = requirements;
+  if (audience !== undefined && !['men', 'women'].includes(audience)) throw new InputError('Choose Men, Women, or Any.');
+  if (garment !== undefined && !garmentTerms.some(({ en }) => en === garment)) throw new InputError('Choose a supported garment type.');
+  if (appearance !== undefined && (!isCanonical(appearance) || appearance.length > 50)) {
+    throw new InputError('Enter a short fabric appearance.');
+  }
   if (size !== undefined && !isNonblank(size)) throw new InputError('Enter a valid size.');
   if (color !== undefined && !isCanonical(color)) throw new InputError('Use a lowercase color.');
   if (maxPriceMinor !== undefined && (!Number.isSafeInteger(maxPriceMinor) || maxPriceMinor < 0)) {

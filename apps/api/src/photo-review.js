@@ -1,20 +1,25 @@
 import { fileURLToPath } from 'node:url';
+import { colors as catalogColors } from '../../../packages/ai/src/catalog-terms.js';
+import { generateGeminiJson } from '../../../packages/ai/src/providers/gemini.js';
+import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
 
-const garmentLabels = ['cardigan', 'sweater', 'hoodie', 'sweatshirt', 't-shirt', 'shirt', 'blouse',
-  'dress', 'skirt', 'jeans', 'trousers', 'shorts', 'jacket', 'coat', 'an object other than clothing'];
-const colors = ['pink', 'red', 'burgundy', 'orange', 'yellow', 'green', 'blue', 'navy', 'purple',
-  'black', 'white', 'cream', 'grey', 'beige', 'brown'];
+const garments = garmentTerms.map(({ en }) => en);
+const garmentLabels = [...garments, 'multiple garments with no clear main item', 'an object other than clothing'];
+const colors = [...new Set(catalogColors.values())];
 const fabricLabels = new Map([
-  ['knitted fabric with looped stitches', 'Knit fabric'],
-  ['denim fabric with a visible twill texture', 'Denim'],
-  ['brushed fabric with a fuzzy fleece surface', 'Fleece-like fabric'],
-  ['lace fabric with open patterns', 'Lace-like fabric'],
-  ['smooth shiny satin-like fabric', 'Satin-like fabric'],
-  ['matte velvet-like fabric with a short pile', 'Velvet-like fabric'],
-  ['a smooth leather-like surface', 'Leather-like material']
+  ['knit', 'Knit fabric'],
+  ['denim', 'Denim'],
+  ['fleece', 'Fleece-like fabric'],
+  ['lace', 'Lace-like fabric'],
+  ['satin', 'Satin-like fabric'],
+  ['velvet', 'Velvet-like fabric'],
+  ['leather', 'Leather-like material'],
+  ['woven', 'Woven fabric'],
+  ['jersey', 'Jersey-like fabric']
 ]);
-const unclearFabric = 'fabric without a clearly visible texture';
-const fabricCandidates = [...fabricLabels.keys(), unclearFabric];
+const appearances = [...fabricLabels.values()];
+const unlikelyDenim = new Set(['sweater', 'cardigan', 'hoodie', 'sweatshirt', 't-shirt']);
+const commonKnitGarments = new Set(['sweater', 'cardigan']);
 const cacheDir = fileURLToPath(new URL('../.photo-model-cache/', import.meta.url));
 let classifierRequest;
 
@@ -30,20 +35,81 @@ export function warmPhotoClassifier() {
   return classifierRequest;
 }
 
+function decisive([best, next], minimum, margin) {
+  return best && best.score >= minimum && best.score - (next?.score ?? 0) >= margin;
+}
+
+function photoResult(garment, color, photoFabric) {
+  return {
+    preferences: [garment, color].filter(Boolean),
+    photoFilters: { ...(garment && { garment }), ...(color && { color }),
+      ...(photoFabric && { appearance: photoFabric.toLowerCase() }) },
+    ...(photoFabric && { photoFabric })
+  };
+}
+
+export async function classifyGarmentPhoto(image, classify) {
+  const garmentMatches = await classify(image, garmentLabels, { hypothesis_template: 'The main garment in this photo is {}.' });
+  const garment = garmentMatches[0]?.label;
+  if (!garments.includes(garment) || !decisive(garmentMatches, 0.20, 0.035)) return photoResult();
+
+  const labels = [...colors.map((color) => `${color} ${garment}`), `multicolored ${garment}`];
+  const fabrics = commonKnitGarments.has(garment) ? ['knit', 'fleece', 'jersey', 'woven']
+    : [...fabricLabels.keys()].filter((fabric) => fabric !== 'denim' || !unlikelyDenim.has(garment));
+  const fabricCandidates = new Map(fabrics.map((fabric) => [`${fabric} ${garment}`, fabric]));
+  const unclearTexture = `${garment} with unclear fabric texture`;
+  const colorMatches = await classify(image, labels, { hypothesis_template: 'A photo of a {}.' });
+  const fabricMatches = await classify(image, [...fabricCandidates.keys(), unclearTexture], {
+    hypothesis_template: 'A product photo of a {}.'
+  });
+  const color = decisive(colorMatches, 0.18, 0.055) ? colors[labels.indexOf(colorMatches[0].label)] : undefined;
+  const fabric = decisive(fabricMatches, 0.28, 0.05) ? fabricCandidates.get(fabricMatches[0].label) : undefined;
+  let appearance = fabricLabels.get(fabric);
+  if (fabric === 'knit') {
+    const knitted = `knitted ${garment} with visible loops or ribs`;
+    const confirmation = await classify(image, [knitted, `smooth ${garment} with no visible knitting`, unclearTexture], {
+      hypothesis_template: 'A photo of a {}.'
+    });
+    if (confirmation[0]?.label !== knitted || !decisive(confirmation, 0.41, 0.10)) appearance = undefined;
+  }
+  if (appearance === 'Denim') {
+    const confirmation = await classify(image, ['denim', 'another fabric', 'unclear texture'], {
+      hypothesis_template: `The texture and construction of the main ${garment} indicate {}.`
+    });
+    if (confirmation[0]?.label !== 'denim' || !decisive(confirmation, 0.57, 0.15)) appearance = undefined;
+  }
+  return photoResult(garment, color, appearance);
+}
+
 export async function reviewGarmentPhoto({ bytes, mimeType }) {
   const { classify, RawImage } = await warmPhotoClassifier();
   const image = await RawImage.fromBlob(new Blob([bytes], { type: mimeType }));
-  const [fabric, nextFabric] = await classify(image, fabricCandidates, { hypothesis_template: 'A close-up of {} on a garment.' });
-  const photoFabric = fabric && fabric.score >= 0.30 && fabric.score - (nextFabric?.score ?? 0) >= 0.10
-    ? fabricLabels.get(fabric.label) : undefined;
-  const result = { preferences: [], ...(photoFabric && { photoFabric }) };
-  const garment = (await classify(image, garmentLabels, { hypothesis_template: 'A product photo of a {}.' }))[0];
-  if (!garment || garment.label === garmentLabels.at(-1) || garment.score < 0.18) return result;
+  return classifyGarmentPhoto(image, classify);
+}
 
-  const labels = colors.map((color) => `${color} ${garment.label}`);
-  const [best, next] = await classify(image, labels, { hypothesis_template: 'A product photo of a {}.' });
-  const color = best && best.score >= 0.18 && best.score - (next?.score ?? 0) >= 0.04
-    ? colors[labels.indexOf(best.label)] : null;
-  result.preferences = [garment.label, ...(color ? [color] : [])];
-  return result;
+export async function reviewGarmentPhotoWithGemini(reference) {
+  try {
+    const result = await generateGeminiJson({
+      instructions: 'Analyze only the main garment in the reference photo. Ignore other clothing, people and the background. ' +
+        'Return unknown for ambiguous fields, or for all fields if no single main garment can be identified. ' +
+        'Choose the dominant garment color only if clear. Identify fabric appearance from visible texture and construction. ' +
+        'Denim requires visible denim-like twill or jeans construction, regardless of color. Knit stitches support Knit fabric. ' +
+        'Never estimate fiber composition, percentages, size, budget, or the intended wearer.',
+      parts: [{ inlineData: { mimeType: reference.mimeType, data: Buffer.from(reference.bytes).toString('base64') } }],
+      responseJsonSchema: {
+        type: 'object', required: ['garment', 'color', 'appearance'], properties: {
+          garment: { type: 'string', enum: [...garments, 'unknown'] },
+          color: { type: 'string', enum: [...colors, 'unknown'] },
+          appearance: { type: 'string', enum: [...appearances, 'unknown'] }
+        }
+      },
+      incompleteMessage: 'Gemini did not return a complete photo review.'
+    });
+    const garment = garments.find((value) => value === result?.garment);
+    if (!garment) return photoResult();
+    return photoResult(garment, colors.find((value) => value === result.color),
+      appearances.find((value) => value === result.appearance && (value !== 'Denim' || !unlikelyDenim.has(garment))));
+  } catch {
+    return reviewGarmentPhoto(reference);
+  }
 }

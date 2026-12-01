@@ -1,5 +1,16 @@
 import { fibers } from '../../../packages/ai/src/catalog-terms.js';
 
+const localizedFibers = {
+  UA: { cotton: 'бавовна', wool: 'вовна', linen: 'льон', cashmere: 'кашемір', silk: 'шовк' },
+  DE: { cotton: 'Baumwolle', wool: 'Wolle', linen: 'Leinen', cashmere: 'Kaschmir', silk: 'Seide' },
+  PL: { cotton: 'bawełna', wool: 'wełna', linen: 'len', cashmere: 'kaszmir', silk: 'jedwab' }
+};
+
+export function localizedSearchFiber(fiber, country) {
+  const vocabulary = localizedFibers[country];
+  return vocabulary && Object.hasOwn(vocabulary, fiber) ? vocabulary[fiber] : fiber;
+}
+
 const letters = '(?:x{0,3}s|[mм]|x{0,4}l)';
 const sizeValue = `(?:w\\s*\\d{2,3}\\s*[/ ]\\s*l\\s*\\d{2,3}|(?:eu|us|uk)\\s*\\d{1,3}|${letters}|\\d{1,3})`;
 const sizePattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:(?:size|розмір(?:у|і|ом)?)\\s*[:=]?\\s*(${sizeValue})|(?:in|у|в)\\s+(${letters}))(?![\\p{L}\\p{N}])`, 'giu');
@@ -69,7 +80,25 @@ const fiberNames = [...fibers.keys()].sort((a, b) => b.length - a.length).join('
 const percentage = '([+−-]?\\d{1,3}(?:[.,]\\d+)?)\\s*%';
 const fiberFirst = new RegExp(`(?:^|[^\\p{L}])(${fiberNames})(?!\\p{L})(?:\\s*:\\s*|\\s+)${percentage}`, 'giu');
 const percentFirst = new RegExp(`(?:^|[^\\p{L}\\p{N}])${percentage}\\s*(?:of\\s+)?(${fiberNames})(?!\\p{L})`, 'giu');
+const percentBeforeNumber = new RegExp(`%\\s*(\\d{1,3}(?:[.,]\\d+)?)\\s*(${fiberNames})(?!\\p{L})`, 'giu');
 const namedFiber = new RegExp(`(?:^|[^\\p{L}])(${fiberNames})(?!\\p{L})`, 'iu');
+
+export function listedMaterial(title, snippet) {
+  for (const source of [snippet, title]) {
+    const text = source.normalize('NFC').toLowerCase();
+    const forward = [...text.matchAll(percentFirst), ...text.matchAll(percentBeforeNumber)]
+      .map(([, percent, fiber]) => [fiber, percent]);
+    const pairs = forward.length ? forward : [...text.matchAll(fiberFirst)].map(([, fiber, percent]) => [fiber, percent]);
+    const composition = pairs.flatMap(([fiber, percent]) => {
+      const amount = Number(percent.replace(',', '.'));
+      return amount > 0 && amount <= 100 && fibers.get(fiber) !== 'denim' ? [`${amount}% ${fibers.get(fiber)}`] : [];
+    });
+    if (composition.length) return [...new Set(composition)].join(', ');
+  }
+  const fiber = fibers.get(namedFiber.exec(title.normalize('NFC').toLowerCase())?.[1]);
+  if (fiber) return fiber === 'denim' ? fiber : `${fiber} (percentage unlisted)`;
+  return '';
+}
 
 export function readCatalogFabric(text, warnings) {
   // In "95% cotton, 5% polyester", each percentage is tied to its following fiber.

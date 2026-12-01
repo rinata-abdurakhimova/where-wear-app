@@ -104,26 +104,37 @@ export function ProductCard({ result, saved }) {
 
 const unconfirmedLabels = {
   stock: 'stock', size: 'size', color: 'color', variant: 'size and color on the same variant',
-  fabric: 'fabric composition', budget: 'price', features: 'requested details', delivery: 'delivery'
+  fabric: 'fabric composition', budget: 'price', features: 'requested details', delivery: 'delivery', audience: 'department'
 };
 
-function LiveListing({ listing }) {
+const audienceLabels = { women: 'Women', men: 'Men', unisex: 'Unisex' };
+
+function ListingPhoto({ sources, title }) {
+  const [index, setIndex] = useState(0);
+  const source = sources[index];
+  return source ? <img key={source} src={source} alt={title} width="520" height="520" loading="lazy"
+    referrerPolicy="no-referrer" onError={() => setIndex(index + 1)} /> : <Shirt size={38} strokeWidth={1.5} aria-hidden />;
+}
+
+function LiveListing({ listing, destination }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
-    seller, affiliate, checkedAt, stale, unconfirmedFields, indexedSource, googleShopping } = listing;
-  const [imageFailed, setImageFailed] = useState(false);
+    delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, googleShopping } = listing;
+  const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
+  const country = deliveryCountry ?? destination;
+  const region = country ? new Intl.DisplayNames('en', { type: 'region' }).of(country) : 'your destination';
+  const ships = delivery?.status === 'confirmed' || Boolean(deliveryCountry);
+  const shippingMethod = delivery?.carrier && (delivery.businessDays
+    ? `${delivery.carrier}, ${delivery.businessDays} business ${delivery.businessDays === '1' ? 'day' : 'days'}` : delivery.carrier);
+  const checks = unconfirmedFields?.filter((field) => field !== 'delivery')
+    .map((field) => field === 'size' && sizes.includes('One size') ? 'one-size fit' : unconfirmedLabels[field]);
   return (
     <article className={styles.card}>
       <div className={styles.cardTop}>
         <div className={styles.photo}>
-          {imageUrl && !imageFailed ? (
-            <img src={imageUrl} alt={title} width="520" height="520" loading="lazy"
-              referrerPolicy="no-referrer" onError={() => setImageFailed(true)} />
-          ) : <Shirt size={38} strokeWidth={1.5} aria-hidden />}
+          <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
         </div>
         <div className={styles.productInfo}>
-          <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}
-            {indexedSource && (indexedSource === 'shopping' ? ' · Google Shopping' : ' · Google Search')}
-          </p>
+          <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}</p>
           <h4>{title}</h4>
           <p className={styles.price}>{price ? (
             <>{price.startingAt ? 'From ' : ''}{new Intl.NumberFormat('en', {
@@ -131,26 +142,33 @@ function LiveListing({ listing }) {
             }).format(price.amount)}</>
           ) : stale ? 'Price needs verification' : 'Price unavailable'}</p>
           <dl className={styles.specs}>
+            {audience && <div><dt>Department</dt><dd>{audienceLabels[audience]}</dd></div>}
             <div><dt>Sizes listed</dt><dd>{sizes.join(', ') || 'Unconfirmed'}</dd></div>
             <div><dt>Colors listed</dt><dd className={styles.color}>{colors.join(', ') || 'Unconfirmed'}</dd></div>
             <div><dt>Material</dt><dd>{material || 'Unconfirmed'}</dd></div>
             {features.length > 0 && <div><dt>Requested details</dt><dd>{features.join(', ')}</dd></div>}
             <div><dt>Stock</dt><dd>{inStock ? (checkedAt ? 'Offer listed in stock' : 'Product listed in stock') : 'Unconfirmed'}</dd></div>
-            <div><dt>Delivery</dt><dd>{deliveryCountry
-              ? 'Listed for ' + new Intl.DisplayNames('en', { type: 'region' }).of(deliveryCountry) + ' · confirm address'
-              : 'Check with retailer'}</dd></div>
+            <div><dt>Delivery</dt><dd>{ships ? `Ships to ${region}`
+              : delivery?.status === 'unavailable' ? `Does not ship to ${region}` : `Delivery to ${region} unverified`}
+              {shippingMethod && <><br />{shippingMethod}</>}</dd></div>
           </dl>
         </div>
       </div>
       <div className={styles.cardBottom}>
-        {unconfirmedFields?.length > 0 && <p>Check {unconfirmedFields.map((field) => unconfirmedLabels[field]).join(', ')}.</p>}
+        {listing.similarReason && <p>{listing.similarReason}</p>}
+        {checks?.length > 0 && <p>Check {checks.join(', ')}.</p>}
+        {delivery?.sourceUrl && delivery.scope !== 'feed' && (
+          <p><a href={delivery.sourceUrl} target="_blank" rel="noopener noreferrer">
+            {delivery.scope === 'product' ? 'Product delivery details' : 'Retailer delivery policy'}
+          </a></p>
+        )}
         {checkedAt && (
           <p className={styles.snapshot}>Catalog checked <time dateTime={checkedAt}>{formatDate(checkedAt)}</time></p>
         )}
-        <a className={styles.retailer} href={url} target="_blank" rel="noopener noreferrer">
-          {googleShopping ? 'Find this product on Google Shopping' : `View product at ${storeName}`}
+        {!googleShopping && <a className={styles.retailer} href={url} target="_blank" rel="noopener noreferrer">
+          {`View product at ${storeName}`}
           {affiliate && ' (partner link)'}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
-        </a>
+        </a>}
       </div>
     </article>
   );
@@ -158,28 +176,34 @@ function LiveListing({ listing }) {
 
 function LiveResults({ response, cardLimit }) {
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
-    publicSearchChecked, publicSearchIssue, currency, appliedRequirements = {} } = response;
+    publicSearchChecked, publicSearchIssue, currency, country, unresolvedLinks = 0, excludedForDelivery = 0, incompleteListings = 0,
+    excludedIndexed = 0,
+    appliedRequirements = {} } = response;
   const discovery = response.discovery.slice(0, cardLimit);
   const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
+  const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
-  const { size, color, maxPriceMinor, fabric, features = [] } = appliedRequirements;
-  const filters = [size && `Size ${size}`, color, maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
+  const { size, color, maxPriceMinor, fabric, audience, garment, appearance, features = [] } = appliedRequirements;
+  const filters = [audienceLabels[audience], garment, appearance, size && `Size ${size}`, color,
+    maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
     fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, ...features].filter(Boolean);
-  const heading = discovery.length ? 'Product listings to confirm'
+  const heading = discovery.length ? 'Product listings'
     : unconfirmed.length ? 'Possible matches'
       : searched ? 'No matches found' : 'Search could not check retailer listings';
   return (
     <section className={styles.liveSection} aria-labelledby="live-listings-title">
       <h3 id="live-listings-title">{heading}</h3>
       {filters.length > 0 && <p className={styles.catalogStatus}><strong>Applied filters</strong> · {filters.join(' · ')}</p>}
+      {excludedForDelivery > 0 && <p className={styles.catalogStatus}>
+        {excludedForDelivery === 1 ? '1 listing was' : `${excludedForDelivery} listings were`} excluded because delivery is unavailable for your destination.
+      </p>}
       {discovery.length ? (
-        <>
-          <p className={styles.catalogStatus}>Retailer listings support your required filters. Confirm variant stock and delivery with the retailer.</p>
-          {discovery.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} />)}
-        </>
+        discovery.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)
       ) : !unconfirmed.length && (
-        <p>{missingRequiredDetailsCount
+        <p>{unresolvedLinks && !indexedCandidates && !listingsChecked
+          ? 'Search found products, but could not verify direct retailer links.'
+          : missingRequiredDetailsCount
           ? 'The listings found did not verify the requested details.'
           : indexedCandidates || listingsChecked ? 'The listings found did not meet the garment or filter requirements.'
             : searched ? 'No usable product listings were returned by the sources checked.'
@@ -187,10 +211,26 @@ function LiveResults({ response, cardLimit }) {
               : 'No stores are configured for this destination.'}</p>
       )}
       {publicSearchIssue && <p className={styles.catalogStatus}>{publicSearchIssue}</p>}
+      {(unresolvedLinks > 0 || incompleteListings > 0 || excludedIndexed > 0) && (
+        <details className={styles.catalogStatus}>
+          <summary>Why some results are missing</summary>
+          <ul>
+            {unresolvedLinks > 0 && <li>Some Shopping results had no verifiable direct retailer link.</li>}
+            {incompleteListings > 0 && <li>Some retailer pages supplied too little product information for a card.</li>}
+            {excludedIndexed > 0 && <li>{excludedIndexed} retailer {excludedIndexed === 1 ? 'listing fell' : 'listings fell'} outside the search criteria.</li>}
+          </ul>
+        </details>
+      )}
       {unconfirmed.length > 0 && (
         <div className={styles.liveSection}>
           {discovery.length > 0 && <h3>Possible matches</h3>}
-          {unconfirmed.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} />)}
+          {unconfirmed.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)}
+        </div>
+      )}
+      {similar.length > 0 && (
+        <div className={styles.liveSection}>
+          <h3>Similar listings outside your filters</h3>
+          {similar.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)}
         </div>
       )}
       {retailers.length > 0 && (
@@ -222,7 +262,7 @@ export default function Results({ headingRef, response, sample, loading, unavail
   const [cardLimit, setCardLimit] = useState(20);
   const liveResponse = response?.mode === 'live';
   const count = response?.results?.length;
-  const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) : 0;
+  const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) + (response.similar?.length ?? 0) : 0;
   const exclusions = Object.entries(response?.excludedCounts ?? {}).filter(([, count]) => count > 0);
   return (
     <section className={styles.results} aria-labelledby="result-title">

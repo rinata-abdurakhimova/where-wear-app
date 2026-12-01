@@ -3,10 +3,14 @@ import { InterpretationUnavailableError } from '../../../packages/ai/src/errors.
 import { interpretQuery } from '../../../packages/ai/src/index.js';
 import { createApp } from './app.js';
 import { createFeedCatalogReader, readFeedSettings } from './feed-store.js';
-import { interpretCatalog } from './interpret-catalog.js';
+import { applyPhotoReview, interpretCatalog, interpretCatalogText } from './interpret-catalog.js';
 import { searchLiveRetailers } from './live-search.js';
 import { loadOptionalEnv } from './local-env.js';
 import { createPublicSearch } from './public-search.js';
+import { readIndexedProductPage } from './indexed-product-details.js';
+import { resolveWooListing } from './retailer-product.js';
+import { reviewGarmentPhotoWithGemini } from './photo-review.js';
+import { createSearchSnapshots } from './search-snapshot.js';
 
 const useGemini = process.argv.includes('--gemini');
 const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
@@ -23,11 +27,16 @@ const catalog = useLiveCatalog ? undefined : JSON.parse(await readFile(catalogPa
 const feedSettings = useLiveCatalog ? await readFeedSettings() : null;
 const loadFeedCatalogs = feedSettings ? createFeedCatalogReader(feedSettings) : undefined;
 const searchKey = process.env.SERPER_API_KEY?.trim();
-const searchPublicWeb = useLiveCatalog && searchKey ? createPublicSearch(searchKey) : undefined;
+const searchPublicWeb = useLiveCatalog && searchKey
+  ? createPublicSearch(searchKey, { readProductPage: readIndexedProductPage, resolveProductLink: resolveWooListing }) : undefined;
 
-async function interpretWithGemini(input) {
+async function interpretWithGemini({ query, currency, reference }) {
   try {
-    return await interpretQuery(input, { provider: 'gemini' });
+    const typed = query ? await interpretQuery({ query, currency }, { provider: 'gemini' })
+      : { requirements: {}, preferences: [], warnings: [] };
+    const { audience } = interpretCatalogText(query, currency).requirements;
+    if (audience) typed.requirements.audience = audience;
+    return applyPhotoReview(typed, query, reference, reviewGarmentPhotoWithGemini);
   } catch (error) {
     const reason = error instanceof InterpretationUnavailableError
       ? error.message
@@ -40,9 +49,10 @@ async function interpretWithGemini(input) {
 const app = createApp({
   loadCatalog: () => catalog,
   interpretQuery: useGemini ? interpretWithGemini : useLiveCatalog ? interpretCatalog : undefined,
-  searchLive: useLiveCatalog ? (request) => searchLiveRetailers(request, {
-    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb
-  }) : undefined
+  searchLive: useLiveCatalog ? createSearchSnapshots((request) => searchLiveRetailers(request, {
+    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage,
+    minimumMatches: 6
+  })) : undefined
 });
 
 app.listen(port, '127.0.0.1', () => {

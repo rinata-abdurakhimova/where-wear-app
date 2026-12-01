@@ -24,7 +24,9 @@ export const colors = termMap({
   green: adjective('зелен'),
   brown: adjective('коричнев'),
   pink: adjective('рожев'),
-  yellow: adjective('жовт')
+  yellow: [...adjective('жовт'), ...adjective('лимонн'), ...adjective('жовто-лимонн'), 'lemon yellow'],
+  orange: adjective('помаранчев'),
+  purple: adjective('фіолетов')
 });
 
 export const fibers = termMap({
@@ -33,13 +35,13 @@ export const fibers = termMap({
     ...forms('бавовн', ['а', 'и', 'у', 'і', 'ою']), ...adjective('бавовнян')
   ],
   wool: [
-    'merino wool', 'шерсть', 'шерсті', 'мериносова вовна', 'мериносової вовни',
+    'merino wool', 'шерсть', 'шерсті', 'мериносова вовна', 'мериносової вовни', 'меріно вовна', 'мерино вовна',
     ...forms('вовн', ['а', 'и', 'у', 'і', 'ою']), ...adjective('вовнян')
   ],
   linen: material('льон', 'ллян'),
   cashmere: [...material('кашемір', 'кашеміров'), ...adjective('кашемірн')],
   silk: material('шовк', 'шовков'),
-  acrylic: material('акрил', 'акрилов'),
+  acrylic: [...material('акрил', 'акрилов'), ...material('акріл', 'акрілов')],
   polyamide: ['nylon', 'нейлон', 'нейлону', 'поліамід', 'поліаміду'],
   polyester: [...material('поліестер', 'поліестеров'), ...adjective('поліестерн')],
   viscose: [...forms('віскоз', ['а', 'и', 'у', 'і', 'ою']), ...adjective('віскозн')],
