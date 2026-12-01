@@ -24,7 +24,9 @@ export const colors = termMap({
   green: adjective('зелен'),
   brown: adjective('коричнев'),
   pink: adjective('рожев'),
-  yellow: adjective('жовт')
+  yellow: adjective('жовт'),
+  orange: adjective('помаранчев'),
+  purple: adjective('фіолетов')
 });
 
 export const fibers = termMap({

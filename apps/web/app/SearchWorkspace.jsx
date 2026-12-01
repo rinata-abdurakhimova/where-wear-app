@@ -11,11 +11,17 @@ import { editableFilters, mergeSearchFilters } from '../lib/search-filters';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
 
+const garmentTypes = ['cardigan', 'sweater', 'hoodie', 'sweatshirt', 't-shirt', 'shirt', 'blouse',
+  'dress', 'skirt', 'jeans', 'trousers', 'shorts', 'jacket', 'coat'];
+
 function readRequirements(filters) {
   const size = filters.size.trim();
   const color = filters.color.trim().toLowerCase();
   const fiber = filters.fiber.trim().toLowerCase();
   const requirements = {};
+  if (filters.audience) requirements.audience = filters.audience;
+  if (filters.garment) requirements.garment = filters.garment;
+  if (filters.appearance.trim()) requirements.appearance = filters.appearance.trim().toLowerCase();
   if (size) requirements.size = size;
   if (color) requirements.color = color;
   const budget = readBudget(filters.budget.trim());
@@ -68,6 +74,7 @@ function SearchForm({ account }) {
   const [preferences, setPreferences] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [reviewedQuery, setReviewedQuery] = useState(null);
+  const [reviewedRequirements, setReviewedRequirements] = useState({});
   const [photo, setPhoto] = useState(null);
   const [photoReview, setPhotoReview] = useState(null);
   const [preview, setPreview] = useState('');
@@ -139,12 +146,12 @@ function SearchForm({ account }) {
     setSample(false);
   }
 
-  function filtersForRequest(interpreted, selectedCurrency = currency) {
+  function filtersForRequest(interpreted, photoFilters, selectedCurrency = currency) {
     const defaults = {
       ...editableFilters({ size: profile.sizes[0] }),
       budget: selectedCurrency === profile.currency ? profile.budget : ''
     };
-    return mergeSearchFilters(defaults, manualFilters.current, currentOverrides.current, interpreted);
+    return mergeSearchFilters(defaults, manualFilters.current, currentOverrides.current, interpreted, photoFilters);
   }
 
   function changeQuery(value) {
@@ -153,6 +160,8 @@ function SearchForm({ account }) {
       currentOverrides.current.clear();
       if (reviewedQuery !== null) setFilters(filtersForRequest());
       setReviewedQuery(null);
+      setReviewedRequirements({});
+      setPhotoReview(null);
       setResponse(null);
     }
     setWarnings([]);
@@ -172,7 +181,10 @@ function SearchForm({ account }) {
     setPreview('');
     setPhoto(nextPhoto);
     setPhotoReview(null);
-    if (live) setResponse(null);
+    if (live) {
+      setFilters(filtersForRequest(reviewedRequirements));
+      setResponse(null);
+    }
   }
 
   function requestInterpretation(text, reference) {
@@ -183,18 +195,26 @@ function SearchForm({ account }) {
     return interpretRequest(form);
   }
 
+  function applyInterpretation(interpreted, reference) {
+    const nextFilters = filtersForRequest(interpreted.requirements, interpreted.photoFilters);
+    const nextPreferences = interpreted.preferences;
+    setReviewedQuery(query.trim());
+    setReviewedRequirements(interpreted.requirements);
+    if (reference) setPhotoReview({ appearance: interpreted.photoFabric ?? null });
+    setFilters(nextFilters);
+    setPreferences(nextPreferences);
+    setWarnings(interpreted.warnings);
+    return { nextFilters, nextPreferences };
+  }
+
   async function reviewRequest() {
     setOperation('interpret');
     setError('');
     setWarnings([]);
     try {
       const interpreted = await requestInterpretation(query, photo);
-      setReviewedQuery(query.trim());
-      if (photo) setPhotoReview({ fabric: interpreted.photoFabric ?? null });
-      setFilters(filtersForRequest(interpreted.requirements));
+      applyInterpretation(interpreted, photo);
       if (live) setResponse(null);
-      setPreferences(interpreted.preferences);
-      setWarnings(interpreted.warnings);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -213,31 +233,24 @@ function SearchForm({ account }) {
       const searchQuery = query.trim();
       const photoSearch = live && !searchQuery && Boolean(photo);
       const reviewText = live && searchQuery && reviewedQuery !== searchQuery;
-      const reviewPhoto = live && photo && (!photoReview || (photoSearch && !searchPreferences.length));
+      const reviewPhoto = live && photo && !photoReview;
       setOperation('search');
       setResponse(null);
       setSample(false);
       if (reviewText || reviewPhoto) {
         try {
-          const interpreted = await requestInterpretation(reviewText ? searchQuery : '', reviewPhoto ? photo : null);
-          if (reviewText) {
-            searchFilters = filtersForRequest(interpreted.requirements);
-            setFilters(searchFilters);
-            setReviewedQuery(searchQuery);
-          }
-          if (reviewPhoto) setPhotoReview({ fabric: interpreted.photoFabric ?? null });
-          if (photoSearch && !interpreted.preferences.length) {
-            throw new Error(interpreted.warnings[0] ?? 'Could not identify the garment in the photo.');
-          }
-          searchPreferences = reviewText && !reviewPhoto && photo
-            ? [...new Set([...interpreted.preferences, ...searchPreferences])] : interpreted.preferences;
-          setPreferences(searchPreferences);
-          setWarnings(interpreted.warnings);
+          const interpreted = await requestInterpretation(searchQuery, photo);
+          const { nextFilters, nextPreferences } = applyInterpretation(interpreted, photo);
+          searchFilters = nextFilters;
+          searchPreferences = nextPreferences;
         } catch (failure) {
           if (photoSearch) throw failure;
           setWarnings([reviewText ? 'Could not review the description. Search uses the filters shown below.'
             : 'Could not review the photo. Results use your written description.']);
         }
+      }
+      if (photoSearch && !searchFilters.garment && !searchPreferences.length && !currentOverrides.current.has('garment')) {
+        throw new Error('Could not identify the garment in the photo. Choose a garment type or describe it.');
       }
       const requirements = readRequirements(searchFilters);
       const preferred = [...new Set([...searchPreferences, ...splitList(profilePreferences)].map((value) => value.toLowerCase()))];
@@ -260,6 +273,13 @@ function SearchForm({ account }) {
     }
   }
 
+  function changeFilter(key, value) {
+    manualFilters.current[key] = value;
+    currentOverrides.current.add(key);
+    setFilters((current) => ({ ...current, [key]: value }));
+    if (live) setResponse(null);
+  }
+
   function filterField(key, label, options = {}) {
     return (
       <label className={styles.field}>
@@ -267,12 +287,7 @@ function SearchForm({ account }) {
         <input
           {...options}
           value={filters[key]}
-          onChange={(event) => {
-            manualFilters.current[key] = event.target.value;
-            currentOverrides.current.add(key);
-            setFilters({ ...filters, [key]: event.target.value });
-            if (live) setResponse(null);
-          }}
+          onChange={(event) => changeFilter(key, event.target.value)}
         />
       </label>
     );
@@ -303,7 +318,9 @@ function SearchForm({ account }) {
                 currentOverrides.current.delete('budget');
                 if (live) {
                   setReviewedQuery(null);
-                  setFilters(filtersForRequest(undefined, next));
+                  setReviewedRequirements({});
+                  setPhotoReview(null);
+                  setFilters(filtersForRequest(undefined, undefined, next));
                 } else {
                   setFilters((current) => ({ ...current, budget: next === profile.currency ? profile.budget : '' }));
                 }
@@ -396,11 +413,8 @@ function SearchForm({ account }) {
               {photoError && <Feedback error>{photoError}</Feedback>}
             </div>
 
-            {live && photo && preferences.length > 0 && <p className={styles.hint}>Search suggestions: {preferences.join(', ')}.</p>}
-            {live && photo && photoReview && (
-              <p className={styles.hint} role="status">
-                {photoReview.fabric ? `Estimated fabric appearance: ${photoReview.fabric}.` : 'Fabric appearance is unclear in this photo.'}
-              </p>
+            {live && photo && photoReview && !photoReview.appearance && (
+              <p className={styles.hint} role="status">Fabric appearance is unclear in this photo.</p>
             )}
 
             <button type="button" className={styles.secondaryButton} onClick={reviewRequest}
@@ -414,6 +428,23 @@ function SearchForm({ account }) {
                 ? 'Find matches applies your description and these filters. Edits made for this request take priority.'
                 : 'Review your request to fill these in, or set them directly.'}</p>
               <div className={styles.filterGrid}>
+                {live && <>
+                  <label className={styles.field}>
+                    <span>Department</span>
+                    <select value={filters.audience} onChange={(event) => changeFilter('audience', event.target.value)}>
+                      <option value="">Any</option>
+                      <option value="women">Women</option>
+                      <option value="men">Men</option>
+                    </select>
+                  </label>
+                  <label className={styles.field}>
+                    <span>Garment type</span>
+                    <select value={filters.garment} onChange={(event) => changeFilter('garment', event.target.value)}>
+                      <option value="">Any type</option>
+                      {garmentTypes.map((type) => <option key={type} value={type}>{type[0].toUpperCase() + type.slice(1)}</option>)}
+                    </select>
+                  </label>
+                </>}
                 {filterField('size', 'Size', { placeholder: 'Any size', list: profile.sizes.length ? 'usual-sizes' : undefined })}
                 {profile.sizes.length > 0 && <datalist id="usual-sizes">
                   {profile.sizes.map((size) => <option key={size} value={size} />)}
@@ -423,6 +454,7 @@ function SearchForm({ account }) {
                 {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
                 {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>
+              {live && filterField('appearance', 'Fabric appearance (search hint)', { placeholder: 'Any texture', maxLength: 50 })}
               {live && filterField('features', 'Required details', { placeholder: 'Sparkle, embroidery, or another detail', maxLength: 250 })}
               {live && filters.fiber.trim().toLowerCase() === 'denim' && (
                 <p className={styles.hint}>Denim is a fabric. Use a fiber such as cotton for a percentage requirement.</p>

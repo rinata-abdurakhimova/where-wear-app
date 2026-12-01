@@ -2,6 +2,8 @@ import { colors } from '../../../packages/ai/src/catalog-terms.js';
 import { readCatalogBudget, readCatalogFabric, readCatalogSize } from './catalog-criteria.js';
 import { searchFeatures } from './listing-features.js';
 import { reviewGarmentPhoto } from './photo-review.js';
+import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { listingAudience } from './listing-audience.js';
 
 const colorAliases = [...colors.keys()].sort((a, b) => b.length - a.length)
   .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -29,11 +31,14 @@ export function interpretCatalogText(query = '', currency = 'UAH') {
   const maxPriceMinor = readCatalogBudget(text, currency, warnings);
   const fabric = readCatalogFabric(text, warnings);
   const features = searchFeatures(text);
+  const audience = !optional.test(text) && !/\b(?:not|no|without)\s|(?:^|\s)(?:не|без)\s/iu.test(text)
+    ? listingAudience(text) : null;
   const styleText = text.replace(/-/g, ' ');
   const preferences = ['relaxed fit', 'ribbed', 'boxy silhouette'].filter((style) => styleText.includes(style));
   return { requirements: {
     ...(size && { size }), ...(color && { color }), ...(maxPriceMinor !== undefined && { maxPriceMinor }),
-    ...(fabric && { fabric }), ...(features.length && { features })
+    ...(fabric && { fabric }), ...(features.length && { features }),
+    ...(['men', 'women'].includes(audience) && { audience })
   }, preferences, warnings: [...new Set(warnings)] };
 }
 
@@ -42,12 +47,24 @@ export function catalogTextRequirements(query, currency) {
 }
 
 export async function interpretCatalog({ query, reference, currency }, reviewPhoto = reviewGarmentPhoto) {
-  const result = interpretCatalogText(query, currency);
+  return applyPhotoReview(interpretCatalogText(query, currency), query, reference, reviewPhoto);
+}
+
+export async function applyPhotoReview(result, query, reference, reviewPhoto) {
   if (!reference) return result;
   try {
-    const { preferences, photoFabric } = await reviewPhoto(reference);
-    result.preferences = [...new Set([...result.preferences, ...preferences])];
+    const { preferences, photoFabric, photoFilters } = await reviewPhoto(reference);
+    if (!photoFilters) result.preferences = [...new Set([...result.preferences, ...preferences])];
     if (photoFabric) result.photoFabric = photoFabric;
+    if (photoFilters) {
+      const { garment, color, appearance } = photoFilters;
+      const typedGarment = query && garmentTerms.find(({ pattern }) => pattern.test(query));
+      result.photoFilters = {
+        ...(garment && { garment: typedGarment?.en ?? garment }),
+        ...(color && !result.warnings.some((warning) => warning.startsWith('Choose one color')) && { color }),
+        ...(appearance && (!typedGarment || typedGarment.en === garment) && { appearance })
+      };
+    }
     if (!preferences.length) result.warnings.push('Could not identify the garment. Try a clear photo of one item.');
   } catch {
     result.warnings.push('Photo review could not finish. Try another photo or describe the garment.');

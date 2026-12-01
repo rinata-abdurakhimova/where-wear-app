@@ -1,35 +1,16 @@
 import { colors, fibers } from '../../../packages/ai/src/catalog-terms.js';
-import { normalizeCatalogSize, readCatalogSize } from './catalog-criteria.js';
+import { normalizeCatalogSize } from './catalog-criteria.js';
 import { catalogRetailers, defaultCatalogRetailers } from './catalog-retailers.js';
-import { catalogColor, interpretCatalogText } from './interpret-catalog.js';
+import { interpretCatalogText } from './interpret-catalog.js';
+import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { indexedProductDetails } from './indexed-product-details.js';
+import { audienceKeyword, listingAudience } from './listing-audience.js';
 import { featureTerms, hasFeature, searchFeatures } from './listing-features.js';
 import { readRetailerJson, retailerAddress, retailerDomain, retailerWebsite, RetailerReadError, suggestRetailers, uniqueRetailers } from './retailer-source.js';
 
-// Retailer catalogs expect short keywords, often in the storefront's language.
-const garmentTerms = [
-  [/sweaters?|jumpers?|pullovers?|светр\p{L}*|джемпер\p{L}*|пуловер\p{L}*/, 'sweater', 'светр', 'джемпер', 'пуловер'],
-  [/cardigans?|кардиган\p{L}*/, 'cardigan', 'кардиган'],
-  [/hoodies|hoodie|худі/, 'hoodie', 'худі'],
-  [/sweatshirts?|світшот\p{L}*/, 'sweatshirt', 'світшот'],
-  [/t[- ]?shirts?|tees?|футболк\p{L}*/, 't-shirt', 'футболка'],
-  [/shirts?|сорочк\p{L}*/, 'shirt', 'сорочка'],
-  [/blouses?|блуз\p{L}*/, 'blouse', 'блуза'],
-  [/dresses|dress|сукн\p{L}*|платт\p{L}*/, 'dress', 'сукня'],
-  [/skirts?|спідниц\p{L}*/, 'skirt', 'спідниця'],
-  [/jeans|джинс\p{L}*/, 'jeans', 'джинси'],
-  [/trousers|pants|штан\p{L}*|брюк\p{L}*/, 'trousers', 'штани'],
-  [/shorts|шорт\p{L}*/, 'shorts', 'шорти'],
-  [/jackets?|куртк\p{L}*|жакет\p{L}*/, 'jacket', 'жакет'],
-  [/coats?|пальт\p{L}*/, 'coat', 'пальто']
-].map(([pattern, en, ...uk]) => ({
-  pattern: new RegExp(String.raw`(?:^|[^\p{L}])(?:` + pattern.source + String.raw`)(?!\p{L})`, 'iu'),
-  en,
-  uk
-}));
-
-function keywords(query, preferences) {
+function keywords(query, preferences, selectedGarment) {
   const description = query || preferences.join(' ');
-  const garment = garmentTerms.find(({ pattern }) => pattern.test(description));
+  const garment = garmentTerms.find(({ en, pattern }) => selectedGarment ? en === selectedGarment : pattern.test(description));
   if (garment) return garment;
   const phrase = description.trim().slice(0, 120);
   return phrase ? { en: phrase, uk: [phrase] } : { en: 'clothing', uk: ['одяг'], allGarments: true };
@@ -186,7 +167,7 @@ async function searchShopify(homepage, address, signal, country, term) {
   });
 }
 
-export function evaluateListing({ title, description, inStock, sizes, colors: listingColors, material, price,
+export function evaluateListing({ title, description, audience, inStock, sizes, colors: listingColors, material, price,
   stale, shipsToMarket, feedOffer }, requirements, currency) {
   const budget = requirements.maxPriceMinor;
   const evidence = [title, typeof description === 'string' ? description.replace(/<[^>]*>/g, ' ') : ''].join('\n');
@@ -204,6 +185,7 @@ export function evaluateListing({ title, description, inStock, sizes, colors: li
       listingSizes.every((entry) => sizeSystem.test(entry)) ? false : null),
     color: !requirements.color || (knownColors.includes(wantedColor) || listingColors.includes(wantedColor) ? true
       : knownColors.length && knownColors.every(Boolean) ? false : null),
+    audience: !requirements.audience || (audience ? audience === requirements.audience || audience === 'unisex' : null),
     variant: feedOffer && size && requirements.color && (sizes.length > 1 || listingColors.length > 1) ? null : true,
     fabric: !requirements.fabric || matchesFabric(material, requirements.fabric),
     budget: budget === undefined || (price?.currency === currency
@@ -217,6 +199,9 @@ export function evaluateListing({ title, description, inStock, sizes, colors: li
 }
 
 const hasRequiredDetails = ({ unconfirmedFields }) => !unconfirmedFields?.includes('features');
+const listingDetailCount = (listing) => listing.indexedSource
+  ? [listing.sizes.length, listing.colors.length, listing.material, listing.price].filter(Boolean).length
+  : 4;
 
 function collectListings(products, retailer, country, currency, requirements) {
   const listings = new Map();
@@ -229,6 +214,8 @@ function collectListings(products, retailer, country, currency, requirements) {
     const sizes = availableTerms(product.attributes, sizeLabel);
     const listingColors = availableTerms(product.attributes, colorLabel);
     const material = product.material || availableTerms(product.attributes, materialLabel).join(', ');
+    const audience = listingAudience(...availableTerms(product.attributes, /^(?:gender|audience|стать|geschlecht|płeć)$/),
+      product.title, url.pathname.replace(/[-/_]/g, ' '), product.description);
     if (!listings.has(url.href)) {
       listings.set(url.href, {
         title: product.title,
@@ -239,10 +226,10 @@ function collectListings(products, retailer, country, currency, requirements) {
         price,
         sizes,
         colors: listingColors,
-        material,
+        material, audience,
         inStock: product.inStock === true ? true : null,
         deliveryCountry: product.shippingCountries?.includes(country) ? country : null,
-        ...evaluateListing({ ...product, sizes, colors: listingColors, material }, requirements, currency)
+        ...evaluateListing({ ...product, sizes, colors: listingColors, material, audience }, requirements, currency)
       });
     }
   }
@@ -262,12 +249,13 @@ function collectFeedListings(products, retailer, terms, country, currency, requi
     const listingColors = [...new Set(product.colors.map(normalize))];
     const price = product.stale ? null : product.price;
     const inStock = product.stale ? null : product.inStock;
-    const match = evaluateListing({ ...product, price, inStock, sizes, colors: listingColors, feedOffer: true }, requirements, currency);
+    const audience = listingAudience(product.audience, product.category, product.title, product.description);
+    const match = evaluateListing({ ...product, price, inStock, sizes, colors: listingColors, audience, feedOffer: true }, requirements, currency);
     const id = JSON.stringify([retailer.id, product.seller, product.productId]);
     const listing = {
       id, productId: product.productId, variantId: product.variantId, seller: product.seller, affiliate: product.affiliate,
       title: product.title, retailerId: retailer.id, storeName: retailer.name, url: product.permalink, imageUrl: product.imageUrl,
-      price, inStock, sizes: product.sizes, colors: product.colors, material: product.material,
+      price, inStock, sizes: product.sizes, colors: product.colors, material: product.material, audience,
       deliveryCountry: product.shipsToMarket === true ? country : null, checkedAt: product.checkedAt,
       stale: product.stale, ...match
     };
@@ -284,6 +272,7 @@ async function searchRetailer(retailer, terms, country, currency, requirements) 
   const featureKeywords = (requirements.features ?? []).flatMap(featureTerms);
   const address = await retailerAddress(homepage.hostname);
   const [term, ...aliases] = [...new Set([
+    ...(requirements.audience ? [baseTerms[0] + ' ' + audienceKeyword(requirements.audience, country)] : []),
     ...featureKeywords.slice(0, 3).map((feature) => baseTerms[0] + ' ' + feature),
     ...baseTerms,
   ])];
@@ -312,46 +301,49 @@ function collectIndexedListings(products, terms, country, currency, requirements
   return products.flatMap((product) => {
     if (terms.pattern && !terms.pattern.test(product.title) &&
         !retailerTerms(terms, { id: product.retailerId }, country).some((term) => normalize(product.title).includes(normalize(term)))) return [];
-    const color = catalogColor(product.title);
-    const size = readCatalogSize(product.title);
-    const sizes = size ? [size] : [];
-    const listingColors = color ? [color] : [];
-    const match = evaluateListing({ ...product, sizes: sizes.map(normalize), colors: listingColors, material: '' }, requirements, currency);
+    const { sizes, colors: listingColors, material, description, audience, price, imageUrl, inStock } = indexedProductDetails(product);
+    const match = evaluateListing({ ...product, sizes, colors: listingColors, material, description, audience, price, inStock,
+      feedOffer: true }, requirements, currency);
     if (match.filterStatus === 'conflict') return [];
     return [{
       title: product.title, storeName: product.storeName, retailerId: product.retailerId, url: product.url,
-      imageUrl: retailerWebsite(product.imageUrl) ? publishedImage(product.imageUrl, product.url) : null,
-      price: product.price, sizes, colors: listingColors, features: match.features, indexedSource: product.indexedSource,
+      imageUrl: retailerWebsite(imageUrl) ? publishedImage(imageUrl, product.url) : null,
+      price, sizes, colors: listingColors, material, audience, inStock, features: match.features, indexedSource: product.indexedSource,
       googleShopping: product.googleShopping,
-      unconfirmedFields: [...(match.unconfirmedFields ?? []), 'stock', 'delivery'], filterStatus: 'unconfirmed'
+      unconfirmedFields: [...(match.unconfirmedFields ?? []), ...(!inStock ? ['stock'] : []), 'delivery'], filterStatus: 'unconfirmed'
     }];
   });
 }
 
 function describePublicSearch(query, terms, preferences, country, currency, parsed, effective) {
   const replaced = Object.keys(parsed).some((field) => JSON.stringify(parsed[field]) !== JSON.stringify(effective[field]));
-  if (query && !replaced) return query;
-  const { size, color, maxPriceMinor, fabric, features = [] } = effective;
+  const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = effective;
+  const audienceTerm = audienceKeyword(audience, country);
   const garment = country === 'UA' ? terms.uk[0] : terms.en;
-  return [query ? garment : preferences.join(' ') || garment, color,
+  const typedGarment = effective.garment && garmentTerms.find(({ pattern }) => pattern.test(query));
+  if (query && !replaced && (!typedGarment || typedGarment.en === effective.garment)) {
+    return [query, !typedGarment && effective.garment && garment, audience !== parsed.audience && audienceTerm,
+      color !== parsed.color && color, appearance].filter(Boolean).join(' ');
+  }
+  return [query || effective.garment ? garment : preferences.join(' ') || garment, audienceTerm, color, appearance,
     size && `size ${size}`, maxPriceMinor !== undefined && `up to ${maxPriceMinor / 100} ${currency}`,
     fabric && `${fabric.minPercent}% ${fabric.fiber}`, ...features].filter(Boolean).join(' ');
 }
 
 function broaderPublicSearch(terms, country, requirements, original) {
   if (!terms.pattern) return original;
-  const { color, features = [] } = requirements;
+  const { color, audience, features = [] } = requirements;
   const garment = retailerTerms(terms, { id: '' }, country)[0];
   const localizedColor = country === 'UA' && Object.hasOwn(ukrainianColors, color) ? ukrainianColors[color] : color;
-  return [localizedColor, garment, ...features].filter(Boolean).join(' ');
+  return [audienceKeyword(audience, country), localizedColor, garment, ...features].filter(Boolean).join(' ');
 }
 
 export async function searchLiveRetailers({ query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false },
   { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb } = {}) {
-  const terms = keywords(query, preferences);
   const typed = interpretCatalogText(query, currency);
   const inferred = !queryReviewed && !useGeminiSuggestions ? typed.requirements : {};
   const reviewedRequirements = { ...inferred, ...requirements };
+  const terms = keywords(query, preferences, reviewedRequirements.garment);
   if (reviewedRequirements.size) reviewedRequirements.size = normalizeCatalogSize(reviewedRequirements.size);
   if (!queryReviewed && (useGeminiSuggestions || requirements.features?.length)) {
     reviewedRequirements.features = searchFeatures(query, requirements.features);
@@ -413,7 +405,9 @@ export async function searchLiveRetailers({ query, country, currency, requiremen
   const discovery = listings.filter(({ filterStatus }) => filterStatus === 'supported');
   const unconfirmed = listings.filter(({ filterStatus }) => filterStatus === 'unconfirmed');
   const possibleMatches = unconfirmed.filter(hasRequiredDetails)
-    .sort((a, b) => Number(a.unconfirmedFields.includes('color')) - Number(b.unconfirmedFields.includes('color')));
+    .sort((a, b) => Number(a.unconfirmedFields.includes('audience')) - Number(b.unconfirmedFields.includes('audience')) ||
+      Number(a.unconfirmedFields.includes('color')) - Number(b.unconfirmedFields.includes('color')) ||
+      a.unconfirmedFields.length - b.unconfirmedFields.length || listingDetailCount(b) - listingDetailCount(a));
   const firstCards = diversifyStores(discovery, liveResultLimit);
   return {
     mode: 'live',

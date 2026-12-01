@@ -71,6 +71,20 @@ const fiberFirst = new RegExp(`(?:^|[^\\p{L}])(${fiberNames})(?!\\p{L})(?:\\s*:\
 const percentFirst = new RegExp(`(?:^|[^\\p{L}\\p{N}])${percentage}\\s*(?:of\\s+)?(${fiberNames})(?!\\p{L})`, 'giu');
 const namedFiber = new RegExp(`(?:^|[^\\p{L}])(${fiberNames})(?!\\p{L})`, 'iu');
 
+export function listedMaterial(title, snippet) {
+  const text = snippet.normalize('NFC').toLowerCase();
+  const forward = [...text.matchAll(percentFirst)].map(([, percent, fiber]) => [fiber, percent]);
+  const pairs = forward.length ? forward : [...text.matchAll(fiberFirst)].map(([, fiber, percent]) => [fiber, percent]);
+  const composition = pairs.flatMap(([fiber, percent]) => {
+    const amount = Number(percent.replace(',', '.'));
+    return amount > 0 && amount <= 100 && fibers.get(fiber) !== 'denim' ? [`${amount}% ${fibers.get(fiber)}`] : [];
+  });
+  if (composition.length) return [...new Set(composition)].join(', ');
+  const fiber = fibers.get(namedFiber.exec(title.normalize('NFC').toLowerCase())?.[1]);
+  if (fiber) return fiber === 'denim' ? fiber : `${fiber} (percentage unlisted)`;
+  return '';
+}
+
 export function readCatalogFabric(text, warnings) {
   // In "95% cotton, 5% polyester", each percentage is tied to its following fiber.
   const forward = [...text.matchAll(percentFirst)].map(([, percent, fiber]) => [fiber, percent]);

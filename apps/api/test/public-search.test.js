@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { searchLiveRetailers } from '../src/live-search.js';
 import { createPublicSearch } from '../src/public-search.js';
+import { readProductMarkup } from '../src/indexed-product-details.js';
 
 const request = {
   country: 'UA', currency: 'UAH', query: 'чорні джинси з блискітками', requirements: { maxPriceMinor: 200000 },
@@ -122,6 +123,75 @@ test('a provider failure retains per-store links without exposing API details', 
   assert.equal(response.publicSearchIssue, 'Public web search is temporarily unavailable.');
   assert.ok(response.retailers.every(({ searchUrl }) => searchUrl));
   assert.doesNotMatch(JSON.stringify(response), /test-search-key|Sensitive upstream response/);
+});
+
+test('indexed cards merge snippets and retailer variants, and filter by department', async () => {
+  const calls = [];
+  const sku = 'https://answear.ua/p/womens-jeans';
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    fetchResults: async (url, { body }) => {
+      calls.push(JSON.parse(body).q);
+      return url.endsWith('/shopping') ? Response.json({ shopping: [
+        { title: 'Jeans', link: sku, price: '2 100 UAH' },
+        { title: "Men’s jeans", link: 'https://answear.ua/p/mens-jeans' },
+        { title: 'Unisex jeans', link: 'https://answear.ua/p/unisex-jeans' },
+        { title: 'Straight cotton jeans', link: 'https://answear.ua/p/straight-jeans' }
+      ] }) : Response.json({ organic: [
+        { title: 'Jeans', link: sku + '?utm_source=search', snippet: 'Color: Black; Composition: 98% cotton, 2% elastane.' },
+        { title: 'Unisex jeans', link: 'https://answear.ua/p/unisex-jeans', snippet: 'Sizes: S/M/L. Color: Black.' },
+        { title: 'Straight cotton jeans', link: 'https://answear.ua/p/straight-jeans', snippet: 'The model wears size M.' }
+      ] });
+    },
+    readProductPage: async ({ url }) => {
+      if (url !== sku) throw new Error('Unavailable test product page');
+      const markup = { '@type': 'ProductGroup', url, audience: { suggestedGender: 'female' },
+        image: '/jeans.webp', hasVariant: [
+          { '@type': 'Product', url: url + '?size=m', size: 'M',
+            offers: { '@type': 'Offer', price: 1599, priceCurrency: 'UAH', availability: 'https://schema.org/InStock' } },
+          { '@type': 'Product', url: url + '?size=l', size: { name: 'L' } },
+          { '@type': 'Product', url: 'https://answear.ua/p/other-jeans', size: 'XS' }
+        ] };
+      return readProductMarkup(`<script type="application/ld+json">${JSON.stringify(markup)}</script>`, new URL(url));
+    }
+  });
+  const result = await searchLiveRetailers({ ...request, query: 'jeans', queryReviewed: true,
+    requirements: { audience: 'women' }, favoriteWebsites: ['https://answear.ua'] }, { searchPublicWeb });
+  assert.ok(calls.every((query) => query.includes('жіночий')));
+  assert.deepEqual(result.unconfirmed.map(({ audience }) => audience), ['women', 'unisex', null]);
+  const [women, unisex, unknown] = result.unconfirmed;
+  assert.deepEqual(women.sizes, ['M', 'L']);
+  assert.deepEqual(women.colors, ['black']);
+  assert.equal(women.material, '98% cotton, 2% elastane');
+  assert.equal(women.price.amount, 1599);
+  assert.equal(women.imageUrl, 'https://answear.ua/jeans.webp');
+  assert.deepEqual(women.unconfirmedFields, ['delivery']);
+  assert.deepEqual(unisex.sizes, ['S', 'M', 'L']);
+  assert.ok(unknown.unconfirmedFields.includes('audience'));
+  assert.deepEqual(unknown.sizes, []);
+  assert.equal(unknown.material, 'cotton (percentage unlisted)');
+});
+
+test('a plain retailer detail lookup adds direct cards when Shopping has no product links', async () => {
+  const calls = [];
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    fetchResults: async (url, { body }) => {
+      const { q } = JSON.parse(body);
+      calls.push(q);
+      if (url.endsWith('/shopping')) return Response.json({ shopping: [
+        { title: 'Straight jeans', source: 'Answear', productId: '123' }
+      ] });
+      return Response.json({ organic: q.includes('розмір ціна') ? [
+        { title: 'Straight jeans', link: 'https://answear.ua/p/jeans', snippet: 'Sizes: 36, 38.' }
+      ] : [] });
+    },
+    readProductPage: async () => { throw new Error('Retailer request denied'); }
+  });
+  const response = await searchLiveRetailers({ ...request, query: 'straight jeans', queryReviewed: true,
+    requirements: {}, favoriteWebsites: ['https://answear.ua'] }, { searchPublicWeb });
+  assert.deepEqual(calls, ['straight jeans Answear', 'straight jeans Answear', 'straight jeans Answear розмір ціна']);
+  assert.equal(response.unconfirmed.length, 1);
+  assert.equal(response.unconfirmed[0].url, 'https://answear.ua/p/jeans');
+  assert.deepEqual(response.unconfirmed[0].sizes, ['36', '38']);
 });
 
 test('possible matches show different merchants near the top, with room for up to forty results', async () => {

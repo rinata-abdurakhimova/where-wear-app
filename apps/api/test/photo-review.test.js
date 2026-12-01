@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifyGarmentPhoto } from '../src/photo-review.js';
+import { interpretCatalog } from '../src/interpret-catalog.js';
+import { editableFilters, mergeSearchFilters } from '../../web/lib/search-filters.js';
+
+const ranking = (first, second, score = 0.63, runnerUp = 0.18) => [
+  { label: first, score }, { label: second, score: runnerUp }
+];
+
+test('photo review uses the main garment and only fills supported, editable filters', async () => {
+  const reference = {};
+  const review = await interpretCatalog({ query: 'red sweater in M', reference }, () =>
+    classifyGarmentPhoto(reference, async (_image, labels) => {
+      if (labels.includes('sweater')) return ranking('sweater', 'sweatshirt');
+      if (labels.includes('yellow sweater')) return ranking('yellow sweater', 'beige sweater');
+      if (labels.includes('knit sweater')) {
+        assert.ok(!labels.includes('denim sweater'));
+        return ranking('knit sweater', 'woven sweater');
+      }
+      return ranking('knitted sweater with visible loops or ribs', 'sweater with unclear fabric texture');
+    }));
+  assert.deepEqual(review.requirements, { size: 'M', color: 'red' });
+  assert.deepEqual(review.photoFilters, { garment: 'sweater', color: 'yellow', appearance: 'knit fabric' });
+  const defaults = editableFilters({ size: 'L', maxPriceMinor: 300000 });
+  const filters = mergeSearchFilters(defaults, { color: '' }, new Set(['color']), review.requirements, review.photoFilters);
+  assert.equal(filters.garment, 'sweater');
+  assert.equal(filters.appearance, 'knit fabric');
+  assert.equal(filters.color, '');
+  assert.equal(filters.size, 'M');
+  assert.equal(filters.budget, '3000');
+  assert.equal(filters.fiber, '');
+  assert.equal(mergeSearchFilters(defaults, {}, new Set(), { color: 'red' }, review.photoFilters).color, 'red');
+  assert.equal(mergeSearchFilters(defaults, {}, new Set(), {}, review.photoFilters).color, 'yellow');
+  assert.equal(mergeSearchFilters(defaults, {}, new Set(), review.requirements).appearance, '');
+});
+
+test('denim stays unfilled unless the garment texture corroborates it', async () => {
+  const result = await classifyGarmentPhoto({}, async (_image, labels) => {
+    if (labels.includes('jacket')) return ranking('jacket', 'coat');
+    if (labels.includes('blue jacket')) return ranking('blue jacket', 'navy jacket');
+    if (labels.includes('denim jacket')) return ranking('denim jacket', 'woven jacket');
+    return ranking('unclear texture', 'denim');
+  });
+  assert.deepEqual(result.photoFilters, { garment: 'jacket', color: 'blue' });
+});

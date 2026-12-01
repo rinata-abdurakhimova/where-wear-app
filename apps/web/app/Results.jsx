@@ -104,12 +104,14 @@ export function ProductCard({ result, saved }) {
 
 const unconfirmedLabels = {
   stock: 'stock', size: 'size', color: 'color', variant: 'size and color on the same variant',
-  fabric: 'fabric composition', budget: 'price', features: 'requested details', delivery: 'delivery'
+  fabric: 'fabric composition', budget: 'price', features: 'requested details', delivery: 'delivery', audience: 'department'
 };
+
+const audienceLabels = { women: 'Women', men: 'Men', unisex: 'Unisex' };
 
 function LiveListing({ listing }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
-    seller, affiliate, checkedAt, stale, unconfirmedFields, indexedSource, googleShopping } = listing;
+    audience, seller, affiliate, checkedAt, stale, unconfirmedFields, indexedSource, googleShopping } = listing;
   const [imageFailed, setImageFailed] = useState(false);
   return (
     <article className={styles.card}>
@@ -131,6 +133,7 @@ function LiveListing({ listing }) {
             }).format(price.amount)}</>
           ) : stale ? 'Price needs verification' : 'Price unavailable'}</p>
           <dl className={styles.specs}>
+            {audience && <div><dt>Department</dt><dd>{audienceLabels[audience]}</dd></div>}
             <div><dt>Sizes listed</dt><dd>{sizes.join(', ') || 'Unconfirmed'}</dd></div>
             <div><dt>Colors listed</dt><dd className={styles.color}>{colors.join(', ') || 'Unconfirmed'}</dd></div>
             <div><dt>Material</dt><dd>{material || 'Unconfirmed'}</dd></div>
@@ -163,8 +166,9 @@ function LiveResults({ response, cardLimit }) {
   const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
-  const { size, color, maxPriceMinor, fabric, features = [] } = appliedRequirements;
-  const filters = [size && `Size ${size}`, color, maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
+  const { size, color, maxPriceMinor, fabric, audience, garment, appearance, features = [] } = appliedRequirements;
+  const filters = [audienceLabels[audience], garment, appearance, size && `Size ${size}`, color,
+    maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
     fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, ...features].filter(Boolean);
   const heading = discovery.length ? 'Product listings to confirm'
     : unconfirmed.length ? 'Possible matches'

@@ -20,6 +20,7 @@ const headers = {
   imageUrl: ['picture', 'photo', 'image', 'image_link', 'image_url'],
   description: ['description'],
   category: ['category_name', 'category', 'product_type'],
+  audience: ['gender', 'audience'],
   size: ['size'],
   color: ['color', 'colour'],
   material: ['material', 'composition', 'fabric'],
@@ -79,6 +80,7 @@ function offerFromRow(row, columns, source) {
     productId, variantId, seller: seller || null, affiliate, title,
     permalink: url.href, imageUrl: httpsUrl(field('imageUrl'))?.href ?? null,
     description: field('description'), category: field('category'), material: field('material'),
+    ...(field('audience') && { audience: field('audience') }),
     price, inStock: booleanValue(field('inStock')), shipsToMarket: booleanValue(field('shipsToMarket')),
     sizes: toTerms('size'), colors: toTerms('color'),
     updatedAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null

@@ -1,7 +1,9 @@
 import { catalogRetailers } from './catalog-retailers.js';
 import { retailerDomain, retailerWebsite } from './retailer-source.js';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const languages = { UA: 'uk', DE: 'de', PL: 'pl', GB: 'en', US: 'en' };
+const detailTerms = { UA: 'розмір ціна', DE: 'Größe Preis', PL: 'rozmiar cena' };
 const genericProductPath = /\/(?:products?|items?|p|goods|offers?)\/[^/]+/i;
 const nonRetailers = new Set(['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'pinterest.com', 'x.com']);
 const currencyLabels = new Map([
@@ -62,19 +64,47 @@ function indexedProducts(entries, { provider, country, allowedStores, merchantId
     return [{
       retailerId, url: url.href, title, googleShopping,
       storeName: catalogRetailers.get(retailerId)?.name ?? (merchant || url.hostname),
-      description: typeof entry.snippet === 'string' ? entry.snippet.trim() : '',
-      price: provider === 'shopping' ? shoppingPrice(entry.price, country) : null,
+      description: [...new Set([entry.snippet, entry.description].filter((value) => typeof value === 'string'))]
+        .join(' · ').slice(0, 2_000),
+      price: shoppingPrice(entry.price, country),
       imageUrl: typeof entry.imageUrl === 'string' ? entry.imageUrl : null,
       indexedSource: provider
     }];
   });
 }
 
-export function createPublicSearch(apiKey, { fetchResults = fetch } = {}) {
-  async function request(provider, query, country) {
+function mergeIndexedProducts(primary, other) {
+  return {
+    ...primary, description: [...new Set([primary.description, other.description].filter(Boolean))].join(' · '),
+    price: primary.price ?? other.price, imageUrl: primary.imageUrl ?? other.imageUrl
+  };
+}
+
+async function enrichListings(listings, readProductPage) {
+  if (!readProductPage) return;
+  const direct = [...listings.values()].filter((product) => !product.googleShopping).slice(0, 12);
+  if (!direct.length) return;
+  const requests = new AbortController();
+  const timer = new AbortController();
+  try {
+    await Promise.race([
+      delay(3_000, undefined, { signal: timer.signal }),
+      Promise.allSettled(direct.map(async (product) => {
+        const details = await readProductPage(product, requests.signal);
+        if (!requests.signal.aborted) product.pageDetails = details;
+      }))
+    ]);
+  } finally {
+    requests.abort();
+    timer.abort();
+  }
+}
+
+export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPage } = {}) {
+  async function request(provider, query, country, timeout = 7_000) {
     const endpoint = provider === 'shopping' ? 'shopping' : 'search';
     const response = await fetchResults(`https://google.serper.dev/${endpoint}`, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(7_000),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
       headers: { 'content-type': 'application/json', 'X-API-KEY': apiKey },
       body: JSON.stringify({ q: query, gl: country.toLowerCase(), hl: languages[country] ?? 'en', num: 20 })
     });
@@ -105,11 +135,36 @@ export function createPublicSearch(apiKey, { fetchResults = fetch } = {}) {
     const providers = ['shopping', 'organic'];
     const outcomes = await Promise.allSettled(providers.map((provider) => request(provider, text, country)));
     const listings = new Map();
+    const addProducts = (entries, provider) => {
+      for (const product of indexedProducts(entries, { provider, country, allowedStores, merchantIds })) {
+        const existing = listings.get(product.url);
+        listings.set(product.url, existing ? mergeIndexedProducts(existing, product) : product);
+      }
+    };
     for (const [index, outcome] of outcomes.entries()) {
-      if (outcome.status !== 'fulfilled') continue;
-      const products = indexedProducts(outcome.value, { provider: providers[index], country, allowedStores, merchantIds });
-      for (const product of products) if (!listings.has(product.url)) listings.set(product.url, product);
+      if (outcome.status === 'fulfilled') addProducts(outcome.value, providers[index]);
     }
+    const merchant = retailers[0];
+    const directCount = [...listings.values()].filter((product) => !product.googleShopping).length;
+    if (readProductPage && merchant && listings.size && directCount < 4 && outcomes[1].status === 'fulfilled') {
+      const name = catalogRetailers.get(merchant.id)?.name ?? merchant.name;
+      const queryWithDetails = [description, name, detailTerms[country] ?? 'size price'].join(' ');
+      const extra = await request('organic', queryWithDetails, country, 4_000).catch(() => []);
+      addProducts(extra, 'organic');
+    }
+    const merchantTitle = ({ retailerId, title }) => retailerId && JSON.stringify([retailerId, title.normalize('NFC').toLowerCase()]);
+    const directByTitle = new Map();
+    for (const product of listings.values()) {
+      const key = merchantTitle(product);
+      if (key && !product.googleShopping) directByTitle.set(key, directByTitle.has(key) ? null : product);
+    }
+    for (const product of listings.values()) {
+      const direct = product.googleShopping && directByTitle.get(merchantTitle(product));
+      if (!direct) continue;
+      listings.set(direct.url, mergeIndexedProducts(direct, product));
+      listings.delete(product.url);
+    }
+    await enrichListings(listings, readProductPage);
     return {
       checked: outcomes.some(({ status }) => status === 'fulfilled'),
       products: [...listings.values()]
