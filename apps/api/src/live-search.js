@@ -286,7 +286,8 @@ function collectIndexedListings(products, terms, country, currency, requirements
   return products.flatMap((product) => {
     if (terms.pattern && !terms.pattern.test(product.title) &&
         !retailerTerms(terms, { id: product.retailerId }, country).some((term) => normalize(product.title).includes(normalize(term)))) return [];
-    const { sizes, colors: listingColors, material, description, audience, price, imageUrl, inStock, delivery } = indexedProductDetails(product);
+    const { sizes, colors: listingColors, material, description, audience, price, imageUrls, inStock, delivery } = indexedProductDetails(product);
+    const photos = imageUrls.filter(retailerWebsite).map((image) => publishedImage(image, product.url)).filter(Boolean);
     const match = evaluateListing({ ...product, sizes, colors: listingColors, material, description, audience, price, inStock,
       shipsToMarket: delivery?.status !== 'unavailable', feedOffer: true }, requirements, currency);
     if (match.filterStatus === 'conflict') return [];
@@ -294,7 +295,7 @@ function collectIndexedListings(products, terms, country, currency, requirements
       ...(delivery?.status === 'confirmed' ? [] : ['delivery'])];
     return [{
       title: product.title, storeName: product.storeName, retailerId: product.retailerId, url: product.url,
-      imageUrl: retailerWebsite(imageUrl) ? publishedImage(imageUrl, product.url) : null,
+      imageUrl: photos[0] ?? null, imageUrls: photos.slice(0, 4),
       price, sizes, colors: listingColors, material, audience, inStock, features: match.features, indexedSource: product.indexedSource,
       googleShopping: product.googleShopping,
       ...(delivery && { delivery }), deliveryCountry: delivery?.status === 'confirmed' ? country : null,
@@ -309,6 +310,7 @@ function describePublicSearch(query, terms, preferences, country, currency, pars
   const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = effective;
   const audienceTerm = audienceKeyword(audience, country);
   const garment = country === 'UA' ? terms.uk[0] : terms.en;
+  if (!query && effective.garment) return broaderPublicSearch(terms, country, effective, garment);
   const typedGarment = effective.garment && garmentTerms.find(({ pattern }) => pattern.test(query));
   if (query && !replaced && (!typedGarment || typedGarment.en === effective.garment)) {
     return [query, !typedGarment && effective.garment && garment, audience !== parsed.audience && audienceTerm,
@@ -345,7 +347,7 @@ export async function searchLiveRetailers({ query, country, currency, requiremen
   const publicQuery = describePublicSearch(query, terms, preferences, country, currency, typed.requirements, reviewedRequirements);
   const onlySelected = source === 'favorites';
   const searchIndex = (query, targetSelected = false) => searchPublicWeb({
-    query, country, retailers, onlySelected, targetSelected
+    query, country, retailers, onlySelected, targetSelected, requirements: reviewedRequirements, currency
   }).catch(() => ({ checked: false, products: [] }));
   const publicSearch = searchPublicWeb && searchIndex(publicQuery);
   const storedSearch = Promise.all(retailers.map(async (retailer) => {
@@ -434,6 +436,7 @@ export async function searchLiveRetailers({ query, country, currency, requiremen
     listingsChecked: listings.length,
     indexedCandidates: allIndexed.size,
     unresolvedLinks: (indexed?.unresolvedCount ?? 0) + (extra?.unresolvedCount ?? 0),
+    incompleteListings: (indexed?.incompleteCount ?? 0) + (extra?.incompleteCount ?? 0),
     excludedForDelivery,
     unconfirmedCount: possibleMatches.length,
     missingRequiredDetailsCount: unconfirmed.length - possibleMatches.length,

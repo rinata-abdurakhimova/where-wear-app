@@ -109,10 +109,17 @@ const unconfirmedLabels = {
 
 const audienceLabels = { women: 'Women', men: 'Men', unisex: 'Unisex' };
 
+function ListingPhoto({ sources, title }) {
+  const [index, setIndex] = useState(0);
+  const source = sources[index];
+  return source ? <img key={source} src={source} alt={title} width="520" height="520" loading="lazy"
+    referrerPolicy="no-referrer" onError={() => setIndex(index + 1)} /> : <Shirt size={38} strokeWidth={1.5} aria-hidden />;
+}
+
 function LiveListing({ listing, destination }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
     delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, googleShopping } = listing;
-  const [imageFailed, setImageFailed] = useState(false);
+  const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
   const country = deliveryCountry ?? destination;
   const region = country ? new Intl.DisplayNames('en', { type: 'region' }).of(country) : 'your destination';
   const ships = delivery?.status === 'confirmed' || Boolean(deliveryCountry);
@@ -124,10 +131,7 @@ function LiveListing({ listing, destination }) {
     <article className={styles.card}>
       <div className={styles.cardTop}>
         <div className={styles.photo}>
-          {imageUrl && !imageFailed ? (
-            <img src={imageUrl} alt={title} width="520" height="520" loading="lazy"
-              referrerPolicy="no-referrer" onError={() => setImageFailed(true)} />
-          ) : <Shirt size={38} strokeWidth={1.5} aria-hidden />}
+          <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
         </div>
         <div className={styles.productInfo}>
           <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}</p>
@@ -171,7 +175,7 @@ function LiveListing({ listing, destination }) {
 
 function LiveResults({ response, cardLimit }) {
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
-    publicSearchChecked, publicSearchIssue, currency, country, unresolvedLinks = 0, excludedForDelivery = 0,
+    publicSearchChecked, publicSearchIssue, currency, country, unresolvedLinks = 0, excludedForDelivery = 0, incompleteListings = 0,
     appliedRequirements = {} } = response;
   const discovery = response.discovery.slice(0, cardLimit);
   const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
@@ -204,6 +208,9 @@ function LiveResults({ response, cardLimit }) {
               : 'No stores are configured for this destination.'}</p>
       )}
       {publicSearchIssue && <p className={styles.catalogStatus}>{publicSearchIssue}</p>}
+      {incompleteListings > 0 && <p className={styles.catalogStatus}>
+        Some retailer listings were skipped because their photo and price were both unavailable.
+      </p>}
       {unconfirmed.length > 0 && (
         <div className={styles.liveSection}>
           {discovery.length > 0 && <h3>Possible matches</h3>}

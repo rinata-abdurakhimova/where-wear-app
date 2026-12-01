@@ -250,6 +250,83 @@ test('delivery policy requires an explicit country-level shipping statement', ()
   assert.equal(policyDelivery('We may ship to Poland. Contact us.', 'PL', url), null);
 });
 
+test('HTML product microdata restores published prices, photos, and composition without JSON-LD', () => {
+  const url = new URL('https://store.com.ua/p/linen-sweater');
+  const details = readProductMarkup(`<html><head>
+      <meta property="og:image" content="https://cdn.store.com.ua/card.webp">
+      <meta name="description" content="Повсякденний светр. %60 Льон %40 Бавовна">
+    </head><body><main itemscope itemtype="http://schema.org/Product">
+      <link itemprop="image" href="/images/sweater.webp">
+      <div itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+        <meta itemprop="price" content="590.00"><meta itemprop="priceCurrency" content="UAH">
+        <link itemprop="availability" href="https://schema.org/InStock">
+      </div>
+      <table><tr><th>Розмір</th><td>XS / S / M / L</td></tr></table>
+    </main></body></html>`, url);
+  assert.equal(details.isProduct, true);
+  assert.deepEqual(details.price, { amount: 590, currency: 'UAH', startingAt: false });
+  assert.deepEqual(details.imageUrls, ['https://store.com.ua/images/sweater.webp', 'https://cdn.store.com.ua/card.webp']);
+  assert.deepEqual(details.sizes, ['XS', 'S', 'M', 'L']);
+  assert.equal(details.material, '60% linen, 40% cotton');
+  assert.equal(details.inStock, true);
+});
+
+test('product Open Graph prices and images work without microdata and category cards are excluded', () => {
+  const url = new URL('https://store.com.pl/shop/product');
+  const product = readProductMarkup(`<html><head>
+      <meta property="og:type" content="product"><meta property="og:image" content="/images/sweater.webp">
+      <meta property="product:price:amount" content="89.90"><meta property="product:price:currency" content="PLN">
+    </head></html>`, url);
+  assert.equal(product.price.amount, 89.9);
+  assert.equal(product.price.currency, 'PLN');
+  assert.equal(product.imageUrl, 'https://store.com.pl/images/sweater.webp');
+  const category = readProductMarkup(`<html><head><meta property="og:type" content="article">
+    <script type="application/ld+json">{"@type":"Product","offers":{"@type":"AggregateOffer","lowPrice":"80","priceCurrency":"PLN"}}</script>
+    </head><body><div itemscope itemtype="https://schema.org/Product"></div>
+    <div itemscope itemtype="https://schema.org/Product"></div></body></html>`, url);
+  assert.equal(category.isCategory, true);
+});
+
+test('generated search queries stay local and precise criteria still reject contradicting products', async () => {
+  let sent;
+  const response = await searchLiveRetailers({ ...request, query: '', queryReviewed: true, favoriteWebsites: [],
+    requirements: { garment: 'sweater', audience: 'women', color: 'beige', size: 'M', maxPriceMinor: 150000,
+      fabric: { fiber: 'cotton', minPercent: 100 } } }, {
+    searchPublicWeb: async ({ query, requirements }) => {
+      sent = { query, requirements };
+      return { checked: true, products: [
+        { title: 'Жіночий бежевий светр', url: 'https://store.com.ua/p/sweater', storeName: 'Store', retailerId: 'store.com.ua',
+          price: { amount: 500, currency: 'UAH', startingAt: false }, pageDetails: { material: '100% acrylic' } }
+      ] };
+    }
+  });
+  assert.equal(sent.query, 'жіночий бежеві светр');
+  assert.deepEqual(sent.requirements.fabric, { fiber: 'cotton', minPercent: 100 });
+  assert.deepEqual(response.unconfirmed, []);
+});
+
+test('an exact Shopping offer fills an organic product card without replacing the retailer link', async () => {
+  const url = 'https://answear.ua/p/cream-sweater';
+  const photo = 'https://images.answear.ua/sweater.webp';
+  const search = createPublicSearch('test-search-key', {
+    resolveProductLink: async () => null,
+    readProductPage: async () => ({}),
+    fetchResults: async (endpoint, { body }) => {
+      const { q } = JSON.parse(body);
+      if (endpoint.endsWith('/search')) return Response.json({ organic: [
+        { title: 'Cream sweater | Answear', link: url },
+        { title: 'Beige sweater', link: 'https://answear.ua/p/beige-sweater' }
+      ] });
+      return Response.json({ shopping: q.startsWith('Cream sweater') ? [
+        { title: 'Cream sweater', source: 'Answear', productId: '1000', price: '999 UAH', imageUrl: photo }
+      ] : [] });
+    }
+  });
+  const response = await search({ query: 'sweaters', country: 'UA', retailers: [], onlySelected: false });
+  assert.equal(response.incompleteCount, 1);
+  assert.deepEqual(response.products.map(({ url, imageUrl, price }) => [url, imageUrl, price.amount]), [[url, photo, 999]]);
+});
+
 test('possible matches show different merchants near the top, with room for up to forty results', async () => {
   const product = (storeName, id) => ({
     title: 'Чорні джинси зі стразами', storeName, retailerId: null, indexedSource: 'shopping',

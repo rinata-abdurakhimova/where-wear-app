@@ -69,17 +69,21 @@ const fiberNames = [...fibers.keys()].sort((a, b) => b.length - a.length).join('
 const percentage = '([+−-]?\\d{1,3}(?:[.,]\\d+)?)\\s*%';
 const fiberFirst = new RegExp(`(?:^|[^\\p{L}])(${fiberNames})(?!\\p{L})(?:\\s*:\\s*|\\s+)${percentage}`, 'giu');
 const percentFirst = new RegExp(`(?:^|[^\\p{L}\\p{N}])${percentage}\\s*(?:of\\s+)?(${fiberNames})(?!\\p{L})`, 'giu');
+const percentBeforeNumber = new RegExp(`%\\s*(\\d{1,3}(?:[.,]\\d+)?)\\s*(${fiberNames})(?!\\p{L})`, 'giu');
 const namedFiber = new RegExp(`(?:^|[^\\p{L}])(${fiberNames})(?!\\p{L})`, 'iu');
 
 export function listedMaterial(title, snippet) {
-  const text = snippet.normalize('NFC').toLowerCase();
-  const forward = [...text.matchAll(percentFirst)].map(([, percent, fiber]) => [fiber, percent]);
-  const pairs = forward.length ? forward : [...text.matchAll(fiberFirst)].map(([, fiber, percent]) => [fiber, percent]);
-  const composition = pairs.flatMap(([fiber, percent]) => {
-    const amount = Number(percent.replace(',', '.'));
-    return amount > 0 && amount <= 100 && fibers.get(fiber) !== 'denim' ? [`${amount}% ${fibers.get(fiber)}`] : [];
-  });
-  if (composition.length) return [...new Set(composition)].join(', ');
+  for (const source of [snippet, title]) {
+    const text = source.normalize('NFC').toLowerCase();
+    const forward = [...text.matchAll(percentFirst), ...text.matchAll(percentBeforeNumber)]
+      .map(([, percent, fiber]) => [fiber, percent]);
+    const pairs = forward.length ? forward : [...text.matchAll(fiberFirst)].map(([, fiber, percent]) => [fiber, percent]);
+    const composition = pairs.flatMap(([fiber, percent]) => {
+      const amount = Number(percent.replace(',', '.'));
+      return amount > 0 && amount <= 100 && fibers.get(fiber) !== 'denim' ? [`${amount}% ${fibers.get(fiber)}`] : [];
+    });
+    if (composition.length) return [...new Set(composition)].join(', ');
+  }
   const fiber = fibers.get(namedFiber.exec(title.normalize('NFC').toLowerCase())?.[1]);
   if (fiber) return fiber === 'denim' ? fiber : `${fiber} (percentage unlisted)`;
   return '';

@@ -4,6 +4,8 @@ import { listedMaterial, normalizeCatalogSize, readCatalogSize } from './catalog
 import { catalogColor } from './interpret-catalog.js';
 import { listingAudience } from './listing-audience.js';
 import { documentText, offerDelivery, policyDelivery, readRetailerHtml, retailerPolicyDelivery, retailerPolicyUrl } from './delivery-evidence.js';
+import { htmlProductMetadata } from './html-product-metadata.js';
+import { publishedPrice } from './retailer-product.js';
 
 const array = (value) => (Array.isArray(value) ? value : value == null ? [] : [value]);
 const clean = (value) => typeof value === 'string'
@@ -52,7 +54,7 @@ export function indexedProductDetails(product) {
     audience: page.audience ?? listingAudience(product.title, new URL(product.url).pathname.replace(/[-/_]/g, ' '), snippet),
     description: [snippet, page.description].filter(Boolean).join('\n'),
     price: product.price && page.price?.currency !== product.price.currency ? product.price : page.price ?? product.price,
-    imageUrl: page.imageUrl ?? product.imageUrl,
+    imageUrls: unique([page.imageUrl, product.imageUrl, ...(page.imageUrls ?? [])]),
     inStock: page.inStock,
     delivery: page.delivery
   };
@@ -61,10 +63,13 @@ export function indexedProductDetails(product) {
 function offerDetails(offers) {
   const priced = offers.flatMap((offer) => {
     const aggregate = type(offer, 'AggregateOffer');
-    const amount = Number(aggregate ? offer.lowPrice : offer?.price);
+    const specification = array(offer.priceSpecification).find((entry) =>
+      entry?.price != null && !entry.priceType && !entry.eligibleQuantity && !entry.validForMemberTier);
+    const amount = Number(aggregate ? offer.lowPrice : offer.price ?? specification?.price);
     const max = Number(aggregate ? offer.highPrice : offer?.price);
-    if (!Number.isFinite(amount) || !(amount > 0) || !/^[A-Z]{3}$/.test(offer.priceCurrency)) return [];
-    return [{ amount, max, aggregate, currency: offer.priceCurrency }];
+    const currency = offer.priceCurrency ?? specification?.priceCurrency;
+    if (!Number.isFinite(amount) || !(amount > 0) || !/^[A-Z]{3}$/.test(currency)) return [];
+    return [{ amount, max: aggregate ? max : amount, aggregate, currency }];
   });
   const amounts = priced.map(({ amount }) => amount);
   const maxima = priced.map(({ max }) => max);
@@ -106,36 +111,52 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
   const subject = groups.find(({ url: link }) => matchesUrl(link)) ?? products.find(({ url: link }) => matchesUrl(link)) ??
     (groups.length === 1 ? groups[0] : !groups.length && products.length === 1 ? products[0] : null);
   const summary = $('.summary.entry-summary, .woocommerce-product-details__short-description, [itemtype$="/Product"] .product-description').first();
-  const productText = documentText(summary);
+  const metadata = htmlProductMetadata($, Boolean(subject));
+  const aggregateOnly = Boolean(subject && !metadata.declaredProduct && array(subject.offers).length &&
+    array(subject.offers).every((offer) => type(resolve(offer), 'AggregateOffer')) &&
+    !subject.hasVariant && !subject.sku && !subject.productID && !subject.mpn && !Object.keys(subject).some((key) => key.startsWith('gtin')));
+  const productText = [documentText(summary), clean(subject?.description), metadata.description].filter(Boolean).join('\n');
   const facts = listingTextFacts(productText);
   const productDelivery = country && policyDelivery(productText, country, url.href, 'product');
-  if (!subject) return { ...facts, description: productText, delivery: productDelivery };
 
-  const variants = array(subject.hasVariant).map(resolve).filter((node) => type(node, 'Product'));
+  const variants = array(subject?.hasVariant).map(resolve).filter((node) => type(node, 'Product'));
   const onPage = variants.filter(({ url: link }) => !link || matchesUrl(link, true));
-  const listed = [subject, ...onPage];
+  const listed = [subject, ...onPage].filter(Boolean);
   const offers = listed.flatMap((node) => array(node.offers).map(resolve)).filter((offer) => offer && typeof offer === 'object');
   const properties = (node, key, label) => [
     ...array(node[key]),
     ...array(node.additionalProperty).filter((property) => label.test(clean(property?.name))).flatMap(({ value }) => array(value))
   ].map((value) => clean(value?.name ?? value));
   const materials = unique(listed.flatMap((node) => properties(node, 'material', /^(?:material|composition|fabric|склад)$/iu)));
-  const image = array(subject.image ?? onPage[0]?.image)[0];
-  const imagePath = clean(image?.contentUrl ?? image?.url ?? image);
-  const structuredSizes = validSizes(listed.flatMap((node) => properties(node, 'size', /^(?:size|розмір|größe|rozmiar)$/iu)));
-  const structuredColors = unique(listed.flatMap((node) => properties(node, 'color', /^(?:colou?r|колір|farbe|kolor)$/iu))
+  const imageUrls = unique([
+    ...listed.flatMap((node) => array(node.image).map(resolve)), ...metadata.images
+  ].map((image) => clean(image?.contentUrl ?? image?.url ?? image)).filter(Boolean)
+    .map((image) => URL.parse(image, url)).filter((image) => image?.protocol === 'https:' && !image.username && !image.password && !image.port)
+    .map(({ href }) => href));
+  const structuredSizes = validSizes([...listed.flatMap((node) => properties(node, 'size', /^(?:size|розмір|größe|rozmiar)$/iu)), ...metadata.sizes]);
+  const structuredColors = unique([...listed.flatMap((node) => properties(node, 'color', /^(?:colou?r|колір|farbe|kolor)$/iu)), ...metadata.colors]
     .map((value) => catalogColor(value) ?? value.toLowerCase()));
+  const structuredOffer = offerDetails(offers);
+  const htmlOffer = offerDetails(metadata.offers);
+  const priceBlock = $('.summary.entry-summary .price').first();
+  const currentPrice = priceBlock.find('ins').first();
+  const displayPrice = (currentPrice.length ? currentPrice : priceBlock).clone();
+  displayPrice.find('del, s').remove();
+  const visiblePrice = publishedPrice(displayPrice.text().trim(), country);
   return {
+    isProduct: metadata.isProduct && !aggregateOnly,
+    isCategory: metadata.isCategory || aggregateOnly,
     sizes: structuredSizes.length ? structuredSizes : facts.sizes,
     colors: facts.colors.length ? facts.colors : structuredColors,
-    material: facts.material || (materials.length === 1 ? materials[0] : ''),
+    material: facts.material || (materials.length === 1 ? materials[0] : metadata.material || listedMaterial('', productText)),
     audience: listingAudience(...listed.flatMap((node) => [
       clean(node.audience?.suggestedGender ?? node.audience), clean(node.category), clean(node.name)
     ])),
-    description: [clean(subject.description), productText].filter(Boolean).join('\n'),
-    imageUrl: imagePath ? URL.parse(imagePath, url)?.href : undefined,
+    description: [clean(subject?.description), productText].filter(Boolean).join('\n'),
+    imageUrl: imageUrls[0], imageUrls,
     delivery: (country && offerDelivery(offers, country, url.href, resolve)) || productDelivery,
-    ...offerDetails(offers)
+    price: structuredOffer.price ?? htmlOffer.price ?? visiblePrice ?? undefined,
+    inStock: structuredOffer.inStock ?? htmlOffer.inStock
   };
 }
 

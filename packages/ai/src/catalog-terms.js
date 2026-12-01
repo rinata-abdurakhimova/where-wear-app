@@ -41,7 +41,7 @@ export const fibers = termMap({
   linen: material('льон', 'ллян'),
   cashmere: [...material('кашемір', 'кашеміров'), ...adjective('кашемірн')],
   silk: material('шовк', 'шовков'),
-  acrylic: material('акрил', 'акрилов'),
+  acrylic: [...material('акрил', 'акрилов'), ...material('акріл', 'акрілов')],
   polyamide: ['nylon', 'нейлон', 'нейлону', 'поліамід', 'поліаміду'],
   polyester: [...material('поліестер', 'поліестеров'), ...adjective('поліестерн')],
   viscose: [...forms('віскоз', ['а', 'и', 'у', 'і', 'ою']), ...adjective('віскозн')],

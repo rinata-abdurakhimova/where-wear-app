@@ -42,3 +42,26 @@ export async function resolveWooListing(product, retailer, signal) {
     imageUrl: images?.[0]?.src, price: wooPrice(prices)
   };
 }
+
+const currencyLabels = new Map([
+  ['uah', 'UAH'], ['₴', 'UAH'], ['грн', 'UAH'], ['грн.', 'UAH'], ['eur', 'EUR'], ['€', 'EUR'],
+  ['gbp', 'GBP'], ['£', 'GBP'], ['pln', 'PLN'], ['zł', 'PLN'], ['usd', 'USD'], ['us$', 'USD']
+]);
+
+export function publishedPrice(value, country) {
+  if (typeof value !== 'string') return null;
+  const token = '(UAH|USD|EUR|GBP|PLN|грн\\.?|zł|₴|€|£|US\\$|\\$)';
+  const number = '(\\d[\\d., \\u00a0\\u202f]*?)';
+  const prefix = new RegExp(`^${token}\\s*${number}$`, 'iu').exec(value.trim());
+  const suffix = new RegExp(`^${number}\\s*${token}$`, 'iu').exec(value.trim());
+  const label = (prefix?.[1] ?? suffix?.[2])?.toLowerCase();
+  const currency = label === '$' && country === 'US' ? 'USD' : currencyLabels.get(label);
+  if (!currency) return null;
+
+  const amountText = (prefix?.[2] ?? suffix[1]).replace(/[\u00a0\u202f]/g, ' ');
+  const fraction = /[,.](\d{1,2})$/.exec(amountText);
+  const whole = fraction ? amountText.slice(0, fraction.index) : amountText;
+  if (!/^\d+$/.test(whole) && !/^\d{1,3}([ ,.])\d{3}(?:\1\d{3})*$/.test(whole)) return null;
+  const minor = Number(whole.replace(/[ ,.]/g, '')) * 100 + Number((fraction?.[1] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(minor) ? { amount: minor / 100, currency, startingAt: false } : null;
+}
