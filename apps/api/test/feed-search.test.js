@@ -51,7 +51,8 @@ test('imports a local CSV, evaluates individual variants, and shows missing requ
   assert.deepEqual(response.discovery[0].price, { amount: 2500, currency: 'UAH', startingAt: false });
   assert.equal(response.discovery[0].deliveryCountry, 'UA');
   assert.equal(response.catalogsChecked, 1);
-  assert.deepEqual(response.unconfirmed.map(({ unconfirmedFields }) => unconfirmedFields), [['fabric'], ['variant']]);
+  assert.deepEqual(response.unconfirmed.map(({ unconfirmedFields }) => unconfirmedFields), [['variant'], ['delivery', 'fabric']]);
+  assert.deepEqual(response.similar.map(({ url }) => url), ['https://answear.ua/p/blend']);
   assert.equal(response.retailers[0].searchUrl, undefined);
 });
 
@@ -195,6 +196,9 @@ test('the screenshot query searches for black jeans with sparkle before review',
   const direct = await searchLiveRetailers(input, { loadFeedCatalogs });
   assert.deepEqual(direct.discovery.map(({ url }) => url), ['https://answear.ua/p/black-jeans']);
   assert.deepEqual(direct.unconfirmed, []);
+  assert.deepEqual(direct.similar.map(({ url, unconfirmedFields }) => [url, unconfirmedFields]), [
+    ['https://answear.ua/p/plain-jeans', ['features']]
+  ]);
   assert.equal(direct.missingRequiredDetailsCount, 1);
 
   const edited = await searchLiveRetailers({ ...input, requirements: { color: 'blue' }, queryReviewed: true }, { loadFeedCatalogs });

@@ -91,6 +91,18 @@
   border-bottom: 1px solid t.$border-color;
 }
 
+.matchNote {
+  display: grid;
+  gap: t.$space-1;
+  padding: t.$space-3 t.$space-4;
+  border-bottom: 1px solid t.$border-color;
+  background: t.$bg-subtle;
+  color: t.$text-primary;
+  font-size: 0.875rem;
+
+  strong { color: t.$accent-hover; }
+}
+
 .photo {
   display: grid;
   min-width: 0;

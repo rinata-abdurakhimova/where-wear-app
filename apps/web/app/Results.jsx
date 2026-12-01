@@ -104,7 +104,8 @@ export function ProductCard({ result, saved }) {
 
 const unconfirmedLabels = {
   stock: 'stock', size: 'size', color: 'color', variant: 'size and color on the same variant',
-  fabric: 'fabric composition', budget: 'price', features: 'requested details', delivery: 'delivery', audience: 'department'
+  fabric: 'fabric composition', budget: 'price', price: 'price', photo: 'product photo',
+  features: 'requested details', delivery: 'delivery', audience: 'department'
 };
 
 const audienceLabels = { women: 'Women', men: 'Men', unisex: 'Unisex' };
@@ -116,19 +117,31 @@ function ListingPhoto({ sources, title }) {
     referrerPolicy="no-referrer" onError={() => setIndex(index + 1)} /> : <Shirt size={38} strokeWidth={1.5} aria-hidden />;
 }
 
-function LiveListing({ listing, destination }) {
+function LiveListing({ listing, destination, requestedFeatures }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
-    delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, googleShopping } = listing;
+    delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
   const country = deliveryCountry ?? destination;
   const region = country ? new Intl.DisplayNames('en', { type: 'region' }).of(country) : 'your destination';
   const ships = delivery?.status === 'confirmed' || Boolean(deliveryCountry);
   const shippingMethod = delivery?.carrier && (delivery.businessDays
     ? `${delivery.carrier}, ${delivery.businessDays} business ${delivery.businessDays === '1' ? 'day' : 'days'}` : delivery.carrier);
-  const checks = unconfirmedFields?.filter((field) => field !== 'delivery')
-    .map((field) => field === 'size' && sizes.includes('One size') ? 'one-size fit' : unconfirmedLabels[field]);
+  const checks = [...new Set((unconfirmedFields ?? []).flatMap((field) => {
+    if (field === 'features') return requestedFeatures.filter((feature) => !features.includes(feature));
+    if (field === 'size' && sizes.includes('One size')) return ['one-size fit'];
+    return unconfirmedLabels[field] ?? [];
+  }))];
+  const stockLabel = stockSource === 'google' ? 'Listed in stock on Google'
+    : checkedAt ? 'Offer listed in stock' : 'Product listed in stock';
   return (
     <article className={styles.card}>
+      {(similarReason || checks.length > 0) && (
+        <div className={styles.matchNote}>
+          <strong>{similarReason ? 'Differs from your filters' : 'Details unconfirmed'}</strong>
+          {similarReason && <span>{similarReason}</span>}
+          {checks.length > 0 && <span>Could not verify {checks.join(', ')}.</span>}
+        </div>
+      )}
       <div className={styles.cardTop}>
         <div className={styles.photo}>
           <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
@@ -147,7 +160,7 @@ function LiveListing({ listing, destination }) {
             <div><dt>Colors listed</dt><dd className={styles.color}>{colors.join(', ') || 'Unconfirmed'}</dd></div>
             <div><dt>Material</dt><dd>{material || 'Unconfirmed'}</dd></div>
             {features.length > 0 && <div><dt>Requested details</dt><dd>{features.join(', ')}</dd></div>}
-            <div><dt>Stock</dt><dd>{inStock ? (checkedAt ? 'Offer listed in stock' : 'Product listed in stock') : 'Unconfirmed'}</dd></div>
+            <div><dt>Stock</dt><dd>{inStock ? stockLabel : 'Unconfirmed'}</dd></div>
             <div><dt>Delivery</dt><dd>{ships ? `Ships to ${region}`
               : delivery?.status === 'unavailable' ? `Does not ship to ${region}` : `Delivery to ${region} unverified`}
               {shippingMethod && <><br />{shippingMethod}</>}</dd></div>
@@ -155,8 +168,6 @@ function LiveListing({ listing, destination }) {
         </div>
       </div>
       <div className={styles.cardBottom}>
-        {listing.similarReason && <p>{listing.similarReason}</p>}
-        {checks?.length > 0 && <p>Check {checks.join(', ')}.</p>}
         {delivery?.sourceUrl && delivery.scope !== 'feed' && (
           <p><a href={delivery.sourceUrl} target="_blank" rel="noopener noreferrer">
             {delivery.scope === 'product' ? 'Product delivery details' : 'Retailer delivery policy'}
@@ -165,10 +176,10 @@ function LiveListing({ listing, destination }) {
         {checkedAt && (
           <p className={styles.snapshot}>Catalog checked <time dateTime={checkedAt}>{formatDate(checkedAt)}</time></p>
         )}
-        {!googleShopping && <a className={styles.retailer} href={url} target="_blank" rel="noopener noreferrer">
-          {`View product at ${storeName}`}
+        <a className={styles.retailer} href={url} target="_blank" rel="noopener noreferrer">
+          {googleShopping ? 'View on Google Shopping' : `View product at ${storeName}`}
           {affiliate && ' (partner link)'}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
-        </a>}
+        </a>
       </div>
     </article>
   );
@@ -176,7 +187,7 @@ function LiveListing({ listing, destination }) {
 
 function LiveResults({ response, cardLimit }) {
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
-    publicSearchChecked, publicSearchIssue, currency, country, unresolvedLinks = 0, excludedForDelivery = 0, incompleteListings = 0,
+    publicSearchChecked, publicSearchIssue, currency, country, unverifiedShoppingCount = 0, excludedForDelivery = 0,
     excludedIndexed = 0,
     appliedRequirements = {} } = response;
   const discovery = response.discovery.slice(0, cardLimit);
@@ -184,13 +195,16 @@ function LiveResults({ response, cardLimit }) {
   const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
-  const { size, color, maxPriceMinor, fabric, audience, garment, appearance, features = [] } = appliedRequirements;
-  const filters = [audienceLabels[audience], garment, appearance, size && `Size ${size}`, color,
+  const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = appliedRequirements;
+  const filters = [audienceLabels[audience], appearance, size && `Size ${size}`, color,
     maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
     fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, ...features].filter(Boolean);
-  const heading = discovery.length ? 'Product listings'
+  const heading = discovery.length ? 'Confirmed matches'
     : unconfirmed.length ? 'Possible matches'
-      : searched ? 'No matches found' : 'Search could not check retailer listings';
+      : similar.length ? 'Similar products'
+        : searched ? 'No matches found' : 'Search could not check retailer listings';
+  const card = (listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country}
+    requestedFeatures={features} />;
   return (
     <section className={styles.liveSection} aria-labelledby="live-listings-title">
       <h3 id="live-listings-title">{heading}</h3>
@@ -199,10 +213,10 @@ function LiveResults({ response, cardLimit }) {
         {excludedForDelivery === 1 ? '1 listing was' : `${excludedForDelivery} listings were`} excluded because delivery is unavailable for your destination.
       </p>}
       {discovery.length ? (
-        discovery.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)
-      ) : !unconfirmed.length && (
-        <p>{unresolvedLinks && !indexedCandidates && !listingsChecked
-          ? 'Search found products, but could not verify direct retailer links.'
+        discovery.map(card)
+      ) : !unconfirmed.length && !similar.length && (
+        <p>{unverifiedShoppingCount && !indexedCandidates && !listingsChecked
+          ? 'Google Shopping returned products without confirmed stock.'
           : missingRequiredDetailsCount
           ? 'The listings found did not verify the requested details.'
           : indexedCandidates || listingsChecked ? 'The listings found did not meet the garment or filter requirements.'
@@ -211,27 +225,26 @@ function LiveResults({ response, cardLimit }) {
               : 'No stores are configured for this destination.'}</p>
       )}
       {publicSearchIssue && <p className={styles.catalogStatus}>{publicSearchIssue}</p>}
-      {(unresolvedLinks > 0 || incompleteListings > 0 || excludedIndexed > 0) && (
-        <details className={styles.catalogStatus}>
-          <summary>Why some results are missing</summary>
-          <ul>
-            {unresolvedLinks > 0 && <li>Some Shopping results had no verifiable direct retailer link.</li>}
-            {incompleteListings > 0 && <li>Some retailer pages supplied too little product information for a card.</li>}
-            {excludedIndexed > 0 && <li>{excludedIndexed} retailer {excludedIndexed === 1 ? 'listing fell' : 'listings fell'} outside the search criteria.</li>}
-          </ul>
-        </details>
-      )}
       {unconfirmed.length > 0 && (
         <div className={styles.liveSection}>
           {discovery.length > 0 && <h3>Possible matches</h3>}
-          {unconfirmed.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)}
+          {unconfirmed.map(card)}
         </div>
       )}
       {similar.length > 0 && (
         <div className={styles.liveSection}>
-          <h3>Similar listings outside your filters</h3>
-          {similar.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)}
+          {Boolean(discovery.length || unconfirmed.length) && <h3>Other similar products</h3>}
+          {similar.map(card)}
         </div>
+      )}
+      {(unverifiedShoppingCount > 0 || excludedIndexed > 0) && (
+        <details className={styles.catalogStatus}>
+          <summary>Why some results are missing</summary>
+          <ul>
+            {unverifiedShoppingCount > 0 && <li>Some Shopping offers were unavailable or had unverified stock.</li>}
+            {excludedIndexed > 0 && <li>{excludedIndexed} retailer {excludedIndexed === 1 ? 'listing fell' : 'listings fell'} outside the search criteria.</li>}
+          </ul>
+        </details>
       )}
       {retailers.length > 0 && (
         <details className={styles.catalogStatus} open={!discovery.length || undefined}>
@@ -258,8 +271,9 @@ function LiveResults({ response, cardLimit }) {
   );
 }
 
-export default function Results({ headingRef, response, sample, loading, unavailableMessage, savedItems, live }) {
-  const [cardLimit, setCardLimit] = useState(20);
+export default function Results({
+  headingRef, response, sample, loading, loadingMore, busy, unavailableMessage, savedItems, live, cardLimit, onCardLimitChange
+}) {
   const liveResponse = response?.mode === 'live';
   const count = response?.results?.length;
   const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) + (response.similar?.length ?? 0) : 0;
@@ -273,14 +287,15 @@ export default function Results({ headingRef, response, sample, loading, unavail
         {live && (
           <label className={styles.cardsToShow}>
             Cards to show
-            <select value={cardLimit} onChange={(event) => setCardLimit(Number(event.target.value))}>
+            <select value={cardLimit} disabled={busy} onChange={(event) => onCardLimitChange(Number(event.target.value))}>
               {[5, 10, 20, 30, 40].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
             </select>
           </label>
         )}
       </div>
       <div className={styles.resultStatus} role="status" aria-atomic="true">
-        {loading && <><LoaderCircle className={styles.spinner} size={17} strokeWidth={1.5} aria-hidden /> {live ? 'Looking for products…' : 'Checking the selected stores…'}</>}
+        {loading && <><LoaderCircle className={styles.spinner} size={17} strokeWidth={1.5} aria-hidden />
+          {' '}{loadingMore ? 'Looking for more products…' : live ? 'Looking for products…' : 'Checking the selected stores…'}</>}
         {response && !liveResponse && <span>{count} {count === 1 ? 'match' : 'matches'}</span>}
         {liveCount > 0 && <span>Showing {Math.min(cardLimit, liveCount)} of {liveCount} cards</span>}
         {!response && !loading && <span>{unavailableMessage || 'Run a search to see matching items.'}</span>}

@@ -24,7 +24,7 @@ test('photo review uses the main garment and only fills supported, editable filt
   assert.deepEqual(review.photoFilters, { garment: 'sweater', color: 'yellow', appearance: 'knit fabric' });
   const defaults = editableFilters({ size: 'L', maxPriceMinor: 300000 });
   const filters = mergeSearchFilters(defaults, { color: '' }, new Set(['color']), review.requirements, review.photoFilters);
-  assert.equal(filters.garment, 'sweater');
+  assert.equal(Object.hasOwn(filters, 'garment'), false);
   assert.equal(filters.appearance, 'knit fabric');
   assert.equal(filters.color, '');
   assert.equal(filters.size, 'M');

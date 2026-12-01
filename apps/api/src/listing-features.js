@@ -11,15 +11,21 @@ export function featureTerms(feature) {
   return Object.hasOwn(names, feature) ? names[feature] : [feature];
 }
 
-export function hasFeature(text, feature) {
+export function featureStatus(text, feature) {
   const aliases = featureTerms(feature).map((term) => term.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&'));
   const endings = Object.hasOwn(names, feature) ? '\\p{L}*' : '';
   const pattern = new RegExp('(?:^|[^\\p{L}])(?:' + aliases.join('|') + ')' + endings + '(?!\\p{L})', 'giu');
+  let explicitlyAbsent = false;
   for (const match of text.matchAll(pattern)) {
     const before = text.slice(0, match.index).trimEnd();
     if (!/(?:^|[^\p{L}])(?:without|no|без|ohne)(?:\s+[\p{L}-]+){0,2}$/iu.test(before)) return true;
+    explicitlyAbsent = true;
   }
-  return false;
+  return explicitlyAbsent ? false : null;
+}
+
+export function hasFeature(text, feature) {
+  return featureStatus(text, feature) === true;
 }
 
 export function searchFeatures(query, reviewed = []) {

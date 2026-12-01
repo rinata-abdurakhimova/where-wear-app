@@ -1,7 +1,6 @@
 export function editableFilters(requirements = {}) {
   return {
     audience: requirements.audience ?? '',
-    garment: requirements.garment ?? '',
     appearance: requirements.appearance ?? '',
     size: requirements.size ?? '',
     color: requirements.color ?? '',
