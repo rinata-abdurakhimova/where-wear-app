@@ -93,7 +93,7 @@ async function startSite() {
     await waitUntilReady(apiReady, 'Port 3000 is occupied. Stop the server using that port and run npm run dev again.', 3500);
     console.log('Using the WhereWear API already running on port 3000.');
   } else {
-    await installIfNeeded(api, 'API', ['express', 'multer', 'csv-parse', '@huggingface/transformers']);
+    await installIfNeeded(api, 'API', ['express', 'multer', 'csv-parse', 'cheerio', '@huggingface/transformers']);
     if (stopping) return;
     running.push(run(['--watch', 'src/server.js', '--live'], api, { ...process.env, PORT: '3000' }));
   }

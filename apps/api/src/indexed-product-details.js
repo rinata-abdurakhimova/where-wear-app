@@ -1,7 +1,9 @@
+import { load } from 'cheerio/slim';
+import { setTimeout as delay } from 'node:timers/promises';
 import { listedMaterial, normalizeCatalogSize, readCatalogSize } from './catalog-criteria.js';
 import { catalogColor } from './interpret-catalog.js';
 import { listingAudience } from './listing-audience.js';
-import { readRetailerDocument, retailerAddress, retailerWebsite } from './retailer-source.js';
+import { documentText, offerDelivery, policyDelivery, readRetailerHtml, retailerPolicyDelivery, retailerPolicyUrl } from './delivery-evidence.js';
 
 const array = (value) => (Array.isArray(value) ? value : value == null ? [] : [value]);
 const clean = (value) => typeof value === 'string'
@@ -9,33 +11,50 @@ const clean = (value) => typeof value === 'string'
 const unique = (values) => [...new Set(values.filter(Boolean))];
 const type = (node, name) => array(node?.['@type']).some((entry) =>
   typeof entry === 'string' && entry.split('/').pop() === name);
-const sizeValue = /^(?:[2-5]XL|X{0,3}S|[MМ]|X{0,4}L|(?:(?:EU|UK|US)\s*)?\d{1,3}(?:[/-]\d{1,3})?|W\s*\d{2,3}\s*[/ ]\s*L\s*\d{2,3})$/iu;
+const sizeValue = /^(?:one[ -]size|one size fits all|osfa|[2-5]XL|X{0,3}S|[MМ]|X{0,4}L|(?:(?:EU|UK|US)\s*)?\d{1,3}(?:[/-]\d{1,3})?|W\s*\d{2,3}\s*[/ ]\s*L\s*\d{2,3})$/iu;
 const validSizes = (values) => unique(values.flatMap((value) => clean(value).split(/\s*[,;·|]\s*|(?<=[A-Z])\s*\/\s*(?=[A-Z])/iu))
-  .filter((value) => sizeValue.test(value)).map((value) => normalizeCatalogSize(value).toUpperCase()));
+  .filter((value) => sizeValue.test(value)).map((value) => /^(?:one[ -]size|osfa)/i.test(value) ? 'One size' : normalizeCatalogSize(value).toUpperCase()));
 
 function labeledField(text, label) {
-  return new RegExp(`(?:^|[^\\p{L}])(?:${label})\\s*:\\s*(.{1,160}?)(?=\\s+(?:[\\p{L} ]{2,30})\\s*:|[;·|]|\\.(?:\\s|$)|$)`, 'iu')
+  return new RegExp(`(?:^|[^\\p{L}])(?:${label})\\s*:\\s*(.{1,160}?)(?=\\s+(?:[\\p{L} ]{2,30})\\s*:|[\\n;·|]|\\.(?:\\s|$)|$)`, 'iu')
     .exec(text)?.[1]?.trim() ?? '';
+}
+
+export function listingTextFacts(text, attributes = []) {
+  const terms = (label) => (Array.isArray(attributes) ? attributes : []).filter((attribute) => label.test(attribute?.name))
+    .flatMap(({ terms }) => Array.isArray(terms) ? terms.map((term) => clean(term?.name)) : []);
+  const sizes = validSizes([labeledField(text, 'sizes?|available sizes|розміри?|доступні розміри|größen?|rozmiary?'),
+    ...terms(/^(?:size|розмір|größe|rozmiar)$/iu)]);
+  const color = catalogColor(labeledField(text, 'colou?rs?|колір|кольори|farbe|kolor'));
+  // A labeled color in the selected product's description can be narrower than a family-wide attribute.
+  const colors = color ? [color] : unique(terms(/^(?:colou?r|колір|farbe|kolor)$/iu).map((value) => catalogColor(value) ?? value.toLowerCase()));
+  const materialLabel = labeledField(text, 'composition|material|fabric|склад(?: тканини)?|матеріал|materialzusammensetzung|skład');
+  const material = materialLabel || terms(/^(?:material|composition|fabric|склад|матеріал|materialzusammensetzung|skład)$/iu).join(', ');
+  const composition = material && (listedMaterial('', material) || material);
+  return { sizes, colors, material: composition || '' };
+}
+
+export function catalogProductFacts(source) {
+  const description = documentText(load(source.description ?? '').root());
+  return { description, ...listingTextFacts(description, source.attributes) };
 }
 
 export function indexedProductDetails(product) {
   const snippet = clean(product.description);
   const page = product.pageDetails ?? {};
-  const labeledSizes = labeledField(snippet, 'sizes?|available sizes|розміри?|доступні розміри|größen?|rozmiary?');
   const titleSize = readCatalogSize(product.title);
-  const sizeEvidence = validSizes([labeledSizes]);
-  const snippetColor = catalogColor(labeledField(snippet, 'colou?rs?|колір|кольори|farbe|kolor'));
+  const facts = listingTextFacts(snippet);
   const titleColor = catalogColor(product.title);
   return {
-    sizes: page.sizes?.length ? page.sizes : sizeEvidence.length ? sizeEvidence : validSizes([titleSize]),
-    colors: page.colors?.length ? page.colors : [snippetColor ?? titleColor].filter(Boolean),
-    material: page.material || labeledField(snippet, 'composition|material|fabric|склад(?: тканини)?|матеріал|materialzusammensetzung|skład') ||
-      listedMaterial(product.title, snippet),
+    sizes: page.sizes?.length ? page.sizes : facts.sizes.length ? facts.sizes : validSizes([titleSize]),
+    colors: page.colors?.length ? page.colors : facts.colors.length ? facts.colors : [titleColor].filter(Boolean),
+    material: page.material || facts.material || listedMaterial(product.title, snippet),
     audience: page.audience ?? listingAudience(product.title, new URL(product.url).pathname.replace(/[-/_]/g, ' '), snippet),
     description: [snippet, page.description].filter(Boolean).join('\n'),
     price: product.price && page.price?.currency !== product.price.currency ? product.price : page.price ?? product.price,
     imageUrl: page.imageUrl ?? product.imageUrl,
-    inStock: page.inStock
+    inStock: page.inStock,
+    delivery: page.delivery
   };
 }
 
@@ -63,11 +82,11 @@ function offerDetails(offers) {
   return { price, inStock };
 }
 
-export function readProductMarkup(html, url) {
+export function readProductMarkup(html, url, country, $ = load(html)) {
   const nodes = [];
-  for (const match of html.matchAll(/<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+  for (const script of $('script[type="application/ld+json"]').toArray()) {
     try {
-      for (const node of array(JSON.parse(match[1]))) nodes.push(node, ...array(node?.['@graph']));
+      for (const node of array(JSON.parse($(script).text()))) nodes.push(node, ...array(node?.['@graph']));
     } catch {
       // Other scripts can still describe the product.
     }
@@ -86,7 +105,11 @@ export function readProductMarkup(html, url) {
   };
   const subject = groups.find(({ url: link }) => matchesUrl(link)) ?? products.find(({ url: link }) => matchesUrl(link)) ??
     (groups.length === 1 ? groups[0] : !groups.length && products.length === 1 ? products[0] : null);
-  if (!subject) return {};
+  const summary = $('.summary.entry-summary, .woocommerce-product-details__short-description, [itemtype$="/Product"] .product-description').first();
+  const productText = documentText(summary);
+  const facts = listingTextFacts(productText);
+  const productDelivery = country && policyDelivery(productText, country, url.href, 'product');
+  if (!subject) return { ...facts, description: productText, delivery: productDelivery };
 
   const variants = array(subject.hasVariant).map(resolve).filter((node) => type(node, 'Product'));
   const onPage = variants.filter(({ url: link }) => !link || matchesUrl(link, true));
@@ -99,24 +122,70 @@ export function readProductMarkup(html, url) {
   const materials = unique(listed.flatMap((node) => properties(node, 'material', /^(?:material|composition|fabric|склад)$/iu)));
   const image = array(subject.image ?? onPage[0]?.image)[0];
   const imagePath = clean(image?.contentUrl ?? image?.url ?? image);
+  const structuredSizes = validSizes(listed.flatMap((node) => properties(node, 'size', /^(?:size|розмір|größe|rozmiar)$/iu)));
+  const structuredColors = unique(listed.flatMap((node) => properties(node, 'color', /^(?:colou?r|колір|farbe|kolor)$/iu))
+    .map((value) => catalogColor(value) ?? value.toLowerCase()));
   return {
-    sizes: validSizes(listed.flatMap((node) => properties(node, 'size', /^(?:size|розмір|größe|rozmiar)$/iu))),
-    colors: unique(listed.flatMap((node) => properties(node, 'color', /^(?:colou?r|колір|farbe|kolor)$/iu))
-      .map((value) => catalogColor(value) ?? value.toLowerCase())),
-    material: materials.length === 1 ? materials[0] : '',
+    sizes: structuredSizes.length ? structuredSizes : facts.sizes,
+    colors: facts.colors.length ? facts.colors : structuredColors,
+    material: facts.material || (materials.length === 1 ? materials[0] : ''),
     audience: listingAudience(...listed.flatMap((node) => [
       clean(node.audience?.suggestedGender ?? node.audience), clean(node.category), clean(node.name)
     ])),
-    description: clean(subject.description),
+    description: [clean(subject.description), productText].filter(Boolean).join('\n'),
     imageUrl: imagePath ? URL.parse(imagePath, url)?.href : undefined,
+    delivery: (country && offerDelivery(offers, country, url.href, resolve)) || productDelivery,
     ...offerDetails(offers)
   };
 }
 
-export async function readIndexedProductPage(product, signal) {
+export async function readIndexedProductPage(product, signal, country, policyCache = new Map()) {
   const url = new URL(product.url);
-  if (product.googleShopping || url.protocol !== 'https:' || !retailerWebsite(url.href)) return {};
-  const address = await retailerAddress(url.hostname);
-  const html = await readRetailerDocument(url, address, signal, { accept: 'text/html', types: ['text/html', 'application/xhtml+xml'] });
-  return readProductMarkup(html, url);
+  if (product.googleShopping) return {};
+  const html = await readRetailerHtml(url, signal).catch(() => '');
+  const $ = load(html);
+  const page = readProductMarkup(html, url, country, $);
+  const policy = country && !page.delivery
+    ? await retailerPolicyDelivery(retailerPolicyUrl($, url), country, signal, policyCache) : null;
+  let delivery = page.delivery ?? policy;
+  if (country === 'UA' && delivery?.status === 'confirmed') {
+    const estimate = /нова\s+пошта\s*(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?\s*робоч\p{L}*\s+д\p{L}*/iu.exec(page.description ?? '');
+    if (estimate) {
+      const [, min, max] = estimate;
+      delivery = { ...delivery, carrier: 'Nova Poshta', businessDays: max ? `${min}–${max}` : min };
+    }
+  }
+  const source = product.catalogProduct;
+  if (!source) return { ...page, delivery };
+  const facts = catalogProductFacts(source);
+  return {
+    ...page,
+    sizes: facts.sizes.length ? facts.sizes : page.sizes,
+    colors: facts.colors.length ? facts.colors : page.colors,
+    material: facts.material || page.material,
+    price: source.price ?? page.price,
+    imageUrl: source.imageUrl ?? page.imageUrl,
+    inStock: source.inStock ?? page.inStock,
+    description: [facts.description, page.description].filter(Boolean).join('\n'),
+    delivery
+  };
+}
+
+export async function enrichProductPages(products, readProductPage, country) {
+  if (!readProductPage || !products.length) return;
+  const requests = new AbortController();
+  const timer = new AbortController();
+  const policyCache = new Map();
+  try {
+    await Promise.race([
+      delay(3_000, undefined, { signal: timer.signal }),
+      Promise.allSettled(products.map(async (product) => {
+        const details = await readProductPage(product, requests.signal, country, policyCache);
+        if (!requests.signal.aborted) product.pageDetails = details;
+      }))
+    ]);
+  } finally {
+    requests.abort();
+    timer.abort();
+  }
 }

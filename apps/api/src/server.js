@@ -8,6 +8,7 @@ import { searchLiveRetailers } from './live-search.js';
 import { loadOptionalEnv } from './local-env.js';
 import { createPublicSearch } from './public-search.js';
 import { readIndexedProductPage } from './indexed-product-details.js';
+import { resolveWooListing } from './retailer-product.js';
 import { reviewGarmentPhotoWithGemini } from './photo-review.js';
 
 const useGemini = process.argv.includes('--gemini');
@@ -26,7 +27,7 @@ const feedSettings = useLiveCatalog ? await readFeedSettings() : null;
 const loadFeedCatalogs = feedSettings ? createFeedCatalogReader(feedSettings) : undefined;
 const searchKey = process.env.SERPER_API_KEY?.trim();
 const searchPublicWeb = useLiveCatalog && searchKey
-  ? createPublicSearch(searchKey, { readProductPage: readIndexedProductPage }) : undefined;
+  ? createPublicSearch(searchKey, { readProductPage: readIndexedProductPage, resolveProductLink: resolveWooListing }) : undefined;
 
 async function interpretWithGemini({ query, currency, reference }) {
   try {
@@ -48,7 +49,7 @@ const app = createApp({
   loadCatalog: () => catalog,
   interpretQuery: useGemini ? interpretWithGemini : useLiveCatalog ? interpretCatalog : undefined,
   searchLive: useLiveCatalog ? (request) => searchLiveRetailers(request, {
-    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb
+    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage
   }) : undefined
 });
 

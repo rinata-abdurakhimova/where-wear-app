@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { searchLiveRetailers } from '../src/live-search.js';
 import { createPublicSearch } from '../src/public-search.js';
 import { readProductMarkup } from '../src/indexed-product-details.js';
+import { policyDelivery } from '../src/delivery-evidence.js';
 
 const request = {
   country: 'UA', currency: 'UAH', query: 'чорні джинси з блискітками', requirements: { maxPriceMinor: 200000 },
@@ -192,6 +193,61 @@ test('a plain retailer detail lookup adds direct cards when Shopping has no prod
   assert.equal(response.unconfirmed.length, 1);
   assert.equal(response.unconfirmed[0].url, 'https://answear.ua/p/jeans');
   assert.deepEqual(response.unconfirmed[0].sizes, ['36', '38']);
+});
+
+test('Shopping products link directly when verified and use country-specific retailer evidence', async () => {
+  const title = 'Светр жіночий лимонний бавовняний на блискавці оверсайз';
+  const url = 'https://romanovashop.com/product/svetr-lymonnyj/';
+  const otherUrl = 'https://answear.ua/p/no-ua';
+  const checked = [];
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    fetchResults: async (endpoint) => endpoint.endsWith('/shopping') ? Response.json({ shopping: [
+      { title, source: 'Romanova Shop', productId: '123', price: '2 800 UAH' },
+      { title: 'Yellow sweater', source: 'Unknown merchant', productId: '321' }
+    ] }) : Response.json({ organic: [{ title: 'Yellow sweater', link: otherUrl }] }),
+    resolveProductLink: async (product, retailer) => {
+      assert.equal(retailer.id, 'romanovashop.com');
+      assert.equal(product.title, title);
+      return { url, title };
+    },
+    readProductPage: async (product, _signal, country) => {
+      assert.equal(country, 'UA');
+      checked.push(product.url);
+      const schema = { '@type': 'Product', url: product.url, offers: {
+        '@type': 'Offer', availability: 'https://schema.org/InStock',
+        shippingDetails: { shippingDestination: { addressCountry: country }, doesNotShip: product.url === otherUrl }
+      } };
+      return readProductMarkup(`<script type="application/ld+json">${JSON.stringify(schema)}</script>
+        <div class="summary entry-summary">Матеріал: бавовна 100%<br>Колір: лимонний<br>Розмір: one size</div>`,
+      new URL(product.url), country);
+    }
+  });
+  const response = await searchLiveRetailers({ ...request, query: 'sweater', queryReviewed: true,
+    requirements: { size: 'M', color: 'yellow' }, favoriteWebsites: [] }, { searchPublicWeb });
+  assert.deepEqual(new Set(checked), new Set([url, otherUrl]));
+  assert.equal(response.unresolvedLinks, 1);
+  assert.equal(response.excludedForDelivery, 1);
+  assert.equal(response.unconfirmed.length, 1);
+  const [listing] = response.unconfirmed;
+  assert.equal(listing.url, url);
+  assert.deepEqual(listing.sizes, ['One size']);
+  assert.deepEqual(listing.colors, ['yellow']);
+  assert.equal(listing.material, '100% cotton');
+  assert.equal(listing.inStock, true);
+  assert.equal(listing.deliveryCountry, 'UA');
+  assert.deepEqual(listing.delivery, { status: 'confirmed', scope: 'product', sourceUrl: url });
+  assert.deepEqual(listing.unconfirmedFields, ['size']);
+});
+
+test('delivery policy requires an explicit country-level shipping statement', () => {
+  const url = 'https://romanovashop.com/delivery-and-payment/';
+  assert.equal(policyDelivery('Доставка по всій Україні через Нову Пошту.', 'UA', url).status, 'confirmed');
+  assert.equal(policyDelivery('Нова Пошта — 1–2 робочі дні.', 'UA', url), null);
+  assert.equal(policyDelivery('We do not ship to Germany.', 'DE', url).status, 'unavailable');
+  assert.equal(policyDelivery('Delivery to Germany is not available.', 'DE', url).status, 'unavailable');
+  assert.equal(policyDelivery('There is no extra charge for delivery to Germany.', 'DE', url).status, 'confirmed');
+  assert.equal(policyDelivery('Based in Ukraine and shipping to Germany.', 'UA', url), null);
+  assert.equal(policyDelivery('We may ship to Poland. Contact us.', 'PL', url), null);
 });
 
 test('possible matches show different merchants near the top, with room for up to forty results', async () => {

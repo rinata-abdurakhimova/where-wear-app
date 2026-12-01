@@ -24,7 +24,7 @@ export const colors = termMap({
   green: adjective('зелен'),
   brown: adjective('коричнев'),
   pink: adjective('рожев'),
-  yellow: adjective('жовт'),
+  yellow: [...adjective('жовт'), ...adjective('лимонн'), ...adjective('жовто-лимонн'), 'lemon yellow'],
   orange: adjective('помаранчев'),
   purple: adjective('фіолетов')
 });
