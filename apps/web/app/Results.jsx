@@ -155,6 +155,7 @@ function LiveListing({ listing, destination }) {
         </div>
       </div>
       <div className={styles.cardBottom}>
+        {listing.similarReason && <p>{listing.similarReason}</p>}
         {checks?.length > 0 && <p>Check {checks.join(', ')}.</p>}
         {delivery?.sourceUrl && delivery.scope !== 'feed' && (
           <p><a href={delivery.sourceUrl} target="_blank" rel="noopener noreferrer">
@@ -180,6 +181,7 @@ function LiveResults({ response, cardLimit }) {
     appliedRequirements = {} } = response;
   const discovery = response.discovery.slice(0, cardLimit);
   const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
+  const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
   const { size, color, maxPriceMinor, fabric, audience, garment, appearance, features = [] } = appliedRequirements;
@@ -225,6 +227,12 @@ function LiveResults({ response, cardLimit }) {
           {unconfirmed.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)}
         </div>
       )}
+      {similar.length > 0 && (
+        <div className={styles.liveSection}>
+          <h3>Similar listings outside your filters</h3>
+          {similar.map((listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country} />)}
+        </div>
+      )}
       {retailers.length > 0 && (
         <details className={styles.catalogStatus} open={!discovery.length || undefined}>
           <summary>{source === 'favorites' ? 'Favorite stores checked' : 'Suggested stores checked'}</summary>
@@ -254,7 +262,7 @@ export default function Results({ headingRef, response, sample, loading, unavail
   const [cardLimit, setCardLimit] = useState(20);
   const liveResponse = response?.mode === 'live';
   const count = response?.results?.length;
-  const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) : 0;
+  const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) + (response.similar?.length ?? 0) : 0;
   const exclusions = Object.entries(response?.excludedCounts ?? {}).filter(([, count]) => count > 0);
   return (
     <section className={styles.results} aria-labelledby="result-title">

@@ -127,3 +127,10 @@ test('unknown composition and a starting price cannot confirm strict filters', (
   assert.equal(evaluateListing({ ...listing, material: 'denim' }, requirements, 'UAH').filterStatus, 'unconfirmed');
   assert.equal(evaluateListing({ ...listing, price: { ...listing.price, startingAt: true } }, requirements, 'UAH').filterStatus, 'unconfirmed');
 });
+
+test('a listed different fiber rules out a pure fiber requirement without assuming a percentage', () => {
+  const pure = { fabric: { fiber: 'wool', minPercent: 100 } };
+  assert.equal(evaluateListing({ ...listing, material: 'Поліамід' }, pure, 'UAH').filterStatus, 'conflict');
+  assert.equal(evaluateListing({ ...listing, material: 'wool' }, pure, 'UAH').filterStatus, 'unconfirmed');
+  assert.equal(evaluateListing({ ...listing, sizes: [], unavailableSizes: ['M'] }, { size: 'M' }, 'UAH').filterStatus, 'conflict');
+});

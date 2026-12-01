@@ -1,5 +1,16 @@
 import { fibers } from '../../../packages/ai/src/catalog-terms.js';
 
+const localizedFibers = {
+  UA: { cotton: 'бавовна', wool: 'вовна', linen: 'льон', cashmere: 'кашемір', silk: 'шовк' },
+  DE: { cotton: 'Baumwolle', wool: 'Wolle', linen: 'Leinen', cashmere: 'Kaschmir', silk: 'Seide' },
+  PL: { cotton: 'bawełna', wool: 'wełna', linen: 'len', cashmere: 'kaszmir', silk: 'jedwab' }
+};
+
+export function localizedSearchFiber(fiber, country) {
+  const vocabulary = localizedFibers[country];
+  return vocabulary && Object.hasOwn(vocabulary, fiber) ? vocabulary[fiber] : fiber;
+}
+
 const letters = '(?:x{0,3}s|[mм]|x{0,4}l)';
 const sizeValue = `(?:w\\s*\\d{2,3}\\s*[/ ]\\s*l\\s*\\d{2,3}|(?:eu|us|uk)\\s*\\d{1,3}|${letters}|\\d{1,3})`;
 const sizePattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:(?:size|розмір(?:у|і|ом)?)\\s*[:=]?\\s*(${sizeValue})|(?:in|у|в)\\s+(${letters}))(?![\\p{L}\\p{N}])`, 'giu');

@@ -4,7 +4,7 @@ import { listedMaterial, normalizeCatalogSize, readCatalogSize } from './catalog
 import { catalogColor } from './interpret-catalog.js';
 import { listingAudience } from './listing-audience.js';
 import { documentText, offerDelivery, policyDelivery, readRetailerHtml, retailerPolicyDelivery, retailerPolicyUrl } from './delivery-evidence.js';
-import { htmlProductMetadata } from './html-product-metadata.js';
+import { htmlProductMetadata, productSizeOptions } from './html-product-metadata.js';
 import { publishedPrice } from './retailer-product.js';
 import { readProductPanels } from './product-panels.js';
 
@@ -59,6 +59,7 @@ export function indexedProductDetails(product) {
   const titleColor = catalogColor(product.title);
   return {
     sizes: page.sizes?.length ? page.sizes : facts.sizes.length ? facts.sizes : validSizes([titleSize]),
+    unavailableSizes: page.unavailableSizes ?? [],
     colors: page.colors?.length ? page.colors : facts.colors.length ? facts.colors : [titleColor].filter(Boolean),
     material: page.material || facts.material || listedMaterial(product.title, snippet),
     audience: page.audience ?? listingAudience(product.title, new URL(product.url).pathname.replace(/[-/_]/g, ' '), snippet),
@@ -122,9 +123,11 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
     (groups.length === 1 ? groups[0] : !groups.length && products.length === 1 ? products[0] : null);
   const summary = $('.summary.entry-summary, .woocommerce-product-details__short-description, [itemtype$="/Product"] .product-description').first();
   const metadata = htmlProductMetadata($, Boolean(subject));
+  const subjectSku = clean(subject?.sku);
+  const hasSku = Boolean(subjectSku && !/\s/u.test(subjectSku) && subjectSku !== subject.name);
   const aggregateOnly = Boolean(subject && !metadata.declaredProduct && array(subject.offers).length &&
     array(subject.offers).every((offer) => type(resolve(offer), 'AggregateOffer')) &&
-    !subject.hasVariant && !subject.sku && !subject.productID && !subject.mpn && !Object.keys(subject).some((key) => key.startsWith('gtin')));
+    !subject.hasVariant && !hasSku && !subject.productID && !subject.mpn && !Object.keys(subject).some((key) => key.startsWith('gtin')));
   const panels = readProductPanels($);
   const panelSizes = validSizes(panels.sizes.flatMap((text) => text.split('\n')));
   const panelMaterials = panels.material.map((text) => listedMaterial('', text)).filter(Boolean);
@@ -134,6 +137,10 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
   const facts = listingTextFacts(productText);
   const deliveryText = [...panels.delivery, productText].join('\n');
   const productDelivery = country && policyDelivery(deliveryText, country, url.href, 'product');
+  const sizeOptions = productSizeOptions($);
+  const availableSizes = validSizes(sizeOptions.filter(({ disabled }) => !disabled).map(({ size }) => size));
+  const unavailableSizes = validSizes(sizeOptions.filter(({ disabled }) => disabled).map(({ size }) => size))
+    .filter((size) => !availableSizes.includes(size));
   const carrier = shippingCarriers.filter(([, pattern]) => panels.delivery.some((text) => pattern.test(text)))
     .map(([name]) => name).join(', ');
 
@@ -164,7 +171,8 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
   return {
     isProduct: metadata.isProduct && !aggregateOnly,
     isCategory: metadata.isCategory || aggregateOnly,
-    sizes: structuredSizes.length ? structuredSizes : facts.sizes,
+    sizes: availableSizes.length || unavailableSizes.length ? availableSizes : structuredSizes.length ? structuredSizes : facts.sizes,
+    unavailableSizes,
     colors: facts.colors.length ? facts.colors : structuredColors,
     material: facts.material || (materials.length === 1 ? materials[0] : metadata.material || listedMaterial('', productText)),
     audience: listingAudience(...listed.flatMap((node) => [

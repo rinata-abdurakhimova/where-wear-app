@@ -2,16 +2,11 @@ import { catalogRetailers } from './catalog-retailers.js';
 import { retailerDomain, retailerWebsite } from './retailer-source.js';
 import { productTitleKey, publishedPrice } from './retailer-product.js';
 import { enrichProductPages } from './indexed-product-details.js';
-import { listedMaterial } from './catalog-criteria.js';
+import { listedMaterial, localizedSearchFiber } from './catalog-criteria.js';
 import { catalogColor } from './interpret-catalog.js';
 
 const languages = { UA: 'uk', DE: 'de', PL: 'pl', GB: 'en', US: 'en' };
 const detailTerms = { UA: 'розмір ціна', DE: 'Größe Preis', PL: 'rozmiar cena' };
-const discoveryFibers = {
-  UA: { cotton: 'бавовна', wool: 'вовна', linen: 'льон', cashmere: 'кашемір', silk: 'шовк' },
-  DE: { cotton: 'Baumwolle', wool: 'Wolle', linen: 'Leinen', cashmere: 'Kaschmir', silk: 'Seide' },
-  PL: { cotton: 'bawełna', wool: 'wełna', linen: 'len', cashmere: 'kaszmir', silk: 'jedwab' }
-};
 const genericProductPath = /\/(?:products?|items?|p|goods|offers?)\/[^/]+/i;
 const nonRetailers = new Set(['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'pinterest.com', 'x.com']);
 const merchantKey = (name) => productTitleKey(name).replace(/\s+/g, '');
@@ -77,8 +72,8 @@ function mergeIndexedProducts(primary, other) {
 }
 
 const hasPhotoOrPrice = ({ price, imageUrl, pageDetails }) => Boolean(price || pageDetails?.price || imageUrl || pageDetails?.imageUrl);
-const hasRetailerDetails = ({ pageDetails }) => Boolean(pageDetails?.material || pageDetails?.sizes?.length ||
-  pageDetails?.delivery?.status === 'confirmed');
+const hasRetailerDetails = ({ pageDetails, title, description }) => Boolean(pageDetails?.material || pageDetails?.sizes?.length ||
+  pageDetails?.delivery?.status === 'confirmed' || /^\d+(?:\.\d+)?% /u.test(listedMaterial(title, description)));
 
 function productPriority(product, requirements, currency) {
   const { color, fabric, maxPriceMinor } = requirements;
@@ -129,7 +124,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
     const text = [description, storeTerms].filter(Boolean).join(' ');
     const providers = ['shopping', 'organic'];
     const fiber = requirements.fabric?.fiber;
-    const fiberTerm = fiber && (Object.hasOwn(discoveryFibers[country] ?? {}, fiber) ? discoveryFibers[country][fiber] : fiber);
+    const fiberTerm = fiber && localizedSearchFiber(fiber, country);
     const extraShopping = resolveProductLink && fiberTerm && !productTitleKey(text).includes(productTitleKey(fiberTerm))
       ? request('shopping', `${text} ${fiberTerm}`, country, 4_000).catch(() => []) : null;
     const outcomes = await Promise.allSettled(providers.map((provider) => request(provider, text, country)));

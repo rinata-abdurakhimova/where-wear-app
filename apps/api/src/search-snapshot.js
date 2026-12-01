@@ -13,7 +13,7 @@ export function createSearchSnapshots(search, { now = Date.now, limit = 100, ttl
     if (pending.has(key)) return pending.get(key);
     const work = Promise.resolve().then(() => search(request)).then((result) => {
       if (result.publicSearchChecked || result.catalogsChecked > 0) {
-        const hasResults = result.discovery.length || result.unconfirmed.length;
+        const hasResults = result.discovery.length || result.unconfirmed.length || result.similar?.length;
         snapshots.delete(key);
         snapshots.set(key, { result, expires: now() + (hasResults ? ttlMs : emptyTtlMs) });
         if (snapshots.size > limit) snapshots.delete(snapshots.keys().next().value);

@@ -1,5 +1,28 @@
 export const productScope = '[itemscope][itemtype$="/Product"],[itemscope][itemtype$="/ProductGroup"]';
 
+export function productSizeOptions($) {
+  const sizeLabel = /^(?:sizes?|розмір(?:и)?|größen?|rozmiary?)\s*:?$/iu;
+  for (const element of $('label,legend,[role="group"][aria-label]').toArray()) {
+    const label = $(element);
+    if (!sizeLabel.test((label.attr('aria-label') ?? label.text()).trim())) continue;
+    const controlId = label.attr('for');
+    const select = controlId && $('select[id]').filter((_, control) => $(control).attr('id') === controlId);
+    const group = label.closest('fieldset,[role="group"],.ty-product-options__item');
+    const options = select?.length ? select.find('option') : group.find('option,label[for],[role="radio"]');
+    if (!options.length) continue;
+    const inputs = new Map(group.find('input[id]').toArray().map((input) => [$(input).attr('id'), input]));
+    const results = options.toArray().map((option) => {
+      const node = $(option);
+      const input = $(inputs.get(node.attr('for')));
+      const disabled = node.is('[disabled],[aria-disabled="true"]') || input.is('[disabled],[aria-disabled="true"]') ||
+        /(?:^|[-_ ])(?:disabled|unavailable)(?:\s|$)/i.test(node.attr('class') ?? '');
+      return { size: (node.find('bdi').first().text() || node.text()).trim(), disabled };
+    });
+    if (results.length) return results;
+  }
+  return [];
+}
+
 function value($, element) {
   if (!element) return undefined;
   const node = $(element);

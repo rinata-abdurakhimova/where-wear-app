@@ -289,6 +289,38 @@ test('a sparse first search adds distinct direct listings and rechecks the activ
   assert.equal(response.excludedIndexed, 1);
 });
 
+test('a strict wool search retries with the requested percentage and labels one-filter alternatives', async () => {
+  const queries = [];
+  const url = 'https://store.com.ua/product/red-sweater/';
+  const page = readProductMarkup(`<html><head><meta property="og:type" content="product"></head><body>
+    <fieldset><legend>Розмір</legend><label for="size-s">S</label><input id="size-s" type="radio" name="size">
+      <label for="size-m">M</label><input id="size-m" type="radio" name="size" disabled></fieldset>
+    </body></html>`, new URL(url));
+  assert.deepEqual(page.sizes, ['S']);
+  assert.deepEqual(page.unavailableSizes, ['M']);
+  const product = (suffix, material, sizes = {}, amount = 2200) => ({
+    title: 'Червоний светр', retailerId: 'store.com.ua', storeName: 'Store', url: url + suffix,
+    price: { amount, currency: 'UAH', startingAt: false }, pageDetails: { ...sizes, material }
+  });
+  const result = await searchLiveRetailers({ ...request, query: 'sweater red , wool 100%', queryReviewed: true, favoriteWebsites: [],
+    requirements: { size: 'M', color: 'red', maxPriceMinor: 300000, fabric: { fiber: 'wool', minPercent: 100 } } }, {
+    minimumMatches: 6,
+    searchPublicWeb: async ({ query }) => {
+      queries.push(query);
+      return { checked: true, products: queries.length === 1 ? [product('polyamide', 'Поліамід')] : [
+        product('pure', '100% wool', page), product('blend', '50% wool, 50% acrylic', { sizes: ['M'] }),
+        product('over-budget', '50% wool, 50% acrylic', { sizes: ['M'] }, 3500)
+      ] };
+    }
+  });
+  assert.match(queries[1], /100% вовна/u);
+  assert.deepEqual(result.discovery, []);
+  assert.deepEqual(result.unconfirmed, []);
+  assert.deepEqual(result.similar.map(({ similarReason }) => similarReason), [
+    'Size M is listed as unavailable.', 'Contains 50% wool. Your minimum is 100%.'
+  ]);
+});
+
 test('HTML product microdata restores published prices, photos, and composition without JSON-LD', () => {
   const url = new URL('https://store.com.ua/p/linen-sweater');
   const details = readProductMarkup(`<html><head>
