@@ -16,6 +16,7 @@ const genericProductPath = /\/(?:products?|items?|p|goods|offers?)\/[^/]+/i;
 const nonRetailers = new Set(['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'pinterest.com', 'x.com']);
 const merchantKey = (name) => productTitleKey(name).replace(/\s+/g, '');
 const indexedTitleKey = (title) => productTitleKey(title.split(/\s+(?:\||купити(?:\s|$)|buy online(?:\s|$))/iu, 1)[0]);
+const titleTerms = (title) => indexedTitleKey(title).split(' ').sort().join(' ');
 function indexedProducts(entries, { provider, country, allowedStores, merchantIds, verifyUnknownLinks = false }) {
   return entries.flatMap((entry) => {
     if (typeof entry?.title !== 'string' || !entry.title.trim()) return [];
@@ -76,6 +77,8 @@ function mergeIndexedProducts(primary, other) {
 }
 
 const hasPhotoOrPrice = ({ price, imageUrl, pageDetails }) => Boolean(price || pageDetails?.price || imageUrl || pageDetails?.imageUrl);
+const hasRetailerDetails = ({ pageDetails }) => Boolean(pageDetails?.material || pageDetails?.sizes?.length ||
+  pageDetails?.delivery?.status === 'confirmed');
 
 function productPriority(product, requirements, currency) {
   const { color, fabric, maxPriceMinor } = requirements;
@@ -145,13 +148,15 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       if (outcome.status === 'fulfilled') addProducts(outcome.value, providers[index]);
     }
     if (extraShopping) addProducts(await extraShopping, 'shopping');
-    const merchant = retailers[0];
     const directCount = [...listings.values()].filter((product) => !product.googleShopping && !product.needsProductVerification).length;
-    if (readProductPage && merchant && listings.size && directCount < 4 && outcomes[1].status === 'fulfilled') {
-      const name = catalogRetailers.get(merchant.id)?.name ?? merchant.name;
-      const queryWithDetails = [description, name, detailTerms[country] ?? 'size price'].join(' ');
-      const extra = await request('organic', queryWithDetails, country, 4_000).catch(() => []);
-      addProducts(extra, 'organic');
+    if (readProductPage && listings.size && directCount < 4 && outcomes[1].status === 'fulfilled') {
+      const defaultNames = retailers.slice(0, 1).map(({ id, name }) => catalogRetailers.get(id)?.name ?? name);
+      const shoppingNames = resolveProductLink ? prioritized([...listings.values()].filter(({ googleShopping }) => googleShopping))
+        .map(({ storeName }) => storeName.slice(0, 80)) : [];
+      const names = [...new Map([...shoppingNames, ...defaultNames].map((name) => [merchantKey(name), name])).values()].slice(0, 2);
+      const details = await Promise.all(names.map((name) =>
+        request('organic', [description, name, detailTerms[country] ?? 'size price'].join(' '), country, 4_000).catch(() => [])));
+      for (const entries of details) addProducts(entries, 'organic');
     }
     const merchantTitle = ({ retailerId, title }) => retailerId && JSON.stringify([retailerId, indexedTitleKey(title)]);
     const directByTitle = new Map();
@@ -190,7 +195,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       }
       const fallback = unresolved.filter(({ url }) => listings.has(url)).slice(0, 5);
       const exact = await Promise.allSettled(fallback.map(async (product) => {
-        const title = indexedTitleKey(product.title);
+        const title = titleTerms(product.title);
         const entries = await request('organic', `${product.title.slice(0, 240)} ${product.merchant.slice(0, 80)}`, country, 3_500);
         const candidates = indexedProducts(entries, { ...context, provider: 'organic' })
           .filter((entry) => {
@@ -198,7 +203,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
             const host = entry.retailerId.split('.')[0];
             return (product.retailerId ? product.retailerId === entry.retailerId
               : merchant.length >= 4 && [merchant, merchant + 'shop'].includes(merchantKey(host))) &&
-              indexedTitleKey(entry.title) === title;
+              titleTerms(entry.title) === title;
           });
         return candidates.length === 1 ? mergeIndexedProducts(candidates[0], product) : null;
       }));
@@ -229,7 +234,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
     }
     const unresolvedCount = resolveProductLink ? products.filter(({ googleShopping }) => googleShopping).length : 0;
     const usable = resolveProductLink ? verified.filter((product) =>
-      hasPhotoOrPrice(product) || product.pageDetails?.delivery?.status === 'unavailable') : products;
+      hasPhotoOrPrice(product) || hasRetailerDetails(product) || product.pageDetails?.delivery?.status === 'unavailable') : products;
     return {
       checked: outcomes.some(({ status }) => status === 'fulfilled'),
       products: usable,

@@ -330,7 +330,7 @@ function broaderPublicSearch(terms, country, requirements, original) {
 }
 
 export async function searchLiveRetailers({ query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false },
-  { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage } = {}) {
+  { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage, minimumMatches = 1 } = {}) {
   const typed = interpretCatalogText(query, currency);
   const inferred = !queryReviewed && !useGeminiSuggestions ? typed.requirements : {};
   const reviewedRequirements = { ...inferred, ...requirements };
@@ -391,21 +391,33 @@ export async function searchLiveRetailers({ query, country, currency, requiremen
   const [outcomes, indexed] = await Promise.all([storedSearch, publicSearch]);
   const listings = outcomes.flatMap(({ listings }) => listings);
   const documentedUrls = new Set(listings.map(({ url }) => url));
-  const indexedListings = new Map(collectIndexedListings(indexed?.products ?? [], terms, country, currency, reviewedRequirements)
-    .map((listing) => [listing.url, listing]));
+  const allIndexed = new Map((indexed?.products ?? []).map((product) => [product.url, product]));
+  const collect = () => collectIndexedListings([...allIndexed.values()], terms, country, currency, reviewedRequirements);
   const broaderQuery = broaderPublicSearch(terms, country, reviewedRequirements, publicQuery);
   const targetSelected = onlySelected && retailers.length > 1;
+  const resultCount = new Set([...listings, ...collect()]
+    .filter((listing) => listing.filterStatus !== 'conflict' && hasRequiredDetails(listing)).map(({ url }) => url)).size;
+  const buyTerm = { UA: 'купити', DE: 'kaufen', PL: 'kup' }[country] ?? 'buy';
+  const sameQuery = broaderQuery.toLowerCase() === publicQuery.toLowerCase();
+  const alternateQuery = minimumMatches > 1 && sameQuery && !targetSelected
+    ? `${broaderQuery} ${buyTerm}` : broaderQuery;
   let extra;
-  if (indexed?.checked && (targetSelected || broaderQuery.toLowerCase() !== publicQuery.toLowerCase()) &&
-      !listings.some((listing) => listing.filterStatus !== 'conflict' && hasRequiredDetails(listing)) &&
-      ![...indexedListings.values()].some(hasRequiredDetails)) {
-    extra = await searchIndex(broaderQuery, targetSelected);
-    for (const listing of collectIndexedListings(extra.products, terms, country, currency, reviewedRequirements)) {
-      if (!indexedListings.has(listing.url)) indexedListings.set(listing.url, listing);
+  if (indexed && (targetSelected || alternateQuery.toLowerCase() !== publicQuery.toLowerCase()) && resultCount < minimumMatches) {
+    extra = await searchIndex(alternateQuery, targetSelected);
+    for (const product of extra.products) {
+      const previous = allIndexed.get(product.url);
+      const details = Object.fromEntries(Object.entries(product.pageDetails ?? {})
+        .filter(([, value]) => value != null && value !== '' && (!Array.isArray(value) || value.length)));
+      allIndexed.set(product.url, previous ? {
+        ...previous, price: product.price ?? previous.price, imageUrl: previous.imageUrl ?? product.imageUrl,
+        description: [previous.description, product.description].filter(Boolean).join('\n'),
+        pageDetails: { ...previous.pageDetails, ...details }
+      } : product);
     }
   }
   const indexCounts = new Map();
-  for (const listing of indexedListings.values()) {
+  const indexedListings = collect();
+  for (const listing of indexedListings) {
     if (hasRequiredDetails(listing)) indexCounts.set(listing.retailerId, (indexCounts.get(listing.retailerId) ?? 0) + 1);
     if (!documentedUrls.has(listing.url)) listings.push(listing);
   }
@@ -419,7 +431,6 @@ export async function searchLiveRetailers({ query, country, currency, requiremen
       Number(a.unconfirmedFields.includes('color')) - Number(b.unconfirmedFields.includes('color')) ||
       a.unconfirmedFields.length - b.unconfirmedFields.length || listingDetailCount(b) - listingDetailCount(a));
   const firstCards = diversifyStores(discovery.sort((a, b) => hasDelivery(b) - hasDelivery(a)), liveResultLimit);
-  const allIndexed = new Map([...(indexed?.products ?? []), ...(extra?.products ?? [])].map((product) => [product.url, product]));
   const excludedForDelivery = new Set([
     ...[...allIndexed.values()].filter(({ pageDetails }) => pageDetails?.delivery?.status === 'unavailable').map(({ url }) => url),
     ...listings.filter(({ delivery }) => delivery?.status === 'unavailable').map(({ url }) => url)
@@ -437,12 +448,13 @@ export async function searchLiveRetailers({ query, country, currency, requiremen
     indexedCandidates: allIndexed.size,
     unresolvedLinks: (indexed?.unresolvedCount ?? 0) + (extra?.unresolvedCount ?? 0),
     incompleteListings: (indexed?.incompleteCount ?? 0) + (extra?.incompleteCount ?? 0),
+    excludedIndexed: allIndexed.size - indexedListings.length,
     excludedForDelivery,
     unconfirmedCount: possibleMatches.length,
     missingRequiredDetailsCount: unconfirmed.length - possibleMatches.length,
     catalogsChecked: outcomes.filter(({ catalogAvailable }) => catalogAvailable).length,
-    publicSearchChecked: indexed?.checked ?? false,
-    ...(!indexed?.checked && { publicSearchIssue: searchPublicWeb ? 'Public web search is temporarily unavailable.'
+    publicSearchChecked: Boolean(indexed?.checked || extra?.checked),
+    ...(!indexed?.checked && !extra?.checked && { publicSearchIssue: searchPublicWeb ? 'Public web search is temporarily unavailable.'
       : 'Public web search needs a search API key.' }),
     retailers: outcomes.map(({ listings: _listings, ...retailer }) => ({ ...retailer,
       ...(indexCounts.has(retailer.id) && { indexedMatches: indexCounts.get(retailer.id) }) }))

@@ -6,6 +6,7 @@ import { listingAudience } from './listing-audience.js';
 import { documentText, offerDelivery, policyDelivery, readRetailerHtml, retailerPolicyDelivery, retailerPolicyUrl } from './delivery-evidence.js';
 import { htmlProductMetadata } from './html-product-metadata.js';
 import { publishedPrice } from './retailer-product.js';
+import { readProductPanels } from './product-panels.js';
 
 const array = (value) => (Array.isArray(value) ? value : value == null ? [] : [value]);
 const clean = (value) => typeof value === 'string'
@@ -14,7 +15,16 @@ const unique = (values) => [...new Set(values.filter(Boolean))];
 const type = (node, name) => array(node?.['@type']).some((entry) =>
   typeof entry === 'string' && entry.split('/').pop() === name);
 const sizeValue = /^(?:one[ -]size|one size fits all|osfa|[2-5]XL|X{0,3}S|[MМ]|X{0,4}L|(?:(?:EU|UK|US)\s*)?\d{1,3}(?:[/-]\d{1,3})?|W\s*\d{2,3}\s*[/ ]\s*L\s*\d{2,3})$/iu;
-const validSizes = (values) => unique(values.flatMap((value) => clean(value).split(/\s*[,;·|]\s*|(?<=[A-Z])\s*\/\s*(?=[A-Z])/iu))
+const sizeList = /^(?:x{0,3}s|[mм]|x{0,4}l|[2-5]xl)(?:\s+(?:x{0,3}s|[mм]|x{0,4}l|[2-5]xl))+$/iu;
+const shippingCarriers = [
+  ['Nova Poshta', /нов(?:а|ою|ої)\s+пошт(?:а|ою|и)|\bnova\s+poshta\b/iu],
+  ['Ukrposhta', /укрпошт\p{L}*|\bukrposhta\b/iu],
+  ['DHL', /\bdhl\b/iu], ['UPS', /\bups\b/iu], ['FedEx', /\bfedex\b/iu]
+];
+const validSizes = (values) => unique(values.flatMap((value) => {
+  const text = clean(value);
+  return sizeList.test(text) ? text.split(/\s+/) : text.split(/\s*[,;·|]\s*|(?<=[A-Z])\s*\/\s*(?=[A-Z])/iu);
+})
   .filter((value) => sizeValue.test(value)).map((value) => /^(?:one[ -]size|osfa)/i.test(value) ? 'One size' : normalizeCatalogSize(value).toUpperCase()));
 
 function labeledField(text, label) {
@@ -115,9 +125,17 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
   const aggregateOnly = Boolean(subject && !metadata.declaredProduct && array(subject.offers).length &&
     array(subject.offers).every((offer) => type(resolve(offer), 'AggregateOffer')) &&
     !subject.hasVariant && !subject.sku && !subject.productID && !subject.mpn && !Object.keys(subject).some((key) => key.startsWith('gtin')));
-  const productText = [documentText(summary), clean(subject?.description), metadata.description].filter(Boolean).join('\n');
+  const panels = readProductPanels($);
+  const panelSizes = validSizes(panels.sizes.flatMap((text) => text.split('\n')));
+  const panelMaterials = panels.material.map((text) => listedMaterial('', text)).filter(Boolean);
+  const productText = [documentText(summary), clean(subject?.description), metadata.description, ...panels.details,
+    panelSizes.length && `Sizes: ${panelSizes.join(', ')}`,
+    panelMaterials[0] && `Composition: ${panelMaterials[0]}`].filter(Boolean).join('\n');
   const facts = listingTextFacts(productText);
-  const productDelivery = country && policyDelivery(productText, country, url.href, 'product');
+  const deliveryText = [...panels.delivery, productText].join('\n');
+  const productDelivery = country && policyDelivery(deliveryText, country, url.href, 'product');
+  const carrier = shippingCarriers.filter(([, pattern]) => panels.delivery.some((text) => pattern.test(text)))
+    .map(([name]) => name).join(', ');
 
   const variants = array(subject?.hasVariant).map(resolve).filter((node) => type(node, 'Product'));
   const onPage = variants.filter(({ url: link }) => !link || matchesUrl(link, true));
@@ -152,7 +170,8 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
     audience: listingAudience(...listed.flatMap((node) => [
       clean(node.audience?.suggestedGender ?? node.audience), clean(node.category), clean(node.name)
     ])),
-    description: [clean(subject?.description), productText].filter(Boolean).join('\n'),
+    description: productText,
+    deliveryText, carrier,
     imageUrl: imageUrls[0], imageUrls,
     delivery: (country && offerDelivery(offers, country, url.href, resolve)) || productDelivery,
     price: structuredOffer.price ?? htmlOffer.price ?? visiblePrice ?? undefined,
@@ -169,8 +188,11 @@ export async function readIndexedProductPage(product, signal, country, policyCac
   const policy = country && !page.delivery
     ? await retailerPolicyDelivery(retailerPolicyUrl($, url), country, signal, policyCache) : null;
   let delivery = page.delivery ?? policy;
+  if (country && page.carrier) {
+    delivery = { ...(delivery ?? { status: 'unknown', sourceUrl: url.href, scope: 'product' }), carrier: page.carrier };
+  }
   if (country === 'UA' && delivery?.status === 'confirmed') {
-    const estimate = /нова\s+пошта\s*(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?\s*робоч\p{L}*\s+д\p{L}*/iu.exec(page.description ?? '');
+    const estimate = /нова\s+пошта\s*(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?\s*робоч\p{L}*\s+д\p{L}*/iu.exec(page.deliveryText);
     if (estimate) {
       const [, min, max] = estimate;
       delivery = { ...delivery, carrier: 'Nova Poshta', businessDays: max ? `${min}–${max}` : min };

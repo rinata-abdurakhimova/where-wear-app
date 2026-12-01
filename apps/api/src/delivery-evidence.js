@@ -10,6 +10,7 @@ const countryNames = {
 };
 const shippingWords = 'ship(?:s|ping)?|deliver(?:s|y)?|достав(?:ка|к[уиє]|ляємо|ляє|ляється)|відправляємо|versand|lieferung|liefern|dostaw[ayę]|wysyłk[aię]';
 const conditional = /\b(?:may|might|contact|quote|exceptions?|excluding|if)\b|(?:^|\s)(?:уточнюйте|можливо|крім|якщо)(?:\s|$)/iu;
+export const isShippingLabel = (label) => /\b(?:shipping|delivery|versand|lieferung|dostaw[ayę]|wysyłk[aię])\b|доставк[ауиі]/iu.test(label);
 
 export function documentText(selection) {
   if (!selection.length) return '';
@@ -47,10 +48,16 @@ export function policyDelivery(text, country, sourceUrl, scope = 'retailer') {
   const statement = new RegExp(`(?:^|[^\\p{L}])(?<negative>no|not|never|kein\\p{L}*|nicht|brak|nie|не)?\\s*(?:${shippingWords})(?!\\p{L})(?<qualifiers>[^,]{0,55}?)\\s+${destination}(?<suffix>.*)`, 'iu');
   const unavailable = /\b(?:not (?:available|offered|supported)|unavailable|nicht möglich|nicht verfügbar|niedostępna)\b|не\s+(?:доступн\p{L}*|здійсню\p{L}*|відправля\p{L}*)/iu;
   const statuses = new Set();
-  for (const sentence of text.split(/[\n.!?;]+/u)) {
+  const sentences = text.match(/[^\n.!?;]+[.!?;]?/gu) ?? [];
+  for (const [index, sentence] of sentences.entries()) {
     const match = statement.exec(sentence);
     if (!match || conditional.test(sentence) || /\bonly\b|лише|тільки/iu.test(match.groups.suffix) ||
         /\b(?:return|returns)\b|повернення|zwrot|rücksendung/iu.test(sentence)) continue;
+    if (sentence.endsWith('?')) {
+      const answer = sentences[index + 1]?.trim();
+      if (/^(?:yes|так|ja)(?:[,.!]|\s)/iu.test(answer ?? '') && !conditional.test(answer)) statuses.add('confirmed');
+      continue;
+    }
     statuses.add(match.groups.negative || unavailable.test(match.groups.qualifiers + ' ' + match.groups.suffix)
       ? 'unavailable' : 'confirmed');
   }
@@ -65,7 +72,7 @@ export function retailerPolicyUrl($, productUrl) {
     return url?.protocol === 'https:' && retailerWebsite(url.href) &&
       retailerDomain(url.hostname) === retailerDomain(productUrl.hostname) && url.pathname !== productUrl.pathname &&
       /(?:shipping|delivery|dostavk|versand|lieferung|dostaw|wysylk)/i.test(url.pathname) &&
-      /shipping|delivery|доставка|доставки|versand|lieferung|dostaw|wysyłk/iu.test($(link).text());
+      isShippingLabel($(link).text());
   });
   return explicit ? new URL($(explicit).attr('href'), productUrl).href : undefined;
 }

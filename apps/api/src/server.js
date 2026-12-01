@@ -10,6 +10,7 @@ import { createPublicSearch } from './public-search.js';
 import { readIndexedProductPage } from './indexed-product-details.js';
 import { resolveWooListing } from './retailer-product.js';
 import { reviewGarmentPhotoWithGemini } from './photo-review.js';
+import { createSearchSnapshots } from './search-snapshot.js';
 
 const useGemini = process.argv.includes('--gemini');
 const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
@@ -48,9 +49,10 @@ async function interpretWithGemini({ query, currency, reference }) {
 const app = createApp({
   loadCatalog: () => catalog,
   interpretQuery: useGemini ? interpretWithGemini : useLiveCatalog ? interpretCatalog : undefined,
-  searchLive: useLiveCatalog ? (request) => searchLiveRetailers(request, {
-    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage
-  }) : undefined
+  searchLive: useLiveCatalog ? createSearchSnapshots((request) => searchLiveRetailers(request, {
+    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage,
+    minimumMatches: 6
+  })) : undefined
 });
 
 app.listen(port, '127.0.0.1', () => {

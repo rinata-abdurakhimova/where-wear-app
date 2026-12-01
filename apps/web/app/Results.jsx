@@ -176,6 +176,7 @@ function LiveListing({ listing, destination }) {
 function LiveResults({ response, cardLimit }) {
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
     publicSearchChecked, publicSearchIssue, currency, country, unresolvedLinks = 0, excludedForDelivery = 0, incompleteListings = 0,
+    excludedIndexed = 0,
     appliedRequirements = {} } = response;
   const discovery = response.discovery.slice(0, cardLimit);
   const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
@@ -208,9 +209,16 @@ function LiveResults({ response, cardLimit }) {
               : 'No stores are configured for this destination.'}</p>
       )}
       {publicSearchIssue && <p className={styles.catalogStatus}>{publicSearchIssue}</p>}
-      {incompleteListings > 0 && <p className={styles.catalogStatus}>
-        Some retailer listings were skipped because their photo and price were both unavailable.
-      </p>}
+      {(unresolvedLinks > 0 || incompleteListings > 0 || excludedIndexed > 0) && (
+        <details className={styles.catalogStatus}>
+          <summary>Why some results are missing</summary>
+          <ul>
+            {unresolvedLinks > 0 && <li>Some Shopping results had no verifiable direct retailer link.</li>}
+            {incompleteListings > 0 && <li>Some retailer pages supplied too little product information for a card.</li>}
+            {excludedIndexed > 0 && <li>{excludedIndexed} retailer {excludedIndexed === 1 ? 'listing fell' : 'listings fell'} outside the search criteria.</li>}
+          </ul>
+        </details>
+      )}
       {unconfirmed.length > 0 && (
         <div className={styles.liveSection}>
           {discovery.length > 0 && <h3>Possible matches</h3>}

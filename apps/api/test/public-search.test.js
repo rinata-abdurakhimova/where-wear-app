@@ -248,6 +248,45 @@ test('delivery policy requires an explicit country-level shipping statement', ()
   assert.equal(policyDelivery('There is no extra charge for delivery to Germany.', 'DE', url).status, 'confirmed');
   assert.equal(policyDelivery('Based in Ukraine and shipping to Germany.', 'UA', url), null);
   assert.equal(policyDelivery('We may ship to Poland. Contact us.', 'PL', url), null);
+  assert.equal(policyDelivery('Чи є доставка по Україні?', 'UA', url), null);
+  assert.equal(policyDelivery('Чи є доставка по Україні?\nТак, Новою Поштою.', 'UA', url).status, 'confirmed');
+});
+
+test('collapsed product panels supply shipping, listed sizes, and composition', () => {
+  const url = new URL('https://store.com.ua/products/sweater');
+  const page = readProductMarkup(`<html><head><meta property="og:type" content="product"></head><body>
+    <h3><button aria-controls="shipping" aria-expanded="false">Доставка</button></h3>
+    <div id="shipping" hidden aria-hidden="true">Доставляємо по Україні Новою Поштою.</div>
+    <details><summary>Розміри</summary><p>XS S M</p></details>
+    <button>Склад та догляд</button><div class="tab-pane" hidden><p>80% бавовна, 20% вовна</p></div>
+    <details><summary>Таблиця розмірів</summary><p>XS S M L XL</p></details>
+    <div hidden>We do not ship to Ukraine.</div>
+    </body></html>`, url, 'UA');
+  assert.deepEqual(page.sizes, ['XS', 'S', 'M']);
+  assert.equal(page.material, '80% cotton, 20% wool');
+  assert.deepEqual(page.delivery, { status: 'confirmed', sourceUrl: url.href, scope: 'product' });
+});
+
+test('a sparse first search adds distinct direct listings and rechecks the active filters', async () => {
+  const calls = [];
+  const product = (slug, amount, pageDetails) => ({
+    title: 'Бежевий светр', url: `https://store.com.ua/product/${slug}`, storeName: 'Store',
+    retailerId: 'store.com.ua', price: { amount, currency: 'UAH', startingAt: false }, pageDetails
+  });
+  const response = await searchLiveRetailers({ ...request, query: '', queryReviewed: true, favoriteWebsites: [],
+    requirements: { garment: 'sweater', color: 'beige', maxPriceMinor: 150000 } }, {
+    minimumMatches: 6,
+    searchPublicWeb: async ({ query }) => {
+      calls.push(query);
+      return { checked: true, products: calls.length === 1 ? [product('first', 1000)] : [
+        product('first', 1000, { sizes: ['M'] }), product('second', 1200), product('too-expensive', 2000)
+      ] };
+    }
+  });
+  assert.deepEqual(calls, ['бежеві светр', 'бежеві светр купити']);
+  assert.deepEqual(response.unconfirmed.map(({ url }) => new URL(url).pathname), ['/product/first', '/product/second']);
+  assert.deepEqual(response.unconfirmed[0].sizes, ['M']);
+  assert.equal(response.excludedIndexed, 1);
 });
 
 test('HTML product microdata restores published prices, photos, and composition without JSON-LD', () => {
