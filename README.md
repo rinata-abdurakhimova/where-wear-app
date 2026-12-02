@@ -35,9 +35,7 @@ Set up [Supabase for the web app](apps/web/README.md#configure-accounts) to enab
 
 In search, enable **Use my wardrobe and style preferences** to bring style matches and pieces that pair with your wardrobe higher in the results. Each result keeps its original match group. You can turn the option on and off for the current search.
 
-## Planned features
-
-### Shop the Look
+## Shop the Look
 
 Upload a single photo of an outfit. WhereWear identifies the visible clothing items and accessories, then searches for similar products for each piece separately.
 
@@ -46,6 +44,10 @@ For example, if the photo shows a blouse, a skirt, a coat, and a scarf, the resu
 Before searching, you can review the detected pieces, remove anything you already own, and correct the description of a piece if it was misidentified. For example, keep the search for the coat and skirt, skip the scarf, and clarify that the blouse has a bow collar.
 
 Each section is independent. You can browse several alternatives for the coat while keeping the blouse or skirt you already picked.
+
+Open **Shop the Look** from the header. Put `GEMINI_API_KEY` in `packages/ai/.env` to detect pieces in a photo and `SERPER_API_KEY` in `apps/api/.env` to search the web, then run `npm run dev`. Without a Gemini key you can add pieces yourself. The outfit photo goes to Google Gemini for detection and WhereWear does not store it.
+
+## Planned features
 
 ### Price Comparison While Browsing
 

@@ -26,6 +26,12 @@ In `apps/api`, `npm run dev` loads the synthetic demo. `npm run dev:gemini` enab
 
 Upload a JPEG, PNG, or WebP and press **Review request** or **Find matches**. The image model downloads and caches automatically when needed. Run `npm run photo:setup` from `apps/api` to prepare it in advance. The recognized garment type supplies a search term for photo-only requests. A photo can fill the editable color filter and a visible texture such as knit fabric can fill the fabric appearance search hint. A written description supplies the terms for text-based requests. Written requirements and manual edits for the current request take priority. The default live mode processes photo bytes locally, and the optional Gemini mode sends the image to Gemini for review. Serper receives search terms.
 
+### Shop the Look
+
+Both routes exist in live mode only. `POST /api/look` takes one `reference` image as multipart form data and returns up to eight `pieces`, each with `name`, `category`, `color`, `cut`, `pattern`, `details`, and a nullable `box` (`[ymin, xmin, ymax, xmax]`, 0 to 1000). It needs `GEMINI_API_KEY` and otherwise returns HTTP 503 with `LOOK_UNAVAILABLE`.
+
+`POST /api/look/search` takes one reviewed `piece` with `country`, `currency`, and optional `size`, `maxPriceMinor`, `audience`, `favoriteWebsites`, and `targetCount`. Each call is independent and returns the live search shape plus `searchText`. Type, color, size, price, and department act as filters. Cut, pattern, and details shape the web query and order listings inside each match group. `matchedTraits` names the traits found in the listing's title or style tags. Product photos are not compared with the outfit photo. Gemini writes the query in the destination's language, with a plain description as the fallback. Each piece can use several Serper queries.
+
 ### Configure and refresh an approved feed
 
 After a program approves WhereWear, choose a **full UTF-8 CSV** for the destination and currency. For Answear, Reserved, or Intertop, use the approved program's [Admitad Product Feed export](https://admitad.useresponse.com/knowledge-base/article/product-feed-what-it-is-and-how-to-export-it-for-your-website_4). In `apps/api`, create the ignored file `.retailer-feeds.json`:
