@@ -182,7 +182,7 @@ function RefineListing({ onRefine, busy, title }) {
   );
 }
 
-function LiveListing({ listing, match, destination, requestedFeatures, comparison, onRefine, busy }) {
+export function LiveListing({ listing, match, destination, requestedFeatures = [], comparison, onRefine, busy, action }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
     delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
@@ -220,6 +220,7 @@ function LiveListing({ listing, match, destination, requestedFeatures, compariso
               {checks.length > 0 && <span>Could not verify {checks.join(', ')}.</span>}
             </div>
           )}
+          {listing.matchedTraits?.length > 0 && <p className={styles.matchNote}>Listing mentions {listing.matchedTraits.join(', ')}</p>}
           <dl className={styles.specs}>
             {audience && <div><dt>Department</dt><dd>{audienceLabels[audience]}</dd></div>}
             <div><dt>Sizes listed</dt><dd>{sizes.join(', ') || 'Unconfirmed'}</dd></div>
@@ -247,11 +248,12 @@ function LiveListing({ listing, match, destination, requestedFeatures, compariso
             {googleShopping ? 'View on Google Shopping' : `View product at ${storeName}`}
             {affiliate && ' (partner link)'}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
           </a>
-          <ComparisonToggle comparison={comparison} item={{
+          {action}
+          {comparison && <ComparisonToggle comparison={comparison} item={{
             id: cardId, title, storeName: seller ? `${storeName} · ${seller}` : storeName, url,
             priceMinor: price ? Math.round(price.amount * 100) : undefined, currency: price?.currency,
             startingAt: price?.startingAt,
-          }} />
+          }} />}
           <FavoriteButton snapshot={favoriteSnapshot(listing, 'live')} />
         </div>
         {onRefine && <RefineListing title={title} onRefine={onRefine} busy={busy} />}
@@ -260,7 +262,7 @@ function LiveListing({ listing, match, destination, requestedFeatures, compariso
   );
 }
 
-function liveCards(response, cardLimit) {
+export function liveCards(response, cardLimit) {
   const discovery = response.discovery.slice(0, cardLimit);
   const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
   const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
