@@ -1,4 +1,5 @@
 import { retailerWebsite } from './retailer-source.js';
+import { sleeveLengths } from './listing-features.js';
 import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
 
 export class InputError extends Error {
@@ -25,14 +26,27 @@ export function validateCountry(country, { live = false } = {}) {
   }
 }
 
-function validateRequirements(requirements, live) {
+export function validateRequirements(requirements, live, nested = false) {
   if (!isObject(requirements)) throw new InputError('Requirements must be an object.');
   const supported = ['size', 'color', 'maxPriceMinor', 'fabric'];
   if (live) supported.push('features', 'audience', 'garment', 'appearance');
+  if (live && !nested) supported.push('alternatives');
   if (Object.keys(requirements).some((key) => !supported.includes(key))) {
     throw new InputError('Use only the supported search requirements.');
   }
   const { size, color, maxPriceMinor, fabric, features, audience, garment, appearance } = requirements;
+  const { alternatives } = requirements;
+  if (alternatives !== undefined) {
+    if (!Array.isArray(alternatives) || alternatives.length < 1 || alternatives.length > 4) {
+      throw new InputError('Use one to four search alternatives.');
+    }
+    for (const option of alternatives) {
+      if (!isObject(option) || !Object.keys(option).length) throw new InputError('Each alternative needs requirements.');
+      const { sleeve, ...branch } = option;
+      if (sleeve !== undefined && !sleeveLengths.includes(sleeve)) throw new InputError('Choose a supported sleeve length.');
+      validateRequirements(branch, live, true);
+    }
+  }
   if (audience !== undefined && !['men', 'women', 'kids', 'unisex'].includes(audience)) throw new InputError('Choose a supported department.');
   if (garment !== undefined && !garmentTerms.some(({ en }) => en === garment)) throw new InputError('Choose a supported garment type.');
   if (appearance !== undefined && (!isCanonical(appearance) || appearance.length > 50)) {
