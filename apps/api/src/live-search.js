@@ -38,7 +38,7 @@ const ukrainianColors = {
   grey: 'сірі', black: 'чорні', white: 'білі', beige: 'бежеві', green: 'зелені',
   brown: 'коричневі', pink: 'рожеві', yellow: 'жовті', orange: 'помаранчеві', purple: 'фіолетові'
 };
-const pluralGarments = new Set(['jeans', 'trousers', 'shorts', 'sneakers', 'boots', 'sandals', 'shoes', 'jewelry',
+const pluralGarments = new Set(['jeans', 'trousers', 'shorts', 'sneakers', 'boots', 'sandals', 'shoes', 'jewelry', 'earrings',
   'gloves', 'sunglasses', 'tights']);
 const feminineGarments = new Set(['t-shirt', 'shirt', 'blouse', 'dress', 'skirt', 'jacket', 'bag', 'hat']);
 

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Check, ImagePlus, Plus, Shirt, X } from 'lucide-react';
-import { colorOptions, label } from '../../../../packages/ai/src/wardrobe';
+import { lookCategories, lookColors } from '../../../../packages/ai/src/look-terms';
+import { label } from '../../../../packages/ai/src/wardrobe';
 import { countries, currencies, defaultProfile, departments } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { formatPrice } from '../../lib/format';
-import { correctDarkColors, editablePiece, listingKey, lookTotals, pieceCategories, pieceRequest, requestKey, runLimited } from '../../lib/look';
+import { correctDarkColors, editablePiece, listingKey, lookTotals, pieceRequest, requestKey, runLimited } from '../../lib/look';
 import { detectLook, listStores, maxPhotoBytes, photoTypes, searchLookPiece } from '../../lib/search-client';
 import form from '../SearchWorkspace.module.scss';
 import LookSection from './LookSection';
@@ -280,14 +281,14 @@ function LookForm({ account }) {
                         <label className={form.field}>
                           <span>Type</span>
                           <select value={piece.category} onChange={(event) => changePiece(piece.id, { category: event.target.value })}>
-                            {pieceCategories.map((value) => <option key={value} value={value}>{label(value)}</option>)}
+                            {lookCategories.map((value) => <option key={value} value={value}>{label(value)}</option>)}
                           </select>
                         </label>
                         <label className={form.field}>
                           <span>Color</span>
                           <select value={piece.color} onChange={(event) => changePiece(piece.id, { color: event.target.value })}>
                             <option value="">Any</option>
-                            {colorOptions.map((value) => <option key={value} value={value}>{label(value)}</option>)}
+                            {lookColors.map((value) => <option key={value} value={value}>{label(value)}</option>)}
                           </select>
                         </label>
                         {textField(piece, 'cut', 'Cut', { placeholder: 'Any cut' })}

@@ -20,6 +20,14 @@ test('a look request becomes one live search with the piece as its garment', () 
   assert.deepEqual(other.search.preferences, ['Watch']);
 });
 
+test('metal color guides a jewelry search without filtering listings', async () => {
+  const input = lookSearchInput({ ...body, piece: { name: 'Necklace', category: 'necklace', color: 'gold', details: ['cross pendant'] } });
+  assert.equal(input.search.requirements.color, undefined);
+  let request;
+  await createLookSearch(async (value) => { request = value; return emptyResult; }, { localize: null })(input);
+  assert.equal(request.searchText, 'жіночий намисто gold cross pendant');
+});
+
 test('invalid pieces are rejected', () => {
   for (const change of [{ name: ' ' }, { category: 'spaceship' }, { color: 'mauve' }, { details: Array(6).fill('x') }, { cut: 4 }]) {
     assert.throws(() => lookSearchInput({ ...body, piece: { ...piece, ...change } }), { code: 'INVALID_INPUT' });
@@ -66,4 +74,8 @@ test('accessory listings exclude garments that only mention the accessory', () =
   assert.equal(matches('Coat with belt', 'belt'), false);
   assert.equal(matches('Top handle leather bag', 'bag'), true);
   assert.equal(matches('Жіночі туфлі', 'bag'), false);
+  assert.equal(matches('Намисто з підвіскою хрестик', 'necklace'), true);
+  assert.equal(matches('Жовта каблучка', 'necklace'), false);
+  assert.equal(matches('Сережки з підвісками', 'necklace'), false);
+  assert.equal(matches('Сумка з ланцюжком', 'necklace'), false);
 });

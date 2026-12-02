@@ -35,11 +35,16 @@ export const accessoryTerms = terms([
   [/scarf|scarfs|scarves|shawls?|шарф\p{L}*|хустк\p{L}*|палантин\p{L}*/, 'scarf', 'шарф', 'хустка'],
   [/hats?|beanies?|caps?(?!\s+sleeve)|berets?|шапк\p{L}*|кепк\p{L}*|капелюх\p{L}*|берет\p{L}*/, 'hat', 'шапка', 'капелюх'],
   [/belts?|ремінь|ремен\p{L}*|пояс(?:и|а)?/, 'belt', 'ремінь', 'пояс'],
-  [/jewell?ery|necklaces?|earrings?|bracelets?|rings?|прикрас\p{L}*|намист\p{L}*|сереж\p{L}*|браслет\p{L}*|каблучк\p{L}*/,
-    'jewelry', 'прикраси'],
+  [/necklaces?|chokers?|pendants?|намист\p{L}*|кольє|підвіск\p{L}*|кулон\p{L}*|чокер\p{L}*|ланцюж\p{L}*/, 'necklace', 'намисто', 'кольє', 'підвіска'],
+  [/earrings?|сереж\p{L}*|сережок|кульчик\p{L}*/, 'earrings', 'сережки'],
+  [/bracelets?|bangles?|браслет\p{L}*/, 'bracelet', 'браслет'],
+  [/rings?|каблучк\p{L}*|каблучок|перстен\p{L}*|перстн\p{L}*/, 'ring', 'каблучка', 'перстень'],
+  [/jewell?ery|brooch(?:es)?|прикрас\p{L}*|брошк\p{L}*/, 'jewelry', 'прикраси'],
   [/gloves?|mittens?|рукавичк\p{L}*/, 'gloves', 'рукавички'],
   [/sunglasses|окуляр\p{L}*/, 'sunglasses', 'сонцезахисні окуляри'],
   [/tights|колгот\p{L}*/, 'tights', 'колготки']
 ]);
+
+export const jewelryTypes = ['necklace', 'earrings', 'bracelet', 'ring', 'jewelry'];
 
 export const pieceTerms = [...garmentTerms, ...accessoryTerms];

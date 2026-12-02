@@ -1,10 +1,9 @@
-import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
+import { jewelryTypes } from '../../../packages/ai/src/garment-terms.js';
 import { readBudget, splitList } from './account-fields.js';
 
-export const pieceCategories = [...pieceTerms.map(({ en }) => en), 'other'];
 export const listingKey = (listing) => listing.id ?? listing.url;
 
-const withoutSize = new Set(['bag', 'scarf', 'jewelry', 'sunglasses', 'other']);
+const withoutSize = new Set(['bag', 'scarf', 'sunglasses', 'other', ...jewelryTypes]);
 const ownSize = new Set(['sneakers', 'boots', 'sandals', 'shoes', 'hat', 'belt', 'gloves', 'tights']);
 
 export function editablePiece(piece, id, size = '') {

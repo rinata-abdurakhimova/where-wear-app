@@ -1,5 +1,5 @@
-import { localizePiece, lookCategories } from '../../../packages/ai/src/look.js';
-import { colorOptions } from '../../../packages/ai/src/wardrobe.js';
+import { localizePiece } from '../../../packages/ai/src/look.js';
+import { isSoftColor, lookCategories, lookColors } from '../../../packages/ai/src/look-terms.js';
 import { pieceSearchText } from './live-search.js';
 import { createSearchSnapshots } from './search-snapshot.js';
 import { InputError, isNonblank, validateSearch } from './validation.js';
@@ -10,7 +10,7 @@ function readPiece(piece) {
   const { name, category, color = '', cut = '', pattern = '', details = [] } = piece ?? {};
   if (!isNonblank(name) || !isText(name)) throw new InputError('Name the piece in up to 60 characters.');
   if (!lookCategories.includes(category)) throw new InputError('Choose a supported piece type.');
-  if (color !== '' && !colorOptions.includes(color)) throw new InputError('Choose a supported color.');
+  if (color !== '' && !lookColors.includes(color)) throw new InputError('Choose a supported color.');
   if (!isText(cut) || !isText(pattern)) throw new InputError('Use a shorter cut or pattern description.');
   if (!Array.isArray(details) || details.length > 5 || !details.every((detail) => isNonblank(detail) && isText(detail))) {
     throw new InputError('Enter up to five short details.');
@@ -26,7 +26,7 @@ export function lookSearchInput(body) {
     country, currency, favoriteWebsites, targetCount, queryReviewed: true, preferences: [piece.name],
     requirements: {
       ...(piece.category !== 'other' && { garment: piece.category }),
-      ...(piece.color && { color: piece.color }),
+      ...(piece.color && !isSoftColor(piece.category, piece.color) && { color: piece.color }),
       ...(size !== undefined && { size }), ...(maxPriceMinor !== undefined && { maxPriceMinor }),
       ...(audience !== undefined && { audience })
     }
@@ -37,7 +37,7 @@ export function lookSearchInput(body) {
 /** Orders listings within a match group by how many of the piece's traits their published text names. */
 export function rankByTraits(listings, traits) {
   return listings.map((listing) => {
-    const text = [listing.title, ...(listing.styleTags ?? []), ...(listing.features ?? [])].join('\n').toLowerCase();
+    const text = [listing.title, ...(listing.styleTags ?? []), ...(listing.features ?? []), ...(listing.colors ?? [])].join('\n').toLowerCase();
     const matchedTraits = traits.filter(({ trait, terms }) => [trait, ...terms].some((term) => text.includes(term)))
       .map(({ trait }) => trait);
     return matchedTraits.length ? { ...listing, matchedTraits } : listing;
@@ -58,7 +58,7 @@ export function createLookSearch(searchLive, { localize = localizePiece } = {}) 
         console.warn('Could not localize a Shop the Look query. Searching with the piece description.');
       }
     }
-    const described = [piece.cut, piece.pattern, ...piece.details].filter(Boolean);
+    const described = [isSoftColor(piece.category, piece.color) && piece.color, piece.cut, piece.pattern, ...piece.details].filter(Boolean);
     return {
       query: pieceSearchText(piece.name, country, requirements, described.filter((trait) => trait !== 'solid')),
       traits: described.map((trait) => ({ trait, terms: [] }))

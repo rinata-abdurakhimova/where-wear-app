@@ -1,4 +1,4 @@
-import { accessoryTerms, garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { accessoryTerms, garmentTerms, jewelryTypes } from '../../../packages/ai/src/garment-terms.js';
 
 const appearanceTerms = {
   'knit fabric': ['в’язаний', /knit\p{L}*|ribbed|трикотаж\p{L}*|в[’'ʼ]яз(?:ан|к)\p{L}*|strick\p{L}*|dzianin\p{L}*/iu],
@@ -37,6 +37,9 @@ export function appearanceMatch(appearance, title, description) {
   return term.pattern.test(description) ? 1 : 0;
 }
 
+// Pieces that can mention another accessory, as in "bag with a chain" or "earrings with pendants".
+const competingTerms = [...garmentTerms, ...accessoryTerms.filter(({ en }) => en === 'bag' || jewelryTypes.includes(en))];
+
 export function indexedGarmentMatches(title, terms, aliases) {
   if (!terms.pattern) return true;
   const text = title.replace(/(?<=\p{L})[-–](?=\p{L})/gu, ' ');
@@ -46,8 +49,8 @@ export function indexedGarmentMatches(title, terms, aliases) {
   if (accessoryTerms.includes(terms)) {
     // "Coat with a belt" is a coat. "Top" is skipped because it also describes bags, as in "top handle".
     const position = garmentTitle.search(terms.pattern);
-    return position >= 0 && !garmentTerms.some(({ en, pattern }) => {
-      const garment = en === 'top' ? -1 : garmentTitle.search(pattern);
+    return position >= 0 && !competingTerms.some(({ en, pattern }) => {
+      const garment = en === 'top' || en === terms.en ? -1 : garmentTitle.search(pattern);
       return garment >= 0 && garment < position;
     });
   }
