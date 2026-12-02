@@ -1,5 +1,14 @@
 @use '../styles' as t;
 
+.personalize {
+  display: flex;
+  align-items: center;
+  gap: t.$space-2;
+  min-height: 44px;
+  font-size: 0.9rem;
+  input { accent-color: t.$accent-hover; }
+}
+
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

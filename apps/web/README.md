@@ -8,6 +8,24 @@ npm run dev
 
 Open [WhereWear](http://localhost:3001) when the terminal reports that it is ready. The launcher runs the Next.js web app and the live Express API together.
 
+## Configure accounts
+
+Search works without account setup. To enable **Account**, **My favorites**, and **Wardrobe** in a development or production environment:
+
+1. Create a Supabase project and apply the [account migration](../../supabase/migrations/20261202000000_wardrobe_accounts.sql) once. It creates the settings, favorites, and wardrobe tables and limits all three to their owners.
+2. Add the following server environment variables to `apps/web/.env.local` for local development or to the web service configuration in production.
+
+   ```dotenv
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+   WHERE_WEAR_APP_ORIGIN=http://localhost:3001
+   ```
+
+3. In Supabase Authentication, enable the Email provider and email confirmation. Set the site URL to `WHERE_WEAR_APP_ORIGIN` and allow `/auth/confirm` and `/auth/confirm?recovery=1` at that origin. Use HTTPS for the production origin. For public registration and recovery emails, configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
+4. In [Supabase Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates), replace the **Confirm signup** link with `{{ .SiteURL }}/auth/verify?token_hash={{ .TokenHash }}&amp;type=email` and the **Reset password** link with `{{ .SiteURL }}/auth/verify?token_hash={{ .TokenHash }}&amp;type=recovery`. These links open a WhereWear page where the user clicks a button to verify. A mail scanner opening the page does not use up the link. Disable click tracking on authentication emails if your SMTP provider rewrites links. If a confirmation expires, **Account → Resend confirmation email** requests a fresh one.
+
+The root launcher gives the web app and Express API a shared secret for local wardrobe photo analysis. When starting the processes separately or deploying, set the same random `WARDROBE_REVIEW_SECRET` in both environments. Keep the API reachable by the web service and set `WHERE_WEAR_API_ORIGIN` if you use a different API origin. The existing local image model downloads its weights on first use. Wardrobe photos are analyzed in the WhereWear API and the optimized photos are stored in the owning user's database rows.
+
 ## Try live retailer search
 
 Set `SERPER_API_KEY` for the backend using the [API setup](../api/README.md#live-retailer-search). From the repository root, `npm run dev` starts live search. Gemini credentials and retailer feeds are optional.
@@ -34,7 +52,7 @@ For the synthetic demo, run `npm run dev` from `apps/api` and `npm run dev -- --
 
 ## Integration
 
-The web app forwards `/api` requests to `http://127.0.0.1:3000`. If you change the API's `PORT`, set `WHERE_WEAR_API_ORIGIN` in the web app's environment to the matching origin before starting development or building for production. Browser requests use the [shared contract](../../docs/contracts.md) for store lookup, multipart interpretation, and JSON search. The demo catalog page provides working links for the synthetic listings and their evidence.
+The web app handles `/api/account/*` and forwards search API requests to `http://127.0.0.1:3000`. If you change the API's `PORT`, set `WHERE_WEAR_API_ORIGIN` in the web app's environment to the matching origin before starting development or building for production. Browser requests use the [shared contract](../../docs/contracts.md) for store lookup, multipart interpretation, and JSON search. The demo catalog page provides working links for the synthetic listings and their evidence.
 
 ## Product photograph
 

@@ -57,6 +57,7 @@ function toResult(product, variant, store, composition, deliveryEvidence) {
     productId: product.id,
     variantId: variant.id,
     title: product.title,
+    ...(product.styleTags && { styleTags: product.styleTags }),
     storeId: store.id,
     storeName: store.name,
     productUrl: product.productUrl,

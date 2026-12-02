@@ -3,6 +3,7 @@ import { listedMaterial, localizedSearchFiber, normalizeCatalogSize } from './ca
 import { catalogRetailers, defaultCatalogRetailers } from './catalog-retailers.js';
 import { interpretCatalogText } from './interpret-catalog.js';
 import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { listingStyleTags } from '../../../packages/ai/src/wardrobe.js';
 import { catalogProductFacts, enrichProductPages, indexedProductDetails } from './indexed-product-details.js';
 import { audienceKeyword, listingAudience } from './listing-audience.js';
 import { featureStatus, featureTerms, searchFeatures } from './listing-features.js';
@@ -17,6 +18,11 @@ function keywords(query, preferences, selectedGarment) {
   if (garment) return garment;
   const phrase = description.trim().slice(0, 120);
   return phrase ? { en: phrase, uk: [phrase] } : { en: 'clothing', uk: ['одяг'], allGarments: true };
+}
+
+function styleEvidence(title, description) {
+  const styleTags = listingStyleTags(title, description);
+  return styleTags.length ? { styleTags } : {};
 }
 
 const localizedTerms = {
@@ -254,6 +260,7 @@ function collectListings(products, retailer, terms, country, currency, requireme
         price,
         sizes,
         colors: listingColors,
+        ...styleEvidence(product.title, facts.description),
         material, audience,
         inStock: product.inStock === true ? true : null,
         deliveryCountry: product.shippingCountries?.includes(country) ? country : null,
@@ -289,6 +296,7 @@ function collectFeedListings(products, retailer, terms, country, currency, requi
       id, productId: product.productId, variantId: product.variantId, seller: product.seller, affiliate: product.affiliate,
       title: product.title, retailerId: retailer.id, storeName: retailer.name, url: product.permalink, imageUrl: product.imageUrl,
       price, inStock, sizes: product.sizes, colors: product.colors, material: product.material, audience,
+      ...styleEvidence(product.title, product.description),
       deliveryCountry: product.shipsToMarket === true ? country : null, checkedAt: product.checkedAt,
       ...(typeof product.shipsToMarket === 'boolean' && { delivery: {
         status: product.shipsToMarket ? 'confirmed' : 'unavailable', scope: 'feed', sourceUrl: product.permalink
@@ -357,6 +365,7 @@ function collectIndexedListings(products, terms, country, currency, requirements
       title: product.title, storeName: product.storeName, retailerId: product.retailerId, url: product.url,
       imageUrl: photos[0] ?? null, imageUrls: photos.slice(0, 4),
       price, sizes, colors: listingColors, material, audience, inStock, indexedSource: product.indexedSource,
+      ...styleEvidence(product.title, details.description),
       googleShopping: product.googleShopping, stockSource: product.stockSource, texture,
       ...(delivery && { delivery }), deliveryCountry: delivery?.status === 'confirmed' ? country : null,
       ...(incompleteDetails && { incompleteDetails }), ...match

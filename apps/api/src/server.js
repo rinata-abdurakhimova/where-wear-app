@@ -9,12 +9,12 @@ import { loadOptionalEnv } from './local-env.js';
 import { createPublicSearch } from './public-search.js';
 import { readIndexedProductPage } from './indexed-product-details.js';
 import { resolveWooListing } from './retailer-product.js';
-import { reviewGarmentPhotoWithGemini } from './photo-review.js';
+import { reviewGarmentPhotoWithGemini, reviewWardrobePhoto } from './photo-review.js';
 import { createSearchSnapshots } from './search-snapshot.js';
 
 const useGemini = process.argv.includes('--gemini');
 const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
-if (useLiveCatalog) loadOptionalEnv();
+loadOptionalEnv();
 if (useGemini) loadOptionalEnv(new URL('../../../packages/ai/.env', import.meta.url));
 const port = Number(process.env.PORT ?? 3000);
 
@@ -51,6 +51,8 @@ async function interpretWithGemini({ query, currency, reference }) {
 
 const app = createApp({
   loadCatalog: () => catalog,
+  wardrobeReview: reviewWardrobePhoto,
+  wardrobeReviewSecret: process.env.WARDROBE_REVIEW_SECRET,
   interpretQuery: useGemini ? interpretWithGemini : useLiveCatalog ? interpretCatalog : undefined,
   searchLive: useLiveCatalog ? createSearchSnapshots((request) => searchLiveRetailers(request, {
     loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage,

@@ -1,5 +1,6 @@
 import express from 'express';
 import multer from 'multer';
+import { timingSafeEqual } from 'node:crypto';
 import { interpretFixture } from './interpret-fixture.js';
 import { searchCatalog } from './search.js';
 import { InputError, isNonblank, shoppingCurrencies, validateCountry, validateSearch } from './validation.js';
@@ -52,7 +53,7 @@ function interpretationInput({ body, file }) {
   };
 }
 
-export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive }) {
+export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, wardrobeReview, wardrobeReviewSecret }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -112,6 +113,20 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
       });
     }
   });
+
+  if (wardrobeReview && wardrobeReviewSecret) {
+    const secret = Buffer.from(wardrobeReviewSecret);
+    app.post('/internal/wardrobe-photo-review', (request, response, next) => {
+      const provided = Buffer.from(request.get('X-Wardrobe-Review-Secret') ?? '');
+      if (provided.length !== secret.length || !timingSafeEqual(provided, secret)) return response.sendStatus(404);
+      next();
+    }, parseInterpretation, async (request, response) => {
+      const { reference } = interpretationInput(request);
+      if (!reference) throw new InputError(photoError);
+      response.set('Cache-Control', 'no-store');
+      response.json(await wardrobeReview(reference));
+    });
+  }
 
   app.use((_request, response) => {
     response.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found.' } });

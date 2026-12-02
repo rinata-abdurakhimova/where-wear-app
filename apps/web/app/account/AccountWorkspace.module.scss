@@ -24,7 +24,7 @@
   background: t.$bg-surface;
 }
 
-.panel h2, .favorites h2 {
+.panel h2, .auth h2 {
   display: flex;
   align-items: center;
   gap: t.$space-2;
@@ -33,7 +33,7 @@
   svg { flex: none; color: t.$accent-primary; }
 }
 
-.panel form, .favorites {
+.panel form, .auth, .auth form {
   display: grid;
   gap: t.$space-4;
 }
@@ -44,7 +44,7 @@
   gap: t.$space-4;
 }
 
-.panel label {
+.panel label, .auth label {
   display: grid;
   min-width: 0;
   gap: t.$space-1;
@@ -52,7 +52,7 @@
   font-weight: 600;
 }
 
-.panel input:not([type='checkbox']), .panel select {
+.panel input:not([type='checkbox']), .panel select, .auth input {
   width: 100%;
   min-height: 44px;
   padding: t.$space-2 t.$space-3;
@@ -66,6 +66,9 @@
 .hint { color: t.$text-secondary; font-size: 0.875rem; }
 
 .primary, .secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   justify-self: start;
   border: 1px solid transparent;
   border-radius: t.$button-radius;
@@ -73,6 +76,9 @@
   padding: t.$space-2 t.$space-3;
   font-size: 0.9rem;
   font-weight: 650;
+  text-decoration: none;
+
+  &:disabled { opacity: 0.55; }
 }
 
 .primary {
@@ -125,6 +131,88 @@
     border-top: 1px solid t.$border-color;
     overflow-wrap: anywhere;
   }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: t.$space-3;
+}
+
+.auth { max-width: 440px; }
+
+.dialog {
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: t.$space-5;
+  border: 1px solid t.$border-color;
+  border-radius: t.$card-radius;
+  background: t.$bg-surface;
+  color: t.$text-primary;
+
+  > form { display: flex; justify-content: flex-end; margin-bottom: t.$space-3; }
+  &::backdrop { background: rgb(0 0 0 / 42%); }
+}
+
+.importBanner {
+  display: grid;
+  gap: t.$space-3;
+  width: min(calc(100% - 32px), t.$content-width);
+  margin: t.$space-4 auto 0;
+  padding: t.$space-4 t.$space-5;
+  border: 1px solid t.$border-color;
+  border-radius: t.$card-radius;
+  background: t.$bg-surface;
+}
+
+.itemPhoto {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: t.$button-radius;
+  background: t.$bg-subtle;
+
+  img { width: 100%; height: 100%; object-fit: contain; }
+}
+
+.editorPhoto {
+  max-width: min(100%, 300px);
+  max-height: 260px;
+  border-radius: t.$button-radius;
+  object-fit: contain;
+}
+
+.editorFields {
+  display: grid;
+  gap: t.$space-4;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.measurements {
+  display: grid;
+  gap: t.$space-3;
+  min-width: 0;
+  padding: t.$space-4;
+  border: 1px solid t.$border-color;
+  border-radius: t.$button-radius;
+
+  legend { padding-inline: t.$space-2; font-weight: 600; }
+  summary { cursor: pointer; }
+  .hint { margin-block: t.$space-2 t.$space-3; }
+}
+
+.measurementList {
+  display: grid;
+  gap: t.$space-2;
+  margin-top: t.$space-2;
+
+  div { display: flex; justify-content: space-between; gap: t.$space-2; }
 }
 
 @include t.below(820px) {

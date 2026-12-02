@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { colors as catalogColors } from '../../../packages/ai/src/catalog-terms.js';
 import { generateGeminiJson } from '../../../packages/ai/src/providers/gemini.js';
 import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { categories, colorOptions, cutsFor, patternOptions } from '../../../packages/ai/src/wardrobe.js';
 
 const garments = garmentTerms.map(({ en }) => en);
 const garmentLabels = [...garments, 'multiple garments with no clear main item', 'an object other than clothing'];
@@ -85,6 +86,30 @@ export async function reviewGarmentPhoto({ bytes, mimeType }) {
   const { classify, RawImage } = await warmPhotoClassifier();
   const image = await RawImage.fromBlob(new Blob([bytes], { type: mimeType }));
   return classifyGarmentPhoto(image, classify);
+}
+
+export async function classifyWardrobePhoto(image, classify) {
+  const unclear = 'an item that is hard to identify';
+  const choose = async (options, hypothesis, minimum, margin) => {
+    const candidates = [...options, unclear];
+    const ranked = await classify(image, candidates, { hypothesis_template: hypothesis });
+    return decisive(ranked, minimum, margin) && options.includes(ranked[0].label) ? ranked[0].label : '';
+  };
+  const category = await choose(categories, 'The main item in the photo is {}.', 0.20, 0.04);
+  if (!category) return {};
+  const color = await choose(colorOptions, 'The main ' + category + ' is {} in color.', 0.19, 0.06);
+  const pattern = await choose(patternOptions, 'The main ' + category + ' has a {} pattern.', 0.30, 0.08);
+  const cuts = cutsFor(category);
+  const cut = cuts.length ? await choose(
+    cuts, 'The main ' + category + ' has a {} cut.', 0.28, 0.08
+  ) : '';
+  return { category, color, cut, pattern };
+}
+
+export async function reviewWardrobePhoto({ bytes, mimeType }) {
+  const { classify, RawImage } = await warmPhotoClassifier();
+  const image = await RawImage.fromBlob(new Blob([bytes], { type: mimeType }));
+  return classifyWardrobePhoto(image, classify);
 }
 
 export async function reviewGarmentPhotoWithGemini(reference) {

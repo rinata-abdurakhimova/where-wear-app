@@ -21,11 +21,15 @@ export default function Header() {
           <Link href="/search" className={styles.link} aria-current={pathname === '/search' ? 'page' : undefined}>
             Search catalog
           </Link>
-          <Link href="/account" className={`${styles.link} ${styles.account}`}
-            aria-current={pathname === '/account' ? 'page' : undefined}>
-            <UserRound size={17} strokeWidth={1.5} aria-hidden />
-            Account
-          </Link>
+          <div className={styles.accountLinks}>
+            <Link href="/favorites" className={styles.link}
+              aria-current={pathname === '/favorites' ? 'page' : undefined}>My favorites</Link>
+            <Link href="/account" className={`${styles.link} ${styles.account}`}
+              aria-current={pathname === '/account' || pathname?.startsWith('/account/') ? 'page' : undefined}>
+              <UserRound size={17} strokeWidth={1.5} aria-hidden />
+              Account
+            </Link>
+          </div>
         </nav>
       </div>
     </header>
