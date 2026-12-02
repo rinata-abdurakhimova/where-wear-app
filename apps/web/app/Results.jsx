@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, LoaderCircle, Search, Shirt } from 'lucide-react';
 import catalog from '../fixtures/catalog.json';
 import { favoriteSnapshot } from '../lib/favorites';
+import { describeAlternatives } from '../lib/search-filters';
 import { formatDate, formatPrice } from '../lib/format';
 import FavoriteButton from './FavoriteButton';
 import PriceComparison from './PriceComparison';
@@ -192,7 +193,7 @@ function LiveListing({ listing, match, destination, requestedFeatures, compariso
   const shippingMethod = delivery?.carrier && (delivery.businessDays
     ? `${delivery.carrier}, ${delivery.businessDays} business ${delivery.businessDays === '1' ? 'day' : 'days'}` : delivery.carrier);
   const checks = [...new Set((unconfirmedFields ?? []).flatMap((field) => {
-    if (field === 'features') return requestedFeatures.filter((feature) => !features.includes(feature));
+    if (field === 'features') return (listing.requestedFeatures ?? requestedFeatures).filter((feature) => !features.includes(feature));
     if (field === 'size' && sizes.includes('One size')) return ['one-size fit'];
     return unconfirmedLabels[field] ?? [];
   }))];
@@ -282,7 +283,9 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
   const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = appliedRequirements;
   const filters = [audienceLabels[audience], appearance, size && `Size ${size}`, color,
     maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
-    fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, ...features].filter(Boolean);
+    fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, ...features,
+    describeAlternatives(appliedRequirements.alternatives, (price) => formatPrice(price, currency))
+  ].filter(Boolean);
   return (
     <section className={styles.liveSection} aria-label="Product listings">
       {cards.length === 0 && <h3>{searched ? 'No matches found' : 'Search could not check retailer listings'}</h3>}

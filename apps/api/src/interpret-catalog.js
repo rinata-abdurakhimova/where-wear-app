@@ -1,6 +1,6 @@
 import { colors } from '../../../packages/ai/src/catalog-terms.js';
 import { readCatalogBudget, readCatalogFabric, readCatalogSize } from './catalog-criteria.js';
-import { searchFeatures } from './listing-features.js';
+import { searchFeatures, sleeveLengths, sleevePatterns } from './listing-features.js';
 import { reviewGarmentPhoto } from './photo-review.js';
 import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
 import { listingAudience } from './listing-audience.js';
@@ -23,22 +23,58 @@ export function catalogColor(query, warnings = []) {
   return requestedColors.size === 1 ? requestedColors.values().next().value : undefined;
 }
 
+function sleeveIn(text) {
+  const direct = sleeveLengths.filter((length) => sleevePatterns[length].test(text));
+  if (direct.length === 1) return direct[0];
+  if (/(?:^|\s)(?:short|коротк\p{L}*)$/iu.test(text.trim())) return 'short sleeves';
+  if (/(?:^|\s)(?:long|довг\p{L}*)$/iu.test(text.trim())) return 'long sleeves';
+}
+
+function searchAlternatives(text, warnings) {
+  const disjunction = text.split(/(?:^|[^\p{L}])(?:or|або|чи)(?=[^\p{L}]|$)/iu);
+  const segments = disjunction.length > 1 ? disjunction : text.split(/\s+(?:and|і|та|й)\s+/iu);
+  if (segments.length < 2 || optional.test(text) || /\b(?:not|no)\s|(?:^|\s)не\s/iu.test(text)) return [];
+  const hasSleeves = sleeveLengths.some((length) => sleevePatterns[length].test(text));
+  const options = segments.map((segment) => ({
+    color: catalogColor(segment),
+    size: readCatalogSize(segment) ?? (/^(?:x{0,3}s|[mм]|x{0,4}l)\b/iu.test(segment.trim())
+      ? readCatalogSize('size ' + segment.trim()) : undefined),
+    sleeve: hasSleeves ? sleeveIn(segment) : undefined,
+    garment: garmentTerms.find(({ pattern }) => pattern.test(segment))?.en,
+    audience: listingAudience(segment) ?? undefined,
+  }));
+  const fields = Object.keys(options[0]).map((key) => [key, [...new Set(options.map((option) => option[key]).filter(Boolean))]])
+    .filter(([, values]) => values.length > 1);
+  if (!fields.length) return [];
+  const paired = disjunction.length > 1 && fields.length > 1 && options.every((option) => fields.every(([key]) => option[key]));
+  const groups = paired ? options : fields.reduce((branches, [key, values]) =>
+    branches.flatMap((branch) => values.map((value) => ({ ...branch, [key]: value }))), [{}]);
+  const alternatives = [...new Map(groups.map((option) => {
+    const branch = Object.fromEntries(fields.map(([key]) => [key, option[key]]));
+    return [JSON.stringify(branch), branch];
+  })).values()];
+  if (alternatives.length > 4) warnings.push('Search uses the first four alternatives.');
+  return alternatives.slice(0, 4);
+}
+
 export function interpretCatalogText(query = '', currency = 'UAH') {
   const text = query.normalize('NFC').toLowerCase().replace(/[\u00a0\u202f]/g, ' ');
   const warnings = [];
-  const size = readCatalogSize(text, warnings);
-  const color = catalogColor(text, warnings);
+  const alternatives = searchAlternatives(text, warnings);
+  const size = alternatives.some((option) => option.size) ? undefined : readCatalogSize(text, warnings);
+  const color = alternatives.some((option) => option.color) ? undefined : catalogColor(text, warnings);
+  const sleeve = alternatives.some((option) => option.sleeve) ? undefined : sleeveIn(text);
   const maxPriceMinor = readCatalogBudget(text, currency, warnings);
   const fabric = readCatalogFabric(text, warnings);
-  const features = searchFeatures(text);
+  const features = searchFeatures(text, sleeve ? [sleeve] : []);
   const audience = !optional.test(text) && !/\b(?:not|no|without)\s|(?:^|\s)(?:не|без)\s/iu.test(text)
     ? listingAudience(text) : null;
   const styleText = text.replace(/-/g, ' ');
   const preferences = ['relaxed fit', 'ribbed', 'boxy silhouette'].filter((style) => styleText.includes(style));
   return { requirements: {
-    ...(size && { size }), ...(color && { color }), ...(maxPriceMinor !== undefined && { maxPriceMinor }),
+    ...(size && { size }), ...(color && { color }), ...(alternatives.length && { alternatives }), ...(maxPriceMinor !== undefined && { maxPriceMinor }),
     ...(fabric && { fabric }), ...(features.length && { features }),
-    ...(['men', 'women', 'kids'].includes(audience) && { audience })
+    ...(!alternatives.some((option) => option.audience) && ['men', 'women', 'kids'].includes(audience) && { audience })
   }, preferences, warnings: [...new Set(warnings)] };
 }
 
@@ -61,7 +97,7 @@ export async function applyPhotoReview(result, query, reference, reviewPhoto) {
       const typedGarment = query && garmentTerms.find(({ pattern }) => pattern.test(query));
       result.photoFilters = {
         ...(garment && { garment: typedGarment?.en ?? garment }),
-        ...(color && !result.warnings.some((warning) => warning.startsWith('Choose one color')) && { color }),
+        ...(color && !result.requirements.alternatives?.some((option) => option.color) && !result.warnings.some((warning) => warning.startsWith('Choose one color')) && { color }),
         ...(appearance && (!typedGarment || typedGarment.en === garment) && { appearance })
       };
     }
