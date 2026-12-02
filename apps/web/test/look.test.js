@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { editablePiece, lookTotals, pieceRequest, requestKey, runLimited } from '../lib/look.js';
+import { editablePiece, looksNavy, lookTotals, pieceRequest, requestKey, runLimited } from '../lib/look.js';
 
 const settings = { country: 'UA', currency: 'UAH', audience: '', favoriteWebsites: [] };
 
@@ -23,6 +23,13 @@ test('requests reflect corrections and ignore the card count when compared', () 
 test('totals stay separate by currency and count unpriced picks', () => {
   assert.deepEqual(lookTotals([{ price: { amount: 10.5, currency: 'EUR' } }, { price: { amount: 2, currency: 'EUR' } }, { price: null }]),
     { totals: [['EUR', 1250]], unpriced: 1, startingAt: false });
+});
+
+test('navy is told from black by its blue tint', () => {
+  const pixels = (...colors) => Uint8ClampedArray.from(colors.flatMap((color) => [...color, 255]));
+  assert.equal(looksNavy(pixels([20, 21, 54], [25, 30, 65], [255, 255, 255])), true);
+  assert.equal(looksNavy(pixels([20, 22, 28], [12, 12, 14], [40, 40, 44])), false);
+  assert.equal(looksNavy(pixels([255, 255, 255], [240, 240, 240])), false);
 });
 
 test('searches run within the concurrency limit', async () => {

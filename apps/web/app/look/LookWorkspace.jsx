@@ -6,7 +6,7 @@ import { colorOptions, label } from '../../../../packages/ai/src/wardrobe';
 import { countries, currencies, defaultProfile, departments } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { formatPrice } from '../../lib/format';
-import { editablePiece, listingKey, lookTotals, pieceCategories, pieceRequest, requestKey, runLimited } from '../../lib/look';
+import { correctDarkColors, editablePiece, listingKey, lookTotals, pieceCategories, pieceRequest, requestKey, runLimited } from '../../lib/look';
 import { detectLook, listStores, maxPhotoBytes, photoTypes, searchLookPiece } from '../../lib/search-client';
 import form from '../SearchWorkspace.module.scss';
 import LookSection from './LookSection';
@@ -123,7 +123,9 @@ function LookForm({ account }) {
     try {
       const { pieces: found } = await detectLook(photo, { signal: controller.signal });
       if (controller.signal.aborted) return;
-      setPieces(found.map((piece) => editablePiece(piece, nextId.current++, profile.sizes[0])));
+      const corrected = await correctDarkColors(found, photo);
+      if (controller.signal.aborted) return;
+      setPieces(corrected.map((piece) => editablePiece(piece, nextId.current++, profile.sizes[0])));
       if (!found.length) setDetectionError('No clothing was found in this photo. Try a clearer photo or add the pieces yourself.');
       else requestAnimationFrame(() => piecesHeading.current?.focus());
     } catch (failure) {

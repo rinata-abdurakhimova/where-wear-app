@@ -45,6 +45,45 @@ export function lookTotals(listings) {
   return { totals: [...totals], unpriced, startingAt: listings.some(({ price }) => price?.startingAt) };
 }
 
+/** Tells navy from black by the typical blue tint of the dark pixels in RGBA data. */
+export function looksNavy(data) {
+  const tints = [];
+  for (let index = 0; index < data.length; index += 4) {
+    const [red, green, blue, alpha] = data.subarray(index, index + 4);
+    const strongest = Math.max(red, green);
+    if (alpha >= 200 && Math.max(strongest, blue) < 110) tints.push(blue >= strongest * 1.35 ? blue - strongest : 0);
+  }
+  if (tints.length < data.length / 4 * 0.05) return false;
+  tints.sort((a, b) => a - b);
+  return tints[Math.floor(tints.length / 2)] >= 16;
+}
+
+/** Corrects pieces reported as black whose pixels are dark blue. */
+export async function correctDarkColors(pieces, photo) {
+  if (!pieces.some(({ color, box }) => color === 'black' && box)) return pieces;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(photo);
+    const scale = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return pieces.map((piece) => {
+      if (piece.color !== 'black' || !piece.box) return piece;
+      const [top, left, bottom, right] = piece.box;
+      const { data } = context.getImageData(Math.floor(left / 1000 * canvas.width), Math.floor(top / 1000 * canvas.height),
+        Math.max(1, Math.round((right - left) / 1000 * canvas.width)), Math.max(1, Math.round((bottom - top) / 1000 * canvas.height)));
+      return looksNavy(data) ? { ...piece, color: 'navy' } : piece;
+    });
+  } catch {
+    return pieces;
+  } finally {
+    bitmap?.close();
+  }
+}
+
 export async function runLimited(tasks, limit) {
   const queue = [...tasks];
   await Promise.all(Array.from({ length: limit }, async () => {
