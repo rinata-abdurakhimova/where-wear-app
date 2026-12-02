@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownToLine, ArrowUpRight, ChevronDown, Trash2, X } from 'lucide-react';
+import { formatPrice, formatPriceAmount } from '../lib/format';
+import styles from './PriceComparison.module.scss';
+
+function priceLabel({ priceMinor, currency, startingAt }) {
+  return `${startingAt ? 'From ' : ''}${formatPrice(priceMinor, currency)}`;
+}
+
+const detailsTimeout = 3000;
+
+function plotPrices(products) {
+  if (!products.length) return { points: [], ticks: [] };
+  const prices = products.map(({ priceMinor }) => priceMinor);
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const padding = min === max ? Math.max(2, Math.round(max / 10)) : 0;
+  const lowerPrice = Math.max(0, min - padding);
+  const upperPrice = max + padding;
+  const targetStep = Math.max(1, (upperPrice - lowerPrice) / 3);
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((value) => value >= targetStep);
+  const bottom = Math.floor(lowerPrice / step) * step;
+  const top = Math.ceil(upperPrice / step) * step;
+  const y = (price) => 1 - (price - bottom) / (top - bottom);
+  return {
+    points: products.map((product, index) => ({
+      product, x: products.length === 1 ? 0.5 : index / (products.length - 1), y: y(product.priceMinor),
+    })),
+    ticks: Array.from({ length: (top - bottom) / step + 1 }, (_, index) => {
+      const price = bottom + index * step;
+      return { price, y: y(price) };
+    }),
+  };
+}
+
+function PriceLine({ points }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas.getContext('2d');
+    if (!context || points.length < 2) return;
+
+    function draw() {
+      const { width, height } = canvas.getBoundingClientRect();
+      const pixelRatio = window.devicePixelRatio;
+      canvas.width = Math.round(width * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
+      context.scale(pixelRatio, pixelRatio);
+
+      const line = new Path2D();
+      line.moveTo(points[0].x * width, points[0].y * height);
+      for (const { x, y } of points.slice(1)) line.lineTo(x * width, y * height);
+
+      const color = getComputedStyle(canvas);
+      const area = new Path2D(line);
+      area.lineTo(width, height);
+      area.lineTo(0, height);
+      area.closePath();
+      const fill = context.createLinearGradient(0, 0, 0, height);
+      fill.addColorStop(0, color.getPropertyValue('--price-line-fill').trim());
+      fill.addColorStop(1, 'transparent');
+      context.fillStyle = fill;
+      context.fill(area);
+      context.strokeStyle = color.color;
+      context.lineWidth = 2;
+      context.lineJoin = 'round';
+      context.stroke(line);
+    }
+
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [points]);
+
+  return <canvas className={styles.line} ref={canvasRef} aria-hidden="true" />;
+}
+
+export default function PriceComparison({ currency, products, savedCurrencies, visibleCardIds, onRemove, resultsHeading }) {
+  if (!products.length) {
+    return savedCurrencies.length > 0 && (
+      <p className={styles.currencyNotice} role="status">
+        Switch the search currency to {savedCurrencies.join(' or ')} to see your comparison.
+      </p>
+    );
+  }
+
+  return <ComparisonPanel currency={currency} products={products} visibleCardIds={visibleCardIds}
+    onRemove={onRemove} resultsHeading={resultsHeading} />;
+}
+
+function ComparisonPanel({ currency, products, visibleCardIds, onRemove, resultsHeading }) {
+  const [expanded, setExpanded] = useState(false);
+  const toggleRef = useRef(null);
+
+  function jumpToCard(item) {
+    const card = document.getElementById(item.id);
+    if (!card) return;
+    setExpanded(false);
+    window.requestAnimationFrame(() => {
+      card.focus({ preventScroll: true });
+      const top = card.getBoundingClientRect().top - (toggleRef.current?.offsetHeight ?? 0) - 24;
+      window.scrollBy({ top });
+    });
+  }
+
+  function removeProduct(item, fromKeyboard) {
+    if (fromKeyboard) {
+      if (products.length > 1) toggleRef.current?.focus({ preventScroll: true });
+      else resultsHeading.current?.focus();
+    }
+    onRemove(item);
+  }
+
+  return (
+    <section className={styles.chart} aria-labelledby="price-comparison-title">
+      <h3 className={styles.heading}>
+        <button className={styles.toggle} type="button" ref={toggleRef} aria-expanded={expanded}
+          aria-controls="price-comparison-content" onClick={() => setExpanded((open) => !open)}>
+          <span id="price-comparison-title">Price comparison</span>
+          <span className={styles.count}>{products.length} {products.length === 1 ? 'product' : 'products'}</span>
+          <ChevronDown size={18} aria-hidden />
+        </button>
+      </h3>
+      <div className={styles.content} id="price-comparison-content" hidden={!expanded}>
+        {expanded && <ComparisonPlot currency={currency} products={products} visibleCardIds={visibleCardIds}
+          onJumpToCard={jumpToCard} onRemove={removeProduct} />}
+      </div>
+    </section>
+  );
+}
+
+function ComparisonPlot({ currency, products, visibleCardIds, onJumpToCard, onRemove }) {
+  const [selection, setSelection] = useState(null);
+  const [hoveredPoint, setHoveredPoint] = useState(null);
+  const [hoveredDetails, setHoveredDetails] = useState(null);
+  const [focusedDetails, setFocusedDetails] = useState(null);
+  const detailsRef = useRef(null);
+  const { points, ticks } = useMemo(() => plotPrices(products), [products]);
+  const active = products.includes(selection?.product) ? selection.product : null;
+  const hasKeyboardFocus = active !== null && selection.keyboard && active === focusedDetails;
+  const keepDetailsOpen = active && (active === hoveredPoint || active === hoveredDetails || hasKeyboardFocus);
+
+  useEffect(() => {
+    if (active && selection.keyboard) detailsRef.current?.focus({ preventScroll: true });
+  }, [active, selection]);
+
+  useEffect(() => {
+    if (!active || keepDetailsOpen) return;
+    const timer = window.setTimeout(() => {
+      setSelection((current) => current === selection ? null : current);
+    }, detailsTimeout);
+    return () => window.clearTimeout(timer);
+  }, [active, keepDetailsOpen, selection]);
+
+  const hasCard = active && visibleCardIds.has(active.id);
+
+  function previewPoint(event, product) {
+    if (event.pointerType === 'touch') return;
+    setHoveredPoint(product);
+    if (!hasKeyboardFocus && active !== product) setSelection({ product });
+  }
+
+  function hideDetails() {
+    setSelection(null);
+    setHoveredDetails(null);
+    setFocusedDetails(null);
+  }
+
+  function closeDetails() {
+    document.getElementById(`comparison-point-${active.id}`)?.focus({ preventScroll: true });
+    hideDetails();
+  }
+
+  function removeProduct(event) {
+    onRemove(active, event.detail === 0);
+    hideDetails();
+  }
+
+  return (
+    <div onKeyDown={(event) => {
+      if (event.key === 'Escape' && active) {
+        event.preventDefault();
+        closeDetails();
+      }
+    }}>
+      <div className={styles.graph}>
+        <span className={styles.priceAxisLabel}>Price ({currency})</span>
+        <div className={styles.priceTicks} aria-hidden="true">
+          {ticks.map(({ price, y }) => (
+            <span key={price} style={{ top: `${y * 100}%` }}>{formatPriceAmount(price)}</span>
+          ))}
+        </div>
+        <div className={styles.viewport}>
+          <div className={styles.plot} style={{ minWidth: Math.max(100, 40 * products.length) }}>
+            <div className={styles.series}>
+              {ticks.map(({ price, y }) => (
+                <span className={styles.gridline} key={price} style={{ top: `${y * 100}%` }} aria-hidden="true" />
+              ))}
+              <PriceLine points={points} />
+              {points.map(({ product, x, y }) => (
+                <button key={product.id} id={`comparison-point-${product.id}`} className={styles.point} type="button"
+                  style={{ left: `${x * 100}%`, top: `${y * 100}%` }} aria-expanded={active?.id === product.id}
+                  aria-controls={active?.id === product.id ? 'price-comparison-details' : undefined}
+                  aria-label={[product.title, product.storeName, product.variant, priceLabel(product)].filter(Boolean).join(', ')}
+                  onPointerEnter={(event) => previewPoint(event, product)}
+                  onPointerLeave={(event) => { if (event.pointerType !== 'touch') setHoveredPoint(null); }}
+                  onClick={(event) => setSelection({ product, keyboard: event.detail === 0 })}>
+                  <span aria-hidden />
+                </button>
+              ))}
+            </div>
+            <div className={styles.orderTicks} aria-hidden="true">
+              {points.map(({ product, x }, index) => (
+                <span key={product.id} style={{ left: `${x * 100}%` }}>{index + 1}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+        <span className={styles.orderAxisLabel}>Order added</span>
+      </div>
+      {active && (
+        <div className={styles.details} id="price-comparison-details" aria-labelledby="comparison-product-title"
+          role="group" tabIndex={-1} ref={detailsRef}
+          onPointerEnter={(event) => { if (event.pointerType !== 'touch') setHoveredDetails(active); }}
+          onPointerLeave={() => setHoveredDetails(null)}
+          onFocus={() => setFocusedDetails(active)}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedDetails(null); }}>
+          <div className={styles.product}>
+            <strong id="comparison-product-title">{active.title}</strong>
+            <p>{[active.storeName, active.variant, priceLabel(active)].filter(Boolean).join(' · ')}</p>
+          </div>
+          <div className={styles.actions}>
+            {hasCard ? (
+              <button type="button" onClick={() => onJumpToCard(active)}>Go to card<ArrowDownToLine size={15} aria-hidden /></button>
+            ) : (
+              <a href={active.url} target="_blank" rel="noopener noreferrer">
+                View at store<ArrowUpRight size={15} aria-hidden />
+              </a>
+            )}
+            <button type="button" onClick={removeProduct}>
+              <Trash2 size={15} aria-hidden />Remove from comparison
+            </button>
+          </div>
+          <button className={styles.close} type="button" aria-label="Close product details" onClick={closeDetails}>
+            <X size={18} aria-hidden />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

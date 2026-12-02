@@ -2,10 +2,9 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(325px, 0.84fr) minmax(0, 1.16fr);
-  align-items: start;
-  gap: t.$space-5;
-  margin-top: t.$space-7;
+  grid-template-columns: minmax(0, 1fr);
+  gap: t.$space-6;
+  margin-top: t.$space-5;
   scroll-margin-top: t.$space-4;
 }
 
@@ -25,7 +24,7 @@
 }
 
 .sectionIcon { @include t.section-icon; }
-.heading h2 { font-size: 1.35rem; }
+.heading h2 { font-size: 1.35rem; scroll-margin-top: t.$space-4; }
 
 .formFields, .storeField, .filterField {
   min-width: 0;
@@ -36,6 +35,34 @@
 
 .formFields { display: grid; gap: t.$space-4; }
 .storeField legend, .filterField legend { padding: 0; font-size: 0.9rem; font-weight: 700; }
+
+.requestFields, .searchSettings, .filterDetails {
+  display: grid;
+  align-items: start;
+  gap: t.$space-3;
+}
+
+.requestFields {
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 0.36fr);
+  column-gap: t.$space-5;
+}
+
+.queryField, .requestActions, .storeSettings { min-width: 0; }
+
+.requestActions {
+  display: grid;
+  gap: t.$space-2;
+}
+
+.searchSettings {
+  grid-template-columns: minmax(0, 220px) minmax(0, 160px) minmax(0, 1fr);
+  align-items: end;
+}
+
+.storeSettings:empty { display: none; }
+.storeSettings > .hint { margin-bottom: t.$space-2; }
+.storeSettings a { font-size: 0.84rem; }
+.filterDetails { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
 
 .storeOptions {
   display: flex;
@@ -144,9 +171,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: t.$space-3;
-  margin: t.$space-3 0 t.$space-2;
-
-  @include t.below(440px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  margin: t.$space-3 0;
 }
 
 .feedback {
@@ -187,6 +212,8 @@
 }
 
 .primaryButton {
+  width: min(100%, 212px);
+  justify-self: end;
   justify-content: space-between;
   background: t.$accent-primary;
   color: white;
@@ -212,11 +239,19 @@
   white-space: nowrap;
 }
 
-@include t.below(820px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1080px) {
+  .filterGrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+@include t.below(720px) {
+  .requestFields { grid-template-columns: minmax(0, 1fr); }
+  .searchSettings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .storeSettings { grid-column: 1 / -1; }
 }
 
 @include t.below(500px) {
-  .workspace { gap: t.$space-4; margin-top: t.$space-6; }
+  .workspace { gap: t.$space-5; }
   .panel { padding: t.$space-4; }
+  .filterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .primaryButton { width: 100%; }
 }

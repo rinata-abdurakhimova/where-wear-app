@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { ArrowUpRight, BadgeCheck, CalendarDays, Heart, LoaderCircle, Search, Shirt } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, Heart, LoaderCircle, Search, Shirt } from 'lucide-react';
 import catalog from '../fixtures/catalog.json';
 import { toggleItem } from '../lib/account';
 import { formatDate, formatPrice } from '../lib/format';
+import PriceComparison from './PriceComparison';
 import styles from './Results.module.scss';
 
 const exclusionLabels = {
@@ -49,11 +50,35 @@ function Evidence({ label, evidence }) {
   );
 }
 
-export function ProductCard({ result, saved }) {
+function demoCardId({ variantId }) {
+  return `demo-product-${encodeURIComponent(variantId)}`;
+}
+
+function liveCardId({ id, url }) {
+  return `live-product-${encodeURIComponent(id ?? url)}`;
+}
+
+function ComparisonToggle({ item, comparison }) {
+  const selected = comparison.selectedIds.has(item.id);
+  const unavailable = !Number.isSafeInteger(item.priceMinor) || item.priceMinor < 0 ? 'No price to compare'
+    : item.currency !== comparison.currency ? `Use ${item.currency} to compare` : '';
+  const label = selected ? 'Remove from comparison' : 'Add to comparison';
+  return (
+    <button className={styles.compare} type="button" aria-pressed={selected} disabled={Boolean(unavailable) && !selected}
+      aria-label={`${selected ? label : unavailable || label}: ${item.title}${item.variant ? `, ${item.variant}` : ''}`}
+      onClick={() => comparison.setSelected(item, !selected)}>
+      <ChartNoAxesColumn size={17} aria-hidden />
+      {selected ? label : unavailable || label}
+    </button>
+  );
+}
+
+export function ProductCard({ result, saved, comparison }) {
   const [error, setError] = useState('');
   const composition = result.composition?.map(({ fiber, percent }) => `${percent}% ${fiber}`).join(', ');
+  const cardId = comparison ? demoCardId(result) : undefined;
   return (
-    <article className={styles.card}>
+    <article className={styles.card} id={cardId} tabIndex={comparison ? -1 : undefined} aria-label={result.title}>
       <div className={styles.cardTop}>
         <div className={styles.photo}>
           {result.imageUrl ? (
@@ -96,6 +121,10 @@ export function ProductCard({ result, saved }) {
           <Heart size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden />
           {saved ? 'Remove from favorites' : 'Save to favorites'}
         </button>
+        {comparison && <ComparisonToggle comparison={comparison} item={{
+          id: cardId, title: result.title, variant: `Size ${result.size}, ${result.color}`, storeName: result.storeName,
+          url: result.productUrl, priceMinor: result.priceMinor, currency: result.currency,
+        }} />}
         {error && <p role="alert">{error}</p>}
       </div>
     </article>
@@ -109,6 +138,7 @@ const unconfirmedLabels = {
 };
 
 const audienceLabels = { women: 'Women', men: 'Men', unisex: 'Unisex' };
+const matchLabels = { confirmed: 'Confirmed match', possible: 'Details unconfirmed', similar: 'Differs from your filters' };
 
 function ListingPhoto({ sources, title }) {
   const [index, setIndex] = useState(0);
@@ -117,7 +147,7 @@ function ListingPhoto({ sources, title }) {
     referrerPolicy="no-referrer" onError={() => setIndex(index + 1)} /> : <Shirt size={38} strokeWidth={1.5} aria-hidden />;
 }
 
-function LiveListing({ listing, destination, requestedFeatures }) {
+function LiveListing({ listing, match, destination, requestedFeatures, comparison }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
     delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
@@ -133,20 +163,15 @@ function LiveListing({ listing, destination, requestedFeatures }) {
   }))];
   const stockLabel = stockSource === 'google' ? 'Listed in stock on Google'
     : checkedAt ? 'Offer listed in stock' : 'Product listed in stock';
+  const cardId = liveCardId(listing);
   return (
-    <article className={styles.card}>
-      {(similarReason || checks.length > 0) && (
-        <div className={styles.matchNote}>
-          <strong>{similarReason ? 'Differs from your filters' : 'Details unconfirmed'}</strong>
-          {similarReason && <span>{similarReason}</span>}
-          {checks.length > 0 && <span>Could not verify {checks.join(', ')}.</span>}
-        </div>
-      )}
+    <article className={styles.card} id={cardId} tabIndex={-1} aria-label={title}>
       <div className={styles.cardTop}>
         <div className={styles.photo}>
           <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
         </div>
         <div className={styles.productInfo}>
+          <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{matchLabels[match]}</span>
           <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}</p>
           <h4>{title}</h4>
           <p className={styles.price}>{price ? (
@@ -154,6 +179,12 @@ function LiveListing({ listing, destination, requestedFeatures }) {
               style: 'currency', currency: price.currency, currencyDisplay: 'code',
             }).format(price.amount)}</>
           ) : stale ? 'Price needs verification' : 'Price unavailable'}</p>
+          {(similarReason || checks.length > 0) && (
+            <div className={styles.matchNote}>
+              {similarReason && <span>{similarReason}</span>}
+              {checks.length > 0 && <span>Could not verify {checks.join(', ')}.</span>}
+            </div>
+          )}
           <dl className={styles.specs}>
             {audience && <div><dt>Department</dt><dd>{audienceLabels[audience]}</dd></div>}
             <div><dt>Sizes listed</dt><dd>{sizes.join(', ') || 'Unconfirmed'}</dd></div>
@@ -176,45 +207,60 @@ function LiveListing({ listing, destination, requestedFeatures }) {
         {checkedAt && (
           <p className={styles.snapshot}>Catalog checked <time dateTime={checkedAt}>{formatDate(checkedAt)}</time></p>
         )}
-        <a className={styles.retailer} href={url} target="_blank" rel="noopener noreferrer">
-          {googleShopping ? 'View on Google Shopping' : `View product at ${storeName}`}
-          {affiliate && ' (partner link)'}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
-        </a>
+        <div className={styles.cardActions}>
+          <a className={styles.retailer} href={url} target="_blank" rel="noopener noreferrer">
+            {googleShopping ? 'View on Google Shopping' : `View product at ${storeName}`}
+            {affiliate && ' (partner link)'}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
+          </a>
+          <ComparisonToggle comparison={comparison} item={{
+            id: cardId, title, storeName: seller ? `${storeName} · ${seller}` : storeName, url,
+            priceMinor: price ? Math.round(price.amount * 100) : undefined, currency: price?.currency,
+            startingAt: price?.startingAt,
+          }} />
+        </div>
       </div>
     </article>
   );
 }
 
-function LiveResults({ response, cardLimit }) {
+function liveCards(response, cardLimit) {
+  const discovery = response.discovery.slice(0, cardLimit);
+  const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
+  const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
+  return [
+    ...discovery.map((listing) => ({ listing, match: 'confirmed' })),
+    ...unconfirmed.map((listing) => ({ listing, match: 'possible' })),
+    ...similar.map((listing) => ({ listing, match: 'similar' })),
+  ];
+}
+
+function LiveResults({ response, cards, comparison }) {
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
     publicSearchChecked, publicSearchIssue, currency, country, unverifiedShoppingCount = 0, excludedForDelivery = 0,
     excludedIndexed = 0,
     appliedRequirements = {} } = response;
-  const discovery = response.discovery.slice(0, cardLimit);
-  const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
-  const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
+  const confirmed = cards.some(({ match }) => match === 'confirmed');
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
   const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = appliedRequirements;
   const filters = [audienceLabels[audience], appearance, size && `Size ${size}`, color,
     maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
     fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, ...features].filter(Boolean);
-  const heading = discovery.length ? 'Confirmed matches'
-    : unconfirmed.length ? 'Possible matches'
-      : similar.length ? 'Similar products'
-        : searched ? 'No matches found' : 'Search could not check retailer listings';
-  const card = (listing) => <LiveListing key={listing.id ?? listing.url} listing={listing} destination={country}
-    requestedFeatures={features} />;
   return (
-    <section className={styles.liveSection} aria-labelledby="live-listings-title">
-      <h3 id="live-listings-title">{heading}</h3>
+    <section className={styles.liveSection} aria-label="Product listings">
+      {cards.length === 0 && <h3>{searched ? 'No matches found' : 'Search could not check retailer listings'}</h3>}
       {filters.length > 0 && <p className={styles.catalogStatus}><strong>Applied filters</strong> · {filters.join(' · ')}</p>}
       {excludedForDelivery > 0 && <p className={styles.catalogStatus}>
         {excludedForDelivery === 1 ? '1 listing was' : `${excludedForDelivery} listings were`} excluded because delivery is unavailable for your destination.
       </p>}
-      {discovery.length ? (
-        discovery.map(card)
-      ) : !unconfirmed.length && !similar.length && (
+      {cards.length ? (
+        <div className={styles.productGrid}>
+          {cards.map(({ listing, match }) => (
+            <LiveListing key={listing.id ?? listing.url} listing={listing} match={match} destination={country}
+              requestedFeatures={features} comparison={comparison} />
+          ))}
+        </div>
+      ) : (
         <p>{unverifiedShoppingCount && !indexedCandidates && !listingsChecked
           ? 'Google Shopping returned products without confirmed stock.'
           : missingRequiredDetailsCount
@@ -225,18 +271,6 @@ function LiveResults({ response, cardLimit }) {
               : 'No stores are configured for this destination.'}</p>
       )}
       {publicSearchIssue && <p className={styles.catalogStatus}>{publicSearchIssue}</p>}
-      {unconfirmed.length > 0 && (
-        <div className={styles.liveSection}>
-          {discovery.length > 0 && <h3>Possible matches</h3>}
-          {unconfirmed.map(card)}
-        </div>
-      )}
-      {similar.length > 0 && (
-        <div className={styles.liveSection}>
-          {Boolean(discovery.length || unconfirmed.length) && <h3>Other similar products</h3>}
-          {similar.map(card)}
-        </div>
-      )}
       {(unverifiedShoppingCount > 0 || excludedIndexed > 0) && (
         <details className={styles.catalogStatus}>
           <summary>Why some results are missing</summary>
@@ -247,7 +281,7 @@ function LiveResults({ response, cardLimit }) {
         </details>
       )}
       {retailers.length > 0 && (
-        <details className={styles.catalogStatus} open={!discovery.length || undefined}>
+        <details className={styles.catalogStatus} open={!confirmed || undefined}>
           <summary>{source === 'favorites' ? 'Favorite stores checked' : 'Suggested stores checked'}</summary>
           <p>{retailers.map(({ name }) => name).join(', ')}</p>
           {storeDetails.length > 0 && (
@@ -272,25 +306,93 @@ function LiveResults({ response, cardLimit }) {
 }
 
 export default function Results({
-  headingRef, response, sample, loading, loadingMore, busy, unavailableMessage, savedItems, live, cardLimit, onCardLimitChange
+  headingRef, response, sample, loading, loadingMore, busy, unavailableMessage, savedItems, live, cardLimit, onCardLimitChange,
+  currency, filtersHeadingRef,
 }) {
+  const [selections, setSelections] = useState(() => new Map());
+  const [preferredColumns, setPreferredColumns] = useState(2);
+  const [maxColumns, setMaxColumns] = useState(1);
+  const [filtersShortcutVisible, setFiltersShortcutVisible] = useState(false);
+  const resultsRef = useRef(null);
+  const columns = Math.min(preferredColumns, maxColumns);
   const liveResponse = response?.mode === 'live';
   const count = response?.results?.length;
   const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) + (response.similar?.length ?? 0) : 0;
   const exclusions = Object.entries(response?.excludedCounts ?? {}).filter(([, count]) => count > 0);
+  const listings = liveResponse ? liveCards(response, cardLimit) : null;
+  const visibleCardIds = new Set(listings
+    ? listings.map(({ listing }) => liveCardId(listing))
+    : (response?.results ?? []).map(demoCardId));
+  const products = Array.from(selections.values()).filter((item) => item.currency === currency);
+  const savedCurrencies = [...new Set(Array.from(selections.values(), (item) => item.currency))];
+  const selectedIds = new Set(products.map(({ id }) => id));
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const { width } = entry.contentRect;
+      setMaxColumns(width >= 960 ? 3 : width >= 580 ? 2 : 1);
+    });
+    observer.observe(resultsRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      setFiltersShortcutVisible(entry.boundingClientRect.bottom <= 0);
+    });
+    observer.observe(filtersHeadingRef.current);
+    return () => observer.disconnect();
+  }, [filtersHeadingRef]);
+
+  function setSelected(item, selected) {
+    setSelections((current) => {
+      const next = new Map(current);
+      const key = JSON.stringify([item.id, currency]);
+      if (selected) next.set(key, item);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  function goToFilters() {
+    filtersHeadingRef.current?.focus({ preventScroll: true });
+    filtersHeadingRef.current?.scrollIntoView({ block: 'start' });
+  }
+
+  const comparison = { currency, selectedIds, setSelected };
   return (
-    <section className={styles.results} aria-labelledby="result-title">
+    <section className={styles.results} aria-labelledby="result-title" ref={resultsRef}
+      style={{ '--cards-per-row': columns }} data-columns={columns}>
       <div className={styles.heading}>
         <span className={styles.sectionIcon}><Search size={20} strokeWidth={1.5} aria-hidden /></span>
         <h2 id="result-title" tabIndex={-1} ref={headingRef}>{sample ? 'Example results' : 'Search results'}</h2>
         {response && !liveResponse && <span className={styles.demoBadge}>Demo data</span>}
-        {live && (
-          <label className={styles.cardsToShow}>
-            Cards to show
-            <select value={cardLimit} disabled={busy} onChange={(event) => onCardLimitChange(Number(event.target.value))}>
-              {[5, 10, 20, 30, 40].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
-            </select>
-          </label>
+        {(live || visibleCardIds.size > 0) && (
+          <div className={styles.viewOptions}>
+            {live && (
+              <label className={styles.cardsToShow}>
+                Cards to show
+                <select value={cardLimit} disabled={busy} onChange={(event) => onCardLimitChange(Number(event.target.value))}>
+                  {[5, 10, 20, 30, 40].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
+                </select>
+              </label>
+            )}
+            {visibleCardIds.size > 0 && (maxColumns === 1 ? (
+              <span>1 card per row</span>
+            ) : (
+              <div className={styles.cardsPerRow} role="group" aria-label="Cards per row">
+                <span aria-hidden="true">Cards per row</span>
+                <div className={styles.rowOptions}>
+                  {[1, 2, 3].slice(0, maxColumns).map((value) => (
+                    <button type="button" key={value} aria-pressed={columns === value}
+                      aria-label={`${value} ${value === 1 ? 'card' : 'cards'} per row`} onClick={() => setPreferredColumns(value)}>
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
       <div className={styles.resultStatus} role="status" aria-atomic="true">
@@ -300,7 +402,9 @@ export default function Results({
         {liveCount > 0 && <span>Showing {Math.min(cardLimit, liveCount)} of {liveCount} cards</span>}
         {!response && !loading && <span>{unavailableMessage || 'Run a search to see matching items.'}</span>}
       </div>
-      {liveResponse && <LiveResults response={response} cardLimit={cardLimit} />}
+      <PriceComparison key={currency} currency={currency} products={products} savedCurrencies={savedCurrencies}
+        visibleCardIds={visibleCardIds} onRemove={(item) => setSelected(item, false)} resultsHeading={headingRef} />
+      {liveResponse && <LiveResults response={response} cards={listings} comparison={comparison} />}
       {response && !liveResponse && (
         <>
           <p className={styles.snapshot}>
@@ -313,10 +417,14 @@ export default function Results({
               <h3>No matches for these filters</h3>
               <p>Try raising your budget, changing a required filter, or selecting more stores.</p>
             </div>
-          ) : response.results.map((result) => (
-            <ProductCard key={result.variantId} result={displayListing(result)}
-              saved={savedItems.some(({ variantId }) => variantId === result.variantId)} />
-          ))}
+          ) : (
+            <div className={styles.productGrid}>
+              {response.results.map((result) => (
+                <ProductCard key={result.variantId} result={displayListing(result)}
+                  saved={savedItems.some(({ variantId }) => variantId === result.variantId)} comparison={comparison} />
+              ))}
+            </div>
+          )}
           {exclusions.length > 0 && (
             <section className={styles.exclusions} aria-labelledby="exclusion-title">
               <h3 id="exclusion-title">Why other variants were excluded</h3>
@@ -328,6 +436,11 @@ export default function Results({
             </section>
           )}
         </>
+      )}
+      {filtersShortcutVisible && (
+        <button className={styles.filtersShortcut} type="button" onClick={goToFilters}>
+          Filters<ArrowUp size={17} aria-hidden />
+        </button>
       )}
     </section>
   );

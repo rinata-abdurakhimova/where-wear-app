@@ -16,3 +16,9 @@
 @include t.below(720px) {
   .page { padding: t.$space-6 t.$space-4 64px; }
 }
+
+.widePage {
+  width: 100%;
+  padding-inline: clamp(16px, 3vw, 48px);
+  padding-bottom: calc(120px + env(safe-area-inset-bottom));
+}

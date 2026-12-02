@@ -1,0 +1,236 @@
+@use '../styles' as t;
+
+.chart, .currencyNotice {
+  margin-block: t.$space-3 t.$space-4;
+  border: 1px solid t.$border-color;
+  border-radius: t.$card-radius;
+  background: t.$bg-surface;
+}
+
+.chart {
+  --plot-height: 112px;
+  --plot-inset: 20px;
+  position: sticky;
+  z-index: 2;
+  top: t.$space-2;
+  box-shadow: 0 3px 12px #481b2914;
+}
+
+.heading { font-size: 0.9rem; }
+
+.toggle {
+  display: flex;
+  width: 100%;
+  min-height: 42px;
+  align-items: center;
+  gap: t.$space-2;
+  padding: t.$space-1 t.$space-3;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: t.$text-primary;
+  font-weight: 700;
+  text-align: start;
+
+  svg {
+    flex: none;
+    color: t.$accent-hover;
+    transition: transform t.$transition;
+  }
+
+  &:hover { color: t.$accent-hover; }
+  &[aria-expanded='true'] svg { transform: rotate(180deg); }
+}
+
+.count {
+  margin-inline-start: auto;
+  color: t.$text-secondary;
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.content { padding: 0 t.$space-4 t.$space-3; }
+
+.graph {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 0 t.$space-2;
+  margin-top: t.$space-2;
+  color: t.$text-secondary;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.priceAxisLabel {
+  grid-column: 1 / -1;
+  font-weight: 650;
+}
+
+.priceTicks {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  height: var(--plot-height);
+  margin-top: var(--plot-inset);
+
+  span {
+    position: relative;
+    grid-area: 1 / 1;
+    align-self: start;
+    transform: translateY(-50%);
+  }
+}
+
+.viewport {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.plot { padding: var(--plot-inset) var(--plot-inset) 0; }
+
+.series {
+  position: relative;
+  height: var(--plot-height);
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-bottom: 1px solid t.$border-color;
+    border-left: 1px solid t.$border-color;
+    pointer-events: none;
+    content: '';
+  }
+}
+
+.gridline {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed t.$border-color;
+}
+
+.line {
+  --price-line-fill: #{rgba(t.$accent-primary, 0.16)};
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: t.$accent-primary;
+  pointer-events: none;
+}
+
+.point {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: t.$button-radius;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+
+  &:focus-visible { outline-offset: -2px; }
+
+  span {
+    width: 12px;
+    height: 12px;
+    border: 2px solid t.$bg-surface;
+    border-radius: 50%;
+    background: t.$accent-primary;
+    box-shadow: 0 0 0 1px t.$accent-primary;
+  }
+
+  &:hover span, &[aria-expanded='true'] span {
+    background: t.$accent-hover;
+    box-shadow: 0 0 0 1px t.$accent-hover, 0 0 0 5px t.$accent-glow;
+  }
+}
+
+.orderTicks {
+  position: relative;
+  height: 21px;
+  margin-top: 6px;
+
+  span {
+    position: absolute;
+    transform: translateX(-50%);
+  }
+}
+
+.orderAxisLabel {
+  grid-column: 2;
+  justify-self: center;
+  font-weight: 650;
+}
+
+.details {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: t.$space-1 t.$space-4;
+  margin-top: t.$space-2;
+  padding: t.$space-2 44px t.$space-2 t.$space-3;
+  border-radius: t.$button-radius;
+  background: t.$bg-subtle;
+}
+
+.product {
+  flex: 1 1 185px;
+  min-width: 0;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+
+  p { color: t.$text-secondary; font-size: 0.78rem; }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 t.$space-3;
+
+  a, button {
+    @include t.button;
+    min-height: 38px;
+    padding: 3px 0;
+    background: transparent;
+    color: t.$accent-hover;
+    font-size: 0.79rem;
+
+    &:hover { text-decoration: underline; }
+  }
+}
+
+.close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 0;
+  border-radius: t.$button-radius;
+  background: transparent;
+  color: t.$text-secondary;
+
+  &:hover { color: t.$accent-hover; }
+  &:focus-visible { outline-offset: -2px; }
+}
+
+.currencyNotice {
+  padding: t.$space-3 t.$space-4;
+  color: t.$text-secondary;
+  font-size: 0.87rem;
+}
+
+@include t.below(500px) {
+  .chart { --plot-height: 96px; }
+  .content { padding-inline: t.$space-3; }
+  .actions { margin-right: -32px; }
+}
