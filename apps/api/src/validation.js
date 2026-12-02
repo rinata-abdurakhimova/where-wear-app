@@ -1,5 +1,5 @@
 import { retailerWebsite } from './retailer-source.js';
-import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
 
 export class InputError extends Error {
   constructor(message, code = 'INVALID_INPUT') {
@@ -34,7 +34,7 @@ function validateRequirements(requirements, live) {
   }
   const { size, color, maxPriceMinor, fabric, features, audience, garment, appearance } = requirements;
   if (audience !== undefined && !['men', 'women', 'kids', 'unisex'].includes(audience)) throw new InputError('Choose a supported department.');
-  if (garment !== undefined && !garmentTerms.some(({ en }) => en === garment)) throw new InputError('Choose a supported garment type.');
+  if (garment !== undefined && !pieceTerms.some(({ en }) => en === garment)) throw new InputError('Choose a supported garment type.');
   if (appearance !== undefined && (!isCanonical(appearance) || appearance.length > 50)) {
     throw new InputError('Enter a short fabric appearance.');
   }

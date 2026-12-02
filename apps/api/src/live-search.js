@@ -2,7 +2,7 @@ import { colors, fibers } from '../../../packages/ai/src/catalog-terms.js';
 import { listedMaterial, localizedSearchFiber, normalizeCatalogSize } from './catalog-criteria.js';
 import { catalogRetailers, defaultCatalogRetailers } from './catalog-retailers.js';
 import { interpretCatalogText } from './interpret-catalog.js';
-import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { garmentTerms, pieceTerms } from '../../../packages/ai/src/garment-terms.js';
 import { listingStyleTags } from '../../../packages/ai/src/wardrobe.js';
 import { catalogProductFacts, enrichProductPages, indexedProductDetails } from './indexed-product-details.js';
 import { audienceKeyword, listingAudience } from './listing-audience.js';
@@ -14,7 +14,8 @@ import { readRetailerJson, retailerAddress, retailerDomain, retailerWebsite, Ret
 
 function keywords(query, preferences, selectedGarment) {
   const description = query || preferences.join(' ');
-  const garment = garmentTerms.find(({ en, pattern }) => selectedGarment ? en === selectedGarment : pattern.test(description));
+  const garment = selectedGarment ? pieceTerms.find(({ en }) => en === selectedGarment)
+    : garmentTerms.find(({ pattern }) => pattern.test(description));
   if (garment) return garment;
   const phrase = description.trim().slice(0, 120);
   return phrase ? { en: phrase, uk: [phrase] } : { en: 'clothing', uk: ['одяг'], allGarments: true };
@@ -37,8 +38,9 @@ const ukrainianColors = {
   grey: 'сірі', black: 'чорні', white: 'білі', beige: 'бежеві', green: 'зелені',
   brown: 'коричневі', pink: 'рожеві', yellow: 'жовті', orange: 'помаранчеві', purple: 'фіолетові'
 };
-const pluralGarments = new Set(['jeans', 'trousers', 'shorts']);
-const feminineGarments = new Set(['t-shirt', 'shirt', 'blouse', 'dress', 'skirt', 'jacket']);
+const pluralGarments = new Set(['jeans', 'trousers', 'shorts', 'sneakers', 'boots', 'sandals', 'shoes', 'jewelry',
+  'gloves', 'sunglasses', 'tights']);
+const feminineGarments = new Set(['t-shirt', 'shirt', 'blouse', 'dress', 'skirt', 'jacket', 'bag', 'hat']);
 
 function ukrainianColor(color, garment) {
   if (!Object.hasOwn(ukrainianColors, color)) return color;
@@ -410,6 +412,12 @@ function broaderPublicSearch(terms, country, requirements, original) {
   return [audienceKeyword(audience, country), localizedColor, garment, appearanceKeyword(appearance, country), ...features].filter(Boolean).join(' ');
 }
 
+export function pieceSearchText(name, country, requirements, details = []) {
+  const terms = keywords(name, [], requirements.garment);
+  const named = [audienceKeyword(requirements.audience, country), requirements.color, name].filter(Boolean).join(' ');
+  return [broaderPublicSearch(terms, country, requirements, named), ...details].join(' ');
+}
+
 const indexedUrl = (product) => product.retailerUrl ?? product.url;
 
 function mergePageProduct(previous, product) {
@@ -429,7 +437,7 @@ function mergePageProduct(previous, product) {
 }
 
 export async function searchLiveRetailers({
-  query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount
+  query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount, searchText
 },
   { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage, verifyRefinementPhotos, minimumMatches = 1 } = {}) {
   const typed = interpretCatalogText(query, currency);
@@ -447,7 +455,8 @@ export async function searchLiveRetailers({
     : suggested.length ? suggested : defaultCatalogRetailers(country, catalogs);
   const sleeveTopSearch = refined && reviewedRequirements.features?.includes('sleeveless') &&
     (['t-shirt', 'shirt', 'blouse', 'top'].includes(terms.en) || !terms.pattern);
-  const publicQuery = refined ? query : describePublicSearch(query, terms, preferences, country, currency, typed.requirements, reviewedRequirements);
+  const publicQuery = searchText ?? (refined ? query
+    : describePublicSearch(query, terms, preferences, country, currency, typed.requirements, reviewedRequirements));
   const onlySelected = source === 'favorites';
   const searchIndex = (query, targetSelected = false, nextPage) => searchPublicWeb({
     query, country, retailers, onlySelected, targetSelected, requirements: reviewedRequirements, currency, nextPage
