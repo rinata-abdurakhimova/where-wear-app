@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { refineSearch, refinementInput } from '../src/refine-search.js';
+import { interpretSearchChoices, preservesExplicitChoices, refineSearch, refinementInput } from '../src/refine-search.js';
 import { searchLiveRetailers } from '../src/live-search.js';
 
 test('refining a selected card changes only requested filters and searches Google with the rewritten query', async () => {
@@ -61,7 +61,7 @@ test('refinement inherits color and department and retains a verified sleeveless
   const results = await searchLiveRetailers(refined, {
     searchPublicWeb: async () => ({ products, checked: true }),
     verifyRefinementPhotos: async (items) => {
-      assert.deepEqual(items.map(({ features }) => features), [['sleeveless'], ['sleeveless']]);
+      assert.deepEqual(items.map(({ featureOptions }) => featureOptions), [[['sleeveless']], [['sleeveless']]]);
       return new Set([0]);
     }
   });
@@ -97,4 +97,36 @@ test('refinement retries with text after an invalid vision plan for a multi-chan
   assert.deepEqual(refined.requirements, {
     audience: 'women', color: 'white', size: 'M', garment: 'top', features: ['sleeveless', 'cropped']
   });
+});
+
+test('refinement preserves color alternatives when the rewritten query alone contains them', async () => {
+  const search = { query: 'red dress', country: 'UA', currency: 'UAH',
+    requirements: { color: 'red', audience: 'women', maxPriceMinor: 200000 }, queryReviewed: true };
+  const input = refinementInput({ search, originalSearch: search,
+    listing: { title: 'Red dress' }, comment: 'pink or red' });
+  const refined = await refineSearch(input, async () => ({ query: 'women’s pink or red dress', update: {}, remove: [] }));
+  assert.deepEqual(refined.requirements, {
+    audience: 'women', maxPriceMinor: 200000, alternatives: [{ color: 'pink' }, { color: 'red' }]
+  });
+});
+
+test('Gemini plans alternatives over arbitrary supported filters and shared conditions', async () => {
+  const alternatives = [
+    { garment: 'dress', audience: 'women', features: ['striped'], size: 'S' },
+    { garment: 'skirt', audience: 'women', fabric: { fiber: 'cotton', minPercent: 90 }, size: 'M' }
+  ];
+  const result = await interpretSearchChoices('Striped dress in S or cotton skirt in M, under 80 USD', 'USD',
+    async () => ({ alternatives, maxPriceMinor: 8000 }));
+  assert.deepEqual(result, { alternatives, maxPriceMinor: 8000 });
+});
+
+test('a model plan must preserve every explicit color and size combination', () => {
+  const explicit = [
+    { color: 'red', size: 'S' }, { color: 'red', size: 'M' },
+    { color: 'blue', size: 'S' }, { color: 'blue', size: 'M' }
+  ];
+  assert.equal(preservesExplicitChoices(explicit, [
+    { color: 'red', sleeve: 'short sleeves' }, { color: 'blue', sleeve: 'short sleeves' }
+  ]), false);
+  assert.equal(preservesExplicitChoices(explicit, explicit.map((choice) => ({ ...choice, garment: 'dress' }))), true);
 });

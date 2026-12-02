@@ -13,15 +13,23 @@ import { editableFilters, mergeSearchFilters } from '../lib/search-filters';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
 
-function readRequirements(filters) {
+function readRequirements(filters, interpreted = {}, overrides = new Set()) {
   const size = filters.size.trim();
   const color = filters.color.trim().toLowerCase();
   const fiber = filters.fiber.trim().toLowerCase();
   const requirements = {};
   if (filters.audience) requirements.audience = filters.audience;
   if (filters.appearance.trim()) requirements.appearance = filters.appearance.trim().toLowerCase();
-  if (size) requirements.size = size;
-  if (color) requirements.color = color;
+  let alternatives = (interpreted.alternatives ?? []).map((option) => ({ ...option }));
+  for (const [field, value] of [['size', size], ['color', color]]) {
+    if (!overrides.has(field) && alternatives.some((option) => option[field])) continue;
+    const values = [...new Set(value.split(/,|\s+(?:or|або|чи)\s+/iu).map((part) => part.trim()).filter(Boolean))];
+    if (values.length > 4) throw new Error(`Choose up to four ${field} alternatives.`);
+    for (const option of alternatives) delete option[field];
+    if (values.length > 1) alternatives = (alternatives.length ? alternatives : [{}]).flatMap((option) =>
+      values.map((choice) => ({ ...option, [field]: choice })));
+    else if (values.length) requirements[field] = values[0];
+  }
   const budget = readBudget(filters.budget.trim());
   if (budget !== undefined) requirements.maxPriceMinor = budget;
   if (fiber || filters.percent !== '') {
@@ -34,6 +42,24 @@ function readRequirements(filters) {
   }
   const features = splitList(filters.features.toLowerCase());
   if (features.length) requirements.features = features;
+  const overriddenFields = { audience: 'audience', budget: 'maxPriceMinor', fiber: 'fabric', percent: 'fabric',
+    appearance: 'appearance', features: 'features' };
+  for (const [control, field] of Object.entries(overriddenFields)) {
+    if (overrides.has(control)) for (const option of alternatives) {
+      delete option[field];
+      if (control === 'features') delete option.sleeve;
+    }
+  }
+  const unique = [...new Map(alternatives.filter((option) => Object.keys(option).length)
+    .map((option) => [JSON.stringify(option), option])).values()];
+  if (unique.length > 4) throw new Error('Choose up to four combinations of search filters.');
+  if (unique.length) {
+    requirements.alternatives = unique;
+    for (const field of ['size', 'color', 'audience', 'maxPriceMinor', 'fabric', 'appearance']) {
+      if (unique.some((option) => Object.hasOwn(option, field))) delete requirements[field];
+    }
+  }
+  if (interpreted.garment) requirements.garment = interpreted.garment;
   return requirements;
 }
 
@@ -253,6 +279,7 @@ function SearchForm({ account }) {
     try {
       if (!live && !storeIds.length) throw new Error('Choose at least one store to search.');
       let searchFilters = filters;
+      let interpretedRequirements = reviewedRequirements;
       let searchPreferences = preferences;
       let searchPhotoReview = photoReview;
       const searchQuery = query.trim();
@@ -269,6 +296,7 @@ function SearchForm({ account }) {
           const interpreted = await requestInterpretation(searchQuery, photo);
           const { nextFilters, nextPreferences, nextPhotoReview } = applyInterpretation(interpreted, photo);
           searchFilters = nextFilters;
+          interpretedRequirements = interpreted.requirements;
           searchPreferences = nextPreferences;
           searchPhotoReview = nextPhotoReview;
         } catch (failure) {
@@ -281,7 +309,8 @@ function SearchForm({ account }) {
       if (photoSearch && !photoGarment && !searchPreferences.length) {
         throw new Error('Could not identify the garment in the photo. Describe what you want to find.');
       }
-      const requirements = readRequirements(searchFilters);
+      const requirements = readRequirements(searchFilters, interpretedRequirements, currentOverrides.current);
+      if (!live) delete requirements.alternatives;
       if (!live) delete requirements.audience;
       if (photoGarment) requirements.garment = photoGarment;
       const preferred = [...new Set(searchPreferences.map((value) => value.toLowerCase()))];
@@ -523,7 +552,7 @@ function SearchForm({ account }) {
                 {profile.sizes.length > 0 && <datalist id="usual-sizes">
                   {profile.sizes.map((size) => <option key={size} value={size} />)}
                 </datalist>}
-                {filterField('color', 'Color', { placeholder: 'Any color' })}
+                {filterField('color', 'Color', { placeholder: live ? 'Any color, or red or white' : 'Any color' })}
                 {filterField('budget', `Max. price (${currency})`, { inputMode: 'decimal', placeholder: 'No limit' })}
                 {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
                 {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}

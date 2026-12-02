@@ -13,7 +13,7 @@ export function localizedSearchFiber(fiber, country) {
 
 const letters = '(?:x{0,3}s|[mм]|x{0,4}l)';
 const sizeValue = `(?:w\\s*\\d{2,3}\\s*[/ ]\\s*l\\s*\\d{2,3}|(?:eu|us|uk)\\s*\\d{1,3}|${letters}|\\d{1,3})`;
-const sizePattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:(?:size|розмір(?:у|і|ом)?)\\s*[:=]?\\s*(${sizeValue})|(?:in|у|в)\\s+(${letters}))(?![\\p{L}\\p{N}])`, 'giu');
+const sizePattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:(?:size|розмір(?:у|і|ом)?)\\s*[:=]?\\s*(?:of\\s+)?(${sizeValue})|(?:in|у|в)\\s+(${letters}))(?![\\p{L}\\p{N}])`, 'giu');
 const alternateSize = new RegExp(`^\\s*(?:or\\s+|або\\s+|чи\\s+|/)\\s*${sizeValue}(?![\\p{L}\\p{N}])`, 'iu');
 
 export function normalizeCatalogSize(value) {

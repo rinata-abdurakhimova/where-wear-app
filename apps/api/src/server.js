@@ -11,8 +11,9 @@ import { loadOptionalEnv } from './local-env.js';
 import { createPublicSearch } from './public-search.js';
 import { readIndexedProductPage } from './indexed-product-details.js';
 import { resolveWooListing } from './retailer-product.js';
-import { reviewGarmentPhotoWithGemini, reviewWardrobePhoto } from './photo-review.js';
-import { refineSearch, verifyRefinementPhotos } from './refine-search.js';
+import { sleeveLengths } from './listing-features.js';
+import { reviewGarmentPhoto, reviewGarmentPhotoWithGemini, reviewWardrobePhoto } from './photo-review.js';
+import { interpretSearchChoices, preservesExplicitChoices, refineSearch, verifyRefinementPhotos } from './refine-search.js';
 import { createSearchSnapshots } from './search-snapshot.js';
 
 const useGemini = process.argv.includes('--gemini');
@@ -40,8 +41,13 @@ async function interpretWithGemini({ query, currency, reference }) {
   try {
     const typed = query ? await interpretQuery({ query, currency }, { provider: 'gemini' })
       : { requirements: {}, preferences: [], warnings: [] };
-    const { audience } = interpretCatalogText(query, currency).requirements;
+    const { audience, alternatives, features } = interpretCatalogText(query, currency).requirements;
     if (audience) typed.requirements.audience = audience;
+    if (features?.length) typed.requirements.features = features;
+    if (alternatives) {
+      typed.requirements.alternatives = alternatives;
+      if (alternatives.some((option) => option.color)) delete typed.requirements.color;
+    }
     return applyPhotoReview(typed, query, reference, reviewGarmentPhotoWithGemini);
   } catch (error) {
     const reason = error instanceof InterpretationUnavailableError
@@ -58,12 +64,36 @@ const searchLive = useLiveCatalog ? createSearchSnapshots((request) => searchLiv
   verifyRefinementPhotos, minimumMatches: 6
 })) : undefined;
 
+async function interpretLive({ query, currency = 'UAH', reference }) {
+  if (query && /(?:^|[^\p{L}])(?:and|or|either|both|або|чи|і|та|й)(?=[^\p{L}]|$)/iu.test(query) &&
+      process.env.GEMINI_API_KEY?.trim()) {
+    const local = interpretCatalogText(query, currency);
+    const model = await interpretSearchChoices(query, currency).catch(() => null);
+    if (model && preservesExplicitChoices(local.requirements.alternatives, model.alternatives)) {
+      // Keep explicit choices recognized locally when the model returns only shared filters.
+      const alternatives = model.alternatives ?? local.requirements.alternatives;
+      const requirements = { ...local.requirements, ...model, ...(alternatives && { alternatives }) };
+      const varyingFields = new Set((alternatives ?? []).flatMap(Object.keys));
+      for (const field of varyingFields) if (field !== 'features' && field !== 'sleeve') delete requirements[field];
+      if (varyingFields.has('sleeve') && requirements.features) {
+        requirements.features = requirements.features.filter((feature) => !sleeveLengths.includes(feature));
+      }
+      const warnings = local.warnings.filter((warning) =>
+        !(varyingFields.has('size') && warning.startsWith('Choose one size')) &&
+        !(varyingFields.has('color') && warning.startsWith('Choose one color')));
+      return applyPhotoReview({ ...local, requirements, warnings }, query, reference, reviewGarmentPhoto);
+    }
+    return applyPhotoReview(local, query, reference, reviewGarmentPhoto);
+  }
+  return useGemini ? interpretWithGemini({ query, currency, reference }) : interpretCatalog({ query, currency, reference });
+}
+
 const app = createApp({
   loadCatalog: () => catalog,
   refineLive: searchPublicWeb && process.env.GEMINI_API_KEY?.trim() ? refineSearch : undefined,
   wardrobeReview: reviewWardrobePhoto,
   wardrobeReviewSecret: process.env.WARDROBE_REVIEW_SECRET,
-  interpretQuery: useGemini ? interpretWithGemini : useLiveCatalog ? interpretCatalog : undefined,
+  interpretQuery: useLiveCatalog ? interpretLive : undefined,
   searchLive,
   detectLook: geminiReady ? detectLook : undefined,
   searchLook: searchLive && createLookSearch(searchLive, geminiReady ? {} : { localize: null })

@@ -21,8 +21,8 @@ test('the Ukrainian request preserves sparkle, including when review was skipped
   assert.deepEqual(searchFeatures('джинси зі стразами', ['rhinestones']), ['rhinestones']);
 });
 
-test('the local review leaves ambiguous, optional, and excluded colors editable', () => {
-  assert.deepEqual(catalogTextRequirements('чорні або сині джинси'), {});
+test('the local review preserves explicit alternatives and leaves optional and excluded colors editable', () => {
+  assert.deepEqual(catalogTextRequirements('чорні або сині джинси'), { alternatives: [{ color: 'black' }, { color: 'blue' }] });
   assert.deepEqual(catalogTextRequirements('preferably black jeans with sequins'), {});
   assert.deepEqual(catalogTextRequirements('jeans without black or rhinestones'), {});
   assert.deepEqual(catalogTextRequirements('темно-сині джинси'), { color: 'navy' });
@@ -54,8 +54,8 @@ test('catalog review follows the documented budget, fabric, and decoration seman
     preferences: ['relaxed fit'], warnings: []
   });
   const negative = interpretCatalogText('розмір S або M, до −2000 грн, 0% поліестеру');
-  assert.deepEqual(negative.requirements, {});
-  assert.equal(negative.warnings.length, 3);
+  assert.deepEqual(negative.requirements, { alternatives: [{ size: 'S' }, { size: 'M' }] });
+  assert.equal(negative.warnings.length, 2);
   assert.deepEqual(interpretCatalogText('find jeans size EU 36 under €59,90 with rhinestones', 'EUR').requirements,
     { size: 'EU 36', maxPriceMinor: 5990, features: ['rhinestones'] });
   assert.deepEqual(interpretCatalogText('сині джинси від 1500 до 3000 грн').requirements, { color: 'blue', maxPriceMinor: 300000 });
@@ -148,4 +148,68 @@ test('a listed different fiber rules out a pure fiber requirement without assumi
   assert.equal(evaluateListing({ ...listing, material: 'Поліамід' }, pure, 'UAH').filterStatus, 'conflict');
   assert.equal(evaluateListing({ ...listing, material: 'wool' }, pure, 'UAH').filterStatus, 'unconfirmed');
   assert.equal(evaluateListing({ ...listing, sizes: [], unavailableSizes: ['M'] }, { size: 'M' }, 'UAH').filterStatus, 'conflict');
+});
+
+test('parses correlated color and sleeve alternatives and retains shared filters', () => {
+  assert.deepEqual(catalogTextRequirements('біла футболка з коротким рукавом або жовта з довгим рукавом до 1500 грн'), {
+    maxPriceMinor: 150000, alternatives: [
+      { color: 'white', sleeve: 'short sleeves' }, { color: 'yellow', sleeve: 'long sleeves' }
+    ]
+  });
+  assert.deepEqual(catalogTextRequirements('white shirt with short or long sleeves'), {
+    color: 'white', alternatives: [{ sleeve: 'short sleeves' }, { sleeve: 'long sleeves' }]
+  });
+  assert.deepEqual(catalogTextRequirements('жовта або біла футболка з коротким рукавом'), {
+    features: ['short sleeves'], alternatives: [{ color: 'yellow' }, { color: 'white' }]
+  });
+});
+
+test('alternative branches never match by mixing the color and sleeve of different options', () => {
+  const requirements = { alternatives: [
+    { color: 'white', sleeve: 'short sleeves' }, { color: 'yellow', sleeve: 'long sleeves' }
+  ] };
+  const listing = { title: 'Women’s T-shirt with short sleeves', sizes: [], colors: ['white'] };
+  assert.equal(evaluateListing(listing, requirements, 'UAH').filterStatus, 'unconfirmed');
+  assert.equal(evaluateListing({ ...listing, colors: ['yellow'] }, requirements, 'UAH').filterStatus, 'conflict');
+});
+
+test('a sparse search retries each color and excludes a cross-paired offer', async () => {
+  const query = 'white t-shirt with short sleeves or yellow t-shirt with long sleeves';
+  const { requirements } = interpretCatalogText(query);
+  const calls = [];
+  const product = (id, title) => ({
+    title, retailerId: 'example.com', storeName: 'Example', url: `https://example.com/product/${id}`,
+    pageDetails: { sizes: ['M'], inStock: true, delivery: { status: 'confirmed' } }
+  });
+  const result = await searchLiveRetailers({
+    query, requirements, country: 'US', currency: 'USD', favoriteWebsites: [], preferences: [],
+    queryReviewed: true, targetCount: 4
+  }, { searchPublicWeb: async ({ query: text }) => {
+    calls.push(text);
+    if (text === query) return { checked: true, products: [] };
+    return { checked: true, products: [
+      product(1, 'White T-shirt with short sleeves'),
+      product(2, 'Yellow T-shirt with long sleeves'),
+      product(3, 'Yellow T-shirt with short sleeves')
+    ] };
+  } });
+  assert.deepEqual(calls, [query, 'white t-shirt short sleeves', 'yellow t-shirt long sleeves']);
+  assert.deepEqual(result.discovery.map(({ title }) => title), [
+    'White T-shirt with short sleeves', 'Yellow T-shirt with long sleeves'
+  ]);
+  assert.deepEqual(result.similar, []);
+});
+
+test('independent color and size choices apply all four combinations and preserve department', () => {
+  const { requirements, warnings } = interpretCatalogText('find red or blue dress for women size of S or M');
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(requirements, { audience: 'women', alternatives: [
+    { color: 'red', size: 'S' }, { color: 'red', size: 'M' },
+    { color: 'blue', size: 'S' }, { color: 'blue', size: 'M' }
+  ] });
+  const item = { title: 'Dress', audience: 'women', colors: ['blue'], sizes: ['M'] };
+  assert.equal(evaluateListing(item, requirements, 'UAH').filterStatus, 'unconfirmed');
+  assert.equal(evaluateListing({ ...item, sizes: ['L'] }, requirements, 'UAH').filterStatus, 'conflict');
+  assert.deepEqual(interpretCatalogText('dress in size S and M').requirements,
+    { alternatives: [{ size: 'S' }, { size: 'M' }] });
 });

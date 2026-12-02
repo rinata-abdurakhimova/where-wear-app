@@ -7,9 +7,14 @@ const names = {
   embroidery: ['embroider', 'вишив', 'stickerei', 'haft'],
 };
 
+export const sleevePatterns = {
+  sleeveless: /sleeveless|tank[ -]tops?|without sleeves|no sleeves|без рукавів|без рукавов|ärmellos|bez rękawów|майк[аиуою]/iu,
+  'short sleeves': /short[ -]sleeves?|коротк\p{L}*\s+рукав\p{L}*|kurzarm|krótki rękaw/iu,
+  'long sleeves': /long[ -]sleeves?|довг\p{L}*\s+рукав|длинн\p{L}*\s+рукав|langarm|długi rękaw/iu,
+};
+export const sleeveLengths = Object.keys(sleevePatterns);
+
 const refinementEvidence = {
-  sleeveless: { yes: /sleeveless|tank[ -]tops?|without sleeves|no sleeves|без рукавів|без рукавов|ärmellos|bez rękawów|майк[аиуою]|на бретелях/iu,
-    no: /(?:short|long)[ -]sleeves?|(?:коротк|довг|длинн)\p{L}*\s+рукав|langarm|kurzarm/iu },
   striped: { yes: /striped|stripes|у смужку|в смужку|смужк\p{L}*|полоск\p{L}*|gestreift|w paski/iu,
     no: /\b(?:plain|solid color|unpatterned)\b|однотон\p{L}*/iu },
   unpatterned: { yes: /\b(?:plain|solid color|unpatterned|no print|without (?:a )?print)\b|однотон\p{L}*|без (?:принт|візерунк)\p{L}*/iu,
@@ -17,6 +22,10 @@ const refinementEvidence = {
 };
 
 export function refinementFeatureStatus(text, feature) {
+  if (Object.hasOwn(sleevePatterns, feature)) {
+    const matching = sleeveLengths.filter((length) => sleevePatterns[length].test(text));
+    return matching.length === 1 ? matching[0] === feature : null;
+  }
   if (!Object.hasOwn(refinementEvidence, feature)) return featureStatus(text, feature);
   const evidence = refinementEvidence[feature];
   const positive = evidence.yes.test(text);
