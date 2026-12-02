@@ -7,6 +7,10 @@ export function formatDate(timestamp) {
   return dateFormatter.format(new Date(timestamp));
 }
 
+export function formatPriceAmount(minor) {
+  return priceFormatter.format(minor / 100);
+}
+
 export function formatPrice(minor, currency) {
-  return `${priceFormatter.format(minor / 100)} ${currency}`;
+  return `${formatPriceAmount(minor)} ${currency}`;
 }

@@ -5,9 +5,8 @@ export const metadata = { title: 'Search catalog — WhereWear' };
 
 export default function SearchCatalog() {
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${styles.widePage}`}>
       <h1>Search catalog</h1>
-      <p className={styles.intro}>Search for clothing with your filters and delivery destination.</p>
       <SearchWorkspace />
     </main>
   );

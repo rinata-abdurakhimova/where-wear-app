@@ -81,6 +81,7 @@ function SearchForm({ account }) {
   const [sample, setSample] = useState(false);
   const [operation, setOperation] = useState('');
   const [error, setError] = useState('');
+  const filtersHeading = useRef(null);
   const resultsHeading = useRef(null);
   const lastLiveSearch = useRef(null);
   const manualFilters = useRef({});
@@ -88,6 +89,7 @@ function SearchForm({ account }) {
   const initialMode = useRef(null);
   const live = mode === 'live';
   const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
+  const canReview = supported && stores !== null && Boolean(query.trim() || photo) && !operation;
   const demoDestinationUnavailable = mode === 'demo' && country !== 'UA';
 
   useEffect(() => {
@@ -210,6 +212,7 @@ function SearchForm({ account }) {
   }
 
   async function reviewRequest() {
+    if (!canReview) return;
     setOperation('interpret');
     setError('');
     setWarnings([]);
@@ -222,6 +225,13 @@ function SearchForm({ account }) {
     } finally {
       setOperation('');
     }
+  }
+
+  function reviewOnEnter(event) {
+    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey ||
+        event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) reviewRequest();
   }
 
   async function findMatches(event) {
@@ -321,129 +331,135 @@ function SearchForm({ account }) {
       <section className={styles.panel} aria-labelledby="request-title">
         <div className={styles.heading}>
           <span className={styles.sectionIcon}><SlidersHorizontal size={20} strokeWidth={1.5} aria-hidden /></span>
-          <h2 id="request-title">Your search</h2>
+          <h2 id="request-title" tabIndex={-1} ref={filtersHeading}>Your search</h2>
         </div>
         <form onSubmit={findMatches}>
           <fieldset className={styles.formFields} disabled={Boolean(operation)} aria-label="Search options">
-            <label className={styles.field}>
-              <span>Deliver to</span>
-              <select value={country} onChange={changeCountry} aria-describedby={demoDestinationUnavailable ? 'destination-message' : undefined}>
-                {countries.map(([code, name]) => <option value={code} key={code}>{name}</option>)}
-              </select>
-            </label>
-            {demoDestinationUnavailable && <div id="destination-message"><Feedback>{unsupportedDestination}</Feedback></div>}
-            <label className={styles.field}>
-              <span>Currency</span>
-              <select value={currency} onChange={(event) => {
-                const next = event.target.value;
-                setCurrency(next);
-                delete manualFilters.current.budget;
-                currentOverrides.current.delete('budget');
-                if (live) {
-                  setReviewedQuery(null);
-                  setReviewedRequirements({});
-                  setPhotoReview(null);
-                  setFilters(filtersForRequest(undefined, undefined, next));
-                } else {
-                  setFilters((current) => ({ ...current, budget: next === profile.currency ? profile.budget : '' }));
-                }
-                setError('');
-                setResponse(null);
-                setSample(false);
-              }}>
-                {currencies.map((code) => <option key={code}>{code}</option>)}
-              </select>
-            </label>
-            {mode === 'demo' && currency !== 'UAH' && <Feedback>Choose UAH to search the demo catalog.</Feedback>}
-            {profile.city && country === profile.country && (
-              <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">
-                Find clothing stores near {profile.city} on Maps
-              </a>
-            )}
-
-            {!stores && !storeError && <p role="status" className={styles.hint}>Loading search…</p>}
-            {storeError && (
-              <div>
-                <Feedback error>{storeError}</Feedback>
-                <button type="button" className={styles.textButton} onClick={() => {
-                  setStoreError('');
-                  setStoreRequest((request) => request + 1);
-                }}>Retry loading stores</button>
-              </div>
-            )}
-            {live && stores && (
-              account.websites.length ? (
-                <label className={styles.storeOption}>
-                  <input type="checkbox" checked={onlyFavoriteStores} onChange={(event) => {
-                    setOnlyFavoriteStores(event.target.checked);
-                    setResponse(null);
-                  }} />
-                  Search only favorite stores
+            <div className={styles.requestFields}>
+              <div className={styles.queryField}>
+                <label className={styles.field}>
+                  <span>What are you looking for?</span>
+                  <textarea rows={2} value={query} onChange={(event) => changeQuery(event.target.value)}
+                    onKeyDown={reviewOnEnter} enterKeyHint="done" maxLength={live ? 2000 : undefined}
+                    placeholder="Describe the garment you want" />
                 </label>
-              ) : <p className={styles.hint}>Search looks for products for your delivery country.</p>
-            )}
-            {mode === 'demo' && (
-              <fieldset className={styles.storeField} disabled={!supported}>
-                <legend>Stores to search</legend>
-                <div className={styles.storeOptions}>
-                  {stores?.map(({ id, name }) => (
-                    <label className={styles.storeOption} key={id}>
-                      <input type="checkbox" checked={storeIds.includes(id)} onChange={(event) => {
-                        setStoreIds(event.target.checked ? [...storeIds, id] : storeIds.filter((storeId) => storeId !== id));
-                      }} />
-                      <Store size={15} strokeWidth={1.5} aria-hidden />
-                      {name}
-                    </label>
-                  ))}
+                {mode === 'demo' && query !== demoQuery && (
+                  <button className={styles.textButton} type="button" onClick={() => changeQuery(demoQuery)}>Use example query</button>
+                )}
+              </div>
+              <div className={styles.requestActions}>
+                <div className={styles.reference}>
+                  <label className={styles.upload}>
+                    <input type="file" accept={photoTypes.join(',')} aria-describedby="photo-limit" onChange={(event) => {
+                      const file = event.target.files[0];
+                      if (file) changePhoto(file);
+                      event.target.value = '';
+                    }} />
+                    <ImagePlus size={19} strokeWidth={1.5} aria-hidden />
+                    <span>{photo ? 'Replace reference photo' : 'Add a reference photo'}</span>
+                    <span className={styles.optional}>Optional</span>
+                  </label>
+                  <p id="photo-limit" className={styles.hint}>JPEG, PNG or WebP · up to 5 MiB</p>
+                  {photo && (
+                    <div className={styles.preview}>
+                      {preview && <img src={preview} alt="Reference photo preview" onError={() => {
+                        changePhoto(null);
+                        setPhotoError('This image could not be previewed. Choose a different file.');
+                      }} />}
+                      <span>{photo.name}</span>
+                      <button type="button" className={styles.iconButton} aria-label="Remove reference photo"
+                        onClick={() => changePhoto(null)}><X size={18} strokeWidth={1.5} aria-hidden /></button>
+                    </div>
+                  )}
+                  {photoError && <Feedback error>{photoError}</Feedback>}
                 </div>
-              </fieldset>
-            )}
 
-            <div>
+                {live && photo && photoReview && !photoReview.appearance && (
+                  <p className={styles.hint} role="status">Fabric appearance is unclear in this photo.</p>
+                )}
+
+                <button type="button" className={styles.secondaryButton} onClick={reviewRequest}
+                  disabled={!canReview}>
+                  {operation === 'interpret' ? 'Reviewing request…' : 'Review request'}
+                </button>
+              </div>
+            </div>
+
+            <div className={styles.searchSettings}>
               <label className={styles.field}>
-                <span>What are you looking for?</span>
-                <textarea rows={3} value={query} onChange={(event) => changeQuery(event.target.value)}
-                  maxLength={live ? 2000 : undefined} placeholder="Describe the garment you want" />
+                <span>Deliver to</span>
+                <select value={country} onChange={changeCountry} aria-describedby={demoDestinationUnavailable ? 'destination-message' : undefined}>
+                  {countries.map(([code, name]) => <option value={code} key={code}>{name}</option>)}
+                </select>
               </label>
-              {mode === 'demo' && query !== demoQuery && (
-                <button className={styles.textButton} type="button" onClick={() => changeQuery(demoQuery)}>Use example query</button>
-              )}
-            </div>
-
-            <div className={styles.reference}>
-              <label className={styles.upload}>
-                <input type="file" accept={photoTypes.join(',')} aria-describedby="photo-limit" onChange={(event) => {
-                  const file = event.target.files[0];
-                  if (file) changePhoto(file);
-                  event.target.value = '';
-                }} />
-                <ImagePlus size={19} strokeWidth={1.5} aria-hidden />
-                <span>{photo ? 'Replace reference photo' : 'Add a reference photo'}</span>
-                <span className={styles.optional}>Optional</span>
+              <label className={styles.field}>
+                <span>Currency</span>
+                <select value={currency} onChange={(event) => {
+                  const next = event.target.value;
+                  setCurrency(next);
+                  delete manualFilters.current.budget;
+                  currentOverrides.current.delete('budget');
+                  if (live) {
+                    setReviewedQuery(null);
+                    setReviewedRequirements({});
+                    setPhotoReview(null);
+                    setFilters(filtersForRequest(undefined, undefined, next));
+                  } else {
+                    setFilters((current) => ({ ...current, budget: next === profile.currency ? profile.budget : '' }));
+                  }
+                  setError('');
+                  setResponse(null);
+                  setSample(false);
+                }}>
+                  {currencies.map((code) => <option key={code}>{code}</option>)}
+                </select>
               </label>
-              <p id="photo-limit" className={styles.hint}>JPEG, PNG or WebP · up to 5 MiB</p>
-              {photo && (
-                <div className={styles.preview}>
-                  {preview && <img src={preview} alt="Reference photo preview" onError={() => {
-                    changePhoto(null);
-                    setPhotoError('This image could not be previewed. Choose a different file.');
-                  }} />}
-                  <span>{photo.name}</span>
-                  <button type="button" className={styles.iconButton} aria-label="Remove reference photo"
-                    onClick={() => changePhoto(null)}><X size={18} strokeWidth={1.5} aria-hidden /></button>
-                </div>
-              )}
-              {photoError && <Feedback error>{photoError}</Feedback>}
+              <div className={styles.storeSettings}>
+                {demoDestinationUnavailable && <div id="destination-message"><Feedback>{unsupportedDestination}</Feedback></div>}
+                {mode === 'demo' && currency !== 'UAH' && <Feedback>Choose UAH to search the demo catalog.</Feedback>}
+                {profile.city && country === profile.country && (
+                  <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">
+                    Find clothing stores near {profile.city} on Maps
+                  </a>
+                )}
+
+                {!stores && !storeError && <p role="status" className={styles.hint}>Loading search…</p>}
+                {storeError && (
+                  <div>
+                    <Feedback error>{storeError}</Feedback>
+                    <button type="button" className={styles.textButton} onClick={() => {
+                      setStoreError('');
+                      setStoreRequest((request) => request + 1);
+                    }}>Retry loading stores</button>
+                  </div>
+                )}
+                {live && stores && account.websites.length > 0 && (
+                  <label className={styles.storeOption}>
+                    <input type="checkbox" checked={onlyFavoriteStores} onChange={(event) => {
+                      setOnlyFavoriteStores(event.target.checked);
+                      setResponse(null);
+                    }} />
+                    Search only favorite stores
+                  </label>
+                )}
+                {mode === 'demo' && (
+                  <fieldset className={styles.storeField} disabled={!supported}>
+                    <legend>Stores to search</legend>
+                    <div className={styles.storeOptions}>
+                      {stores?.map(({ id, name }) => (
+                        <label className={styles.storeOption} key={id}>
+                          <input type="checkbox" checked={storeIds.includes(id)} onChange={(event) => {
+                            setStoreIds(event.target.checked ? [...storeIds, id] : storeIds.filter((storeId) => storeId !== id));
+                          }} />
+                          <Store size={15} strokeWidth={1.5} aria-hidden />
+                          {name}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+              </div>
             </div>
-
-            {live && photo && photoReview && !photoReview.appearance && (
-              <p className={styles.hint} role="status">Fabric appearance is unclear in this photo.</p>
-            )}
-
-            <button type="button" className={styles.secondaryButton} onClick={reviewRequest}
-              disabled={!supported || !stores || (!query.trim() && !photo)}>
-              {operation === 'interpret' ? 'Reviewing request…' : 'Review request'}
-            </button>
 
             <fieldset className={styles.filterField}>
               <legend>Required filters</legend>
@@ -470,16 +486,20 @@ function SearchForm({ account }) {
                 {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
                 {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>
-              {live && filterField('appearance', 'Fabric appearance (search hint)', { placeholder: 'Any texture', maxLength: 50 })}
-              {live && filterField('features', 'Required details', { placeholder: 'Sparkle, embroidery, or another detail', maxLength: 250 })}
+              {(live || account.profile) && (
+                <div className={styles.filterDetails}>
+                  {live && filterField('appearance', 'Fabric appearance (search hint)', { placeholder: 'Any texture', maxLength: 50 })}
+                  {live && filterField('features', 'Required details', { placeholder: 'Sparkle, embroidery, or another detail', maxLength: 250 })}
+                  {account.profile && <label className={styles.field}>
+                    <span>Style and color preferences for this search</span>
+                    <input value={profilePreferences} onChange={(event) => setProfilePreferences(event.target.value)}
+                      placeholder="Separate preferences with commas" />
+                  </label>}
+                </div>
+              )}
               {live && filters.fiber.trim().toLowerCase() === 'denim' && (
                 <p className={styles.hint}>Denim is a fabric. Use a fiber such as cotton for a percentage requirement.</p>
               )}
-              {account.profile && <label className={styles.field}>
-                <span>Style and color preferences for this search</span>
-                <input value={profilePreferences} onChange={(event) => setProfilePreferences(event.target.value)}
-                  placeholder="Separate preferences with commas" />
-              </label>}
               {preferences.length > 0 && (!live || !photo) && <p className={styles.hint}>Request preferences · {preferences.join(', ')}</p>}
               {warnings.length > 0 && <Feedback>{warnings.join(' ')}</Feedback>}
             </fieldset>
@@ -499,7 +519,7 @@ function SearchForm({ account }) {
         live={live} unavailableMessage={demoDestinationUnavailable
           ? 'Choose a supported destination to see matches.'
           : mode === 'demo' && currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
-        savedItems={account.items} />
+        savedItems={account.items} currency={currency} filtersHeadingRef={filtersHeading} />
     </div>
   );
 }
