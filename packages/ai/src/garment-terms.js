@@ -40,6 +40,7 @@ export const accessoryTerms = terms([
   [/bracelets?|bangles?|браслет\p{L}*/, 'bracelet', 'браслет'],
   [/rings?|каблучк\p{L}*|каблучок|перстен\p{L}*|перстн\p{L}*/, 'ring', 'каблучка', 'перстень'],
   [/jewell?ery|brooch(?:es)?|прикрас\p{L}*|брошк\p{L}*/, 'jewelry', 'прикраси'],
+  [/watch(?:es)?|годинник\p{L}*/, 'watch', 'годинник'],
   [/gloves?|mittens?|рукавичк\p{L}*/, 'gloves', 'рукавички'],
   [/sunglasses|окуляр\p{L}*/, 'sunglasses', 'сонцезахисні окуляри'],
   [/tights|колгот\p{L}*/, 'tights', 'колготки']

@@ -41,7 +41,7 @@ Upload a single photo of an outfit. WhereWear identifies the visible clothing it
 
 For example, if the photo shows a blouse, a skirt, a coat, and a scarf, the results are grouped into four expandable sections: **Blouse**, **Skirt**, **Coat**, and **Scarf**. Open any section to browse alternatives that match the piece's visible color, cut, pattern, and details. Each result includes a link to the shop and shows the price, size availability, and delivery information when available.
 
-Before searching, you can review the detected pieces, remove anything you already own, and correct the description of a piece if it was misidentified. For example, keep the search for the coat and skirt, skip the scarf, and clarify that the blouse has a bow collar.
+Before searching, you can review the detected pieces, remove anything you already own, and correct the description of a piece if it was misidentified. For example, keep the search for the coat and skirt, skip the scarf, and clarify that the blouse has a bow collar. When the photo leaves two readings of a type, color, cut or pattern, such as navy or black jeans with a baggy or straight cut, both are filled in and the search accepts either.
 
 Each section is independent. You can browse several alternatives for the coat while keeping the blouse or skirt you already picked.
 

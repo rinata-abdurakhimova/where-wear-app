@@ -141,7 +141,7 @@ function LookForm({ account }) {
   }
 
   function addPiece() {
-    setPieces((current) => [...current, editablePiece({ name: '', category: 'top' }, nextId.current++, profile.sizes[0])]);
+    setPieces((current) => [...current, editablePiece({ name: '', categories: ['top'] }, nextId.current++, profile.sizes[0])]);
   }
 
   async function searchPiece(piece, limit = firstCards) {
@@ -196,6 +196,18 @@ function LookForm({ account }) {
         <span>{title}</span>
         <input maxLength={60} {...options} value={piece[key]}
           onChange={(event) => changePiece(piece.id, { [key]: event.target.value })} />
+      </label>
+    );
+  }
+
+  function choice(piece, key, title, values, { none, disabled } = {}) {
+    return (
+      <label className={form.field}>
+        <span>{title}</span>
+        <select value={disabled ? '' : piece[key]} disabled={disabled} onChange={(event) => changePiece(piece.id, { [key]: event.target.value })}>
+          {none && <option value="">{none}</option>}
+          {values.map((value) => <option key={value} value={value}>{label(value)}</option>)}
+        </select>
       </label>
     );
   }
@@ -263,7 +275,8 @@ function LookForm({ account }) {
           </div>
           <form onSubmit={searchAll}>
             <fieldset className={form.formFields} disabled={searching} aria-label="Pieces to search">
-              <p className={form.hint}>Untick anything you already own and correct any description before searching.</p>
+              <p className={form.hint}>Untick anything you already own and correct any description before searching.
+                Where the photo leaves two readings, both are filled in and the search accepts either.</p>
               <ol className={styles.pieces}>
                 {pieces.map((piece, index) => (
                   <li key={piece.id} className={styles.piece} data-included={piece.included}>
@@ -278,21 +291,14 @@ function LookForm({ account }) {
                     {piece.included && (
                       <div className={styles.pieceFields}>
                         {textField(piece, 'name', 'Piece', { required: true, placeholder: 'For example, blouse' })}
-                        <label className={form.field}>
-                          <span>Type</span>
-                          <select value={piece.category} onChange={(event) => changePiece(piece.id, { category: event.target.value })}>
-                            {lookCategories.map((value) => <option key={value} value={value}>{label(value)}</option>)}
-                          </select>
-                        </label>
-                        <label className={form.field}>
-                          <span>Color</span>
-                          <select value={piece.color} onChange={(event) => changePiece(piece.id, { color: event.target.value })}>
-                            <option value="">Any</option>
-                            {lookColors.map((value) => <option key={value} value={value}>{label(value)}</option>)}
-                          </select>
-                        </label>
-                        {textField(piece, 'cut', 'Cut', { placeholder: 'Any cut' })}
-                        {textField(piece, 'pattern', 'Pattern', { placeholder: 'Any pattern' })}
+                        {choice(piece, 'category', 'Type', lookCategories)}
+                        {choice(piece, 'otherCategory', 'Or type', lookCategories.filter((value) => value !== 'other'), {
+                          none: 'No other type', disabled: piece.category === 'other'
+                        })}
+                        {choice(piece, 'color', 'Color', lookColors, { none: 'Any' })}
+                        {choice(piece, 'otherColor', 'Or color', lookColors, { none: 'No other color', disabled: !piece.color })}
+                        {textField(piece, 'cut', 'Cut', { maxLength: 125, placeholder: 'Any, or baggy or straight' })}
+                        {textField(piece, 'pattern', 'Pattern', { maxLength: 125, placeholder: 'Any pattern' })}
                         {textField(piece, 'size', 'Size', { placeholder: 'Any size' })}
                         {textField(piece, 'budget', `Max. price (${currency})`, { inputMode: 'decimal', placeholder: 'No limit' })}
                         <div className={styles.details}>

@@ -188,7 +188,7 @@ function evaluateSingleListing({ title, description, audience, inStock, sizes, u
   const maximum = price?.startingAt ? price.maxAmount : price?.amount;
   const checks = {
     ...(branchGarment && { garment: indexedGarmentMatches(title ?? '',
-      garmentTerms.find(({ en }) => en === branchGarment), []) }),
+      pieceTerms.find(({ en }) => en === branchGarment), []) }),
     stock: stale ? null : inStock ?? null,
     delivery: shipsToMarket ?? null,
     size: !size || (sizeUnavailable ? false : listingSizes.includes(size) ? true
@@ -465,7 +465,8 @@ function mergePageProduct(previous, product) {
 }
 
 export async function searchLiveRetailers({
-  query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount, searchText
+  query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount,
+  searchText, alternateSearchTexts = []
 },
   { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage, verifyRefinementPhotos, minimumMatches = 1 } = {}) {
   const typed = interpretCatalogText(query, currency);
@@ -592,7 +593,10 @@ export async function searchLiveRetailers({
     ? [broaderQuery, `${fabric.minPercent}%`, localizedSearchFiber(fabric.fiber, country)].join(' ') : null;
   const alternateQuery = fiberQuery && fiberQuery.toLowerCase() !== publicQuery.toLowerCase() ? fiberQuery
     : minimumMatches > 1 && sameQuery && !targetSelected ? `${broaderQuery} ${buyTerm}` : broaderQuery;
-  if (indexed && reviewedRequirements.alternatives?.length) {
+  if (indexed && alternateSearchTexts.length) {
+    const results = await Promise.all(alternateSearchTexts.map((text) => searchIndex(text, targetSelected)));
+    results.forEach((result, index) => addIndexPage(result, alternateSearchTexts[index], targetSelected));
+  } else if (indexed && reviewedRequirements.alternatives?.length) {
     const variants = new Map(reviewedRequirements.alternatives.map((option) => {
       const branch = alternativeRequirements(reviewedRequirements, option);
       const branchTerms = option.garment ? keywords(query, preferences, option.garment) : terms;
