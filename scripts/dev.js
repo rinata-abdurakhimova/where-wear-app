@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
@@ -11,6 +12,7 @@ const web = join(root, 'apps', 'web');
 const apiOrigin = 'http://127.0.0.1:3000';
 const webOrigin = 'http://127.0.0.1:3001';
 const storesPath = '/api/stores?country=UA';
+const reviewSecret = process.env.WARDROBE_REVIEW_SECRET || randomUUID();
 const owned = new Set();
 const windows = process.platform === 'win32';
 let stopping = false;
@@ -95,17 +97,18 @@ async function startSite() {
   } else {
     await installIfNeeded(api, 'API', ['express', 'multer', 'csv-parse', 'cheerio', '@huggingface/transformers']);
     if (stopping) return;
-    running.push(run(['--watch', 'src/server.js', '--live'], api, { ...process.env, PORT: '3000' }));
+    running.push(run(['--watch', 'src/server.js', '--live'], api, { ...process.env, PORT: '3000', WARDROBE_REVIEW_SECRET: reviewSecret }));
   }
 
   if (webActive) {
     await waitUntilReady(searchPage, 'Port 3001 is occupied. Stop the server using that port and run npm run dev again.', 12000);
     console.log('Using the WhereWear site already running on port 3001.');
   } else {
-    await installIfNeeded(web, 'web', ['next', 'react', 'react-dom', 'sass', 'lucide-react', '@fontsource-variable/inter']);
+    await installIfNeeded(web, 'web', ['next', 'react', 'react-dom', 'sass', 'lucide-react', '@fontsource-variable/inter',
+      '@supabase/ssr', '@supabase/supabase-js', 'sharp']);
     if (stopping) return;
     running.push(run([join('node_modules', 'next', 'dist', 'bin', 'next'), 'dev', '--hostname', '127.0.0.1', '--port', '3001'],
-      web, { ...process.env, WHERE_WEAR_API_ORIGIN: apiOrigin }));
+      web, { ...process.env, WHERE_WEAR_API_ORIGIN: apiOrigin, WARDROBE_REVIEW_SECRET: reviewSecret }));
   }
 
   const stopped = running.length ? Promise.race(running).then(({ error, code, signal }) => {

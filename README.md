@@ -29,6 +29,12 @@ The command starts the web app and live API together and installs missing depend
 
 The [evidence demo](apps/web/README.md#demo-walkthrough) uses the synthetic snapshot. The optional Gemini adapter remains available for interpretation experiments.
 
+## Account, My favorites, and Wardrobe
+
+Set up [Supabase for the web app](apps/web/README.md#configure-accounts) to enable email sign-in, favorite products, and the wardrobe. **My favorites** is available from the header. Open **Wardrobe** from **Account** to upload photos of clothes, shoes, and accessories, confirm the suggested traits, and optionally record the labeled size and measurements.
+
+In search, enable **Use my wardrobe and style preferences** to bring style matches and pieces that pair with your wardrobe higher in the results. Each result keeps its original match group. You can turn the option on and off for the current search.
+
 ## Planned features
 
 ### Shop the Look
@@ -66,24 +72,3 @@ The frog changes color as you approach your limit. When your spending reaches or
 Use **What if I buy this?** on a product card to preview how the listed price would affect your budget. For example, if you have UAH 900 left and a bag costs UAH 1,200, WhereWear shows that the purchase would put you UAH 300 over your limit. You can then search for similar bags within your remaining budget.
 
 When you buy something, mark it as purchased and confirm what you paid. The frog updates your monthly total using the amount you enter.
-
-### Wardrobe-Aware Search
-
-Upload photos of clothes, shoes, and accessories you already own to your WhereWear account. You can also describe your style and preferences in your profile.
-
-Turn on **Use my wardrobe and style preferences** for a search to personalize the order of your results. WhereWear uses AI to analyze your wardrobe photos and consider details such as colors, cuts, and patterns alongside your written preferences.
-
-**Personalization changes only the order of results.** Every product that meets the requirements of your current search stays in the results. Products that better match your style or pair well with items you already own appear higher. Products that are a weaker style match remain available farther down the list.
-
-For example, if you usually wear straight-leg or wide-leg jeans, those cuts may appear first when you search for jeans. Skinny jeans that meet your search requirements still appear farther down.
-
-You can turn this option on or off for each search.
-
-## Planned feature — Personal account
-
-A WhereWear account lets shoppers save their preferences and keep a shortlist of items they want to revisit.
-
-- **Profile.** Set a delivery country, preferred currency, usual sizes, budget, favorite styles, and favorite colors. Add a city optionally to search for nearby stores or pickup options.
-- **Favorite stores.** Save stores from the catalog or add a store URL to check whether WhereWear supports searching it. Choose one or more supported stores for each search.
-- **Personalized search.** Use saved preferences as a starting point for both filter-based and chat-based searches. Change the settings for an individual search without updating the profile. Use favorite styles and colors to rank items that meet the confirmed requirements.
-- **Saved items.** Add multiple products to Favorites from either filter-based or chat-based results. Open Favorites from the account to revisit product links, review the saved options, or remove items from the shortlist.

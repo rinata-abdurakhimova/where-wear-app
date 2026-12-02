@@ -1,5 +1,7 @@
 import '@fontsource-variable/inter';
 import Header from './Header';
+import { LocalAccountImport } from './AccountAccess';
+import { AccountProvider } from '../lib/account-provider';
 import './globals.scss';
 
 export const metadata = {
@@ -11,8 +13,11 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
-        <Header />
-        {children}
+        <AccountProvider>
+          <Header />
+          <LocalAccountImport />
+          {children}
+        </AccountProvider>
       </body>
     </html>
   );

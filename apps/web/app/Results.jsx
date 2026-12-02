@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, Heart, LoaderCircle, Search, Shirt } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, LoaderCircle, Search, Shirt } from 'lucide-react';
 import catalog from '../fixtures/catalog.json';
-import { toggleItem } from '../lib/account';
+import { favoriteSnapshot } from '../lib/favorites';
 import { formatDate, formatPrice } from '../lib/format';
+import FavoriteButton from './FavoriteButton';
 import PriceComparison from './PriceComparison';
 import styles from './Results.module.scss';
 
@@ -73,8 +74,7 @@ function ComparisonToggle({ item, comparison }) {
   );
 }
 
-export function ProductCard({ result, saved, comparison }) {
-  const [error, setError] = useState('');
+function ProductCard({ result, comparison }) {
   const composition = result.composition?.map(({ fiber, percent }) => `${percent}% ${fiber}`).join(', ');
   const cardId = comparison ? demoCardId(result) : undefined;
   return (
@@ -109,23 +109,11 @@ export function ProductCard({ result, saved, comparison }) {
           aria-label="View demo retailer listing (opens in a new tab)">
           View demo retailer listing<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
         </a>
-        <button className={styles.favorite} type="button" aria-pressed={saved}
-          aria-label={`${saved ? 'Remove from favorites' : 'Save to favorites'}: ${result.title}, size ${result.size}`} onClick={() => {
-            setError('');
-            try {
-              toggleItem(result);
-            } catch (failure) {
-              setError(failure.message);
-            }
-          }}>
-          <Heart size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden />
-          {saved ? 'Remove from favorites' : 'Save to favorites'}
-        </button>
+        <FavoriteButton snapshot={favoriteSnapshot(result, 'demo')} />
         {comparison && <ComparisonToggle comparison={comparison} item={{
           id: cardId, title: result.title, variant: `Size ${result.size}, ${result.color}`, storeName: result.storeName,
           url: result.productUrl, priceMinor: result.priceMinor, currency: result.currency,
         }} />}
-        {error && <p role="alert">{error}</p>}
       </div>
     </article>
   );
@@ -217,6 +205,7 @@ function LiveListing({ listing, match, destination, requestedFeatures, compariso
             priceMinor: price ? Math.round(price.amount * 100) : undefined, currency: price?.currency,
             startingAt: price?.startingAt,
           }} />
+          <FavoriteButton snapshot={favoriteSnapshot(listing, 'live')} />
         </div>
       </div>
     </article>
@@ -306,7 +295,7 @@ function LiveResults({ response, cards, comparison }) {
 }
 
 export default function Results({
-  headingRef, response, sample, loading, loadingMore, busy, unavailableMessage, savedItems, live, cardLimit, onCardLimitChange,
+  headingRef, response, sample, loading, loadingMore, busy, unavailableMessage, live, cardLimit, onCardLimitChange,
   currency, filtersHeadingRef,
 }) {
   const [selections, setSelections] = useState(() => new Map());
@@ -420,8 +409,7 @@ export default function Results({
           ) : (
             <div className={styles.productGrid}>
               {response.results.map((result) => (
-                <ProductCard key={result.variantId} result={displayListing(result)}
-                  saved={savedItems.some(({ variantId }) => variantId === result.variantId)} comparison={comparison} />
+                <ProductCard key={result.variantId} result={displayListing(result)} comparison={comparison} />
               ))}
             </div>
           )}

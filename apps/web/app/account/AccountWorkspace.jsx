@@ -1,28 +1,38 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Heart, MapPin, SlidersHorizontal, Store } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { MapPin, SlidersHorizontal, Store } from 'lucide-react';
 import Link from 'next/link';
 import {
   countries, currencies, defaultProfile, nearbyUrl, readBudget, readStoreUrl, splitList,
-  storeDomain, updateAccount, useAccount,
-} from '../../lib/account';
+  storeDomain,
+} from '../../lib/account-fields';
+import { useAccountActions } from '../../lib/account-provider';
 import { listStores } from '../../lib/search-client';
-import { ProductCard } from '../Results';
+import { AccountLoading, AuthForm } from '../AccountAccess';
 import styles from './AccountWorkspace.module.scss';
 
 function Profile({ profile }) {
+  const { saveSettings } = useAccountActions();
   const [currency, setCurrency] = useState(profile.currency);
   const [feedback, setFeedback] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef(null);
+  const profileValue = JSON.stringify(profile);
 
-  function saveProfile(event) {
+  useEffect(() => {
+    setCurrency(JSON.parse(profileValue).currency);
+    formRef.current?.reset();
+  }, [profileValue]);
+
+  async function saveProfile(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const budget = form.get('budget').trim();
+    setBusy(true);
     try {
       readBudget(budget);
-      updateAccount((account) => ({
-        ...account,
+      await saveSettings({
         profile: {
           country: form.get('country'),
           currency,
@@ -32,17 +42,19 @@ function Profile({ profile }) {
           styles: splitList(form.get('styles')),
           colors: splitList(form.get('colors')),
         },
-      }));
+      });
       setFeedback({ message: 'Profile saved.' });
     } catch (error) {
       setFeedback({ message: error.message, error: true });
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
     <section className={styles.panel} aria-labelledby="profile-title">
       <h2 id="profile-title"><SlidersHorizontal aria-hidden size={20} /> Profile</h2>
-      <form onSubmit={saveProfile} onChange={() => setFeedback(null)}>
+      <form ref={formRef} onSubmit={saveProfile} onChange={() => setFeedback(null)}>
         <div className={styles.fields}>
           <label>Delivery country
             <select name="country" defaultValue={profile.country}>
@@ -71,7 +83,7 @@ function Profile({ profile }) {
           </label>
         </div>
         <p className={styles.hint}>Separate sizes, styles, and colors with commas. Search starts with your first size. The demo catalog supports delivery to Ukraine and prices in UAH.</p>
-        <button className={styles.primary} type="submit">Save profile</button>
+        <button className={styles.primary} type="submit" disabled={busy}>Save profile</button>
         {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
       </form>
       {profile.city && (
@@ -84,11 +96,13 @@ function Profile({ profile }) {
 }
 
 function FavoriteStores({ account }) {
+  const { saveSettings } = useAccountActions();
   const [stores, setStores] = useState(null);
   const [mode, setMode] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -102,14 +116,18 @@ function FavoriteStores({ account }) {
     return () => { active = false; };
   }, [attempt]);
 
-  function save(update) {
+  async function save(update) {
     setFeedback('');
+    setBusy(true);
     try {
-      updateAccount(update);
+      const { storeIds, websites } = update(account);
+      await saveSettings({ storeIds, websites });
       return true;
     } catch (error) {
       setFeedback(error.message);
       return false;
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -122,7 +140,7 @@ function FavoriteStores({ account }) {
     }));
   }
 
-  function addWebsite(event) {
+  async function addWebsite(event) {
     event.preventDefault();
     const form = event.currentTarget;
     let url;
@@ -139,7 +157,7 @@ function FavoriteStores({ account }) {
       return;
     }
     const match = stores?.find(({ homepageUrl }) => storeDomain(homepageUrl) === domain);
-    if (save((current) => ({
+    if (await save((current) => ({
       ...current,
       websites: [...current.websites, url.href],
       storeIds: match ? [...new Set([...current.storeIds, match.id])] : current.storeIds,
@@ -162,7 +180,7 @@ function FavoriteStores({ account }) {
       </>}
       {stores?.map(({ id, name }) => (
         <label className={styles.store} key={id}>
-          <input type="checkbox" checked={account.storeIds.includes(id)} onChange={() => toggleStore(id)} />
+          <input type="checkbox" checked={account.storeIds.includes(id)} disabled={busy} onChange={() => toggleStore(id)} />
           {name}
         </label>
       ))}
@@ -170,7 +188,7 @@ function FavoriteStores({ account }) {
         <label>Store website
           <input name="website" type="text" inputMode="url" required placeholder="example.com" maxLength={2048} />
         </label>
-        <button className={styles.secondary} type="submit">Add website</button>
+        <button className={styles.secondary} type="submit" disabled={busy}>Add website</button>
       </form>
       {feedback && <p role="alert">{feedback}</p>}
       {account.websites.length > 0 && (
@@ -184,7 +202,7 @@ function FavoriteStores({ account }) {
                   <a href={website} target="_blank" rel="noopener noreferrer">{domain}</a>
                   {mode === 'demo' && <p className={styles.hint}>{match ? 'Supported by the demo catalog' : 'Available in live search'}</p>}
                 </div>
-                <button className={styles.secondary} type="button" aria-label={`Remove website ${domain}`} onClick={() => save((current) => ({
+                <button className={styles.secondary} type="button" disabled={busy} aria-label={`Remove website ${domain}`} onClick={() => save((current) => ({
                   ...current, websites: current.websites.filter((entry) => entry !== website),
                 }))}>Remove</button>
               </li>
@@ -197,29 +215,35 @@ function FavoriteStores({ account }) {
 }
 
 export default function AccountWorkspace() {
-  const account = useAccount();
-  if (!account) return <p className={styles.hint} role="status">Loading your account…</p>;
+  const { account, signOut } = useAccountActions();
+  const [state, setState] = useState({});
+  if (!account) return <AccountLoading />;
+  if (!account.user) return <section className={styles.panel}><AuthForm /></section>;
+
+  async function leave() {
+    setState({ busy: true });
+    try {
+      await signOut();
+      setState({});
+    } catch (error) {
+      setState({ error: error.message });
+    }
+  }
 
   return (
     <div className={styles.workspace}>
-      {!account.storageAvailable && <p role="alert">Browser storage is unavailable. Changes cannot be saved.</p>}
+      <section className={styles.panel}>
+        <p>Signed in as {account.user.email}</p>
+        <div className={styles.actions}>
+          <Link href="/account/wardrobe" className={styles.primary}>Wardrobe</Link>
+          <button className={styles.secondary} type="button" onClick={leave} disabled={state.busy}>Sign out</button>
+        </div>
+        {state.error && <p role="alert">{state.error}</p>}
+      </section>
       <div className={styles.settings}>
-        <Profile profile={account.profile ?? defaultProfile} />
+        <Profile key={account.user.id} profile={account.profile ?? defaultProfile} />
         <FavoriteStores account={account} />
       </div>
-      <section className={styles.favorites} aria-labelledby="saved-title">
-        <h2 id="saved-title"><Heart aria-hidden size={20} /> Saved items <span>({account.items.length})</span></h2>
-        {account.items.length === 0 ? (
-          <div className={styles.panel}>
-            <p>Save items from your search results to revisit them here.</p>
-            <Link href="/search">Search catalog</Link>
-          </div>
-        ) : (
-          <div className={styles.savedGrid}>
-            {account.items.map((result) => <ProductCard result={result} saved key={result.variantId} />)}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

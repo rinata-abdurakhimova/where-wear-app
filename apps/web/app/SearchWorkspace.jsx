@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
-import { countries, currencies, defaultProfile, nearbyUrl, readBudget, splitList, useAccount } from '../lib/account';
+import { personalizeResults } from '../../../packages/ai/src/wardrobe';
+import { countries, currencies, defaultProfile, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
+import { useAccount } from '../lib/account-provider';
 import {
   demoPreferences, demoQuery, demoRequirements, interpretRequest,
   listStores, maxPhotoBytes, photoTypes, searchMatches, unsupportedDestination,
@@ -52,7 +54,7 @@ export default function SearchWorkspace() {
 
 function SearchForm({ account }) {
   const profile = account.profile ?? defaultProfile;
-  const showDemoExample = !account.profile && !account.storeIds.length && !account.websites.length;
+  const [showDemoExample] = useState(() => !account.profile && !account.storeIds.length && !account.websites.length);
   const [country, setCountry] = useState(profile.country);
   const [currency, setCurrency] = useState(profile.currency);
   const [query, setQuery] = useState('');
@@ -66,7 +68,7 @@ function SearchForm({ account }) {
   const [filters, setFilters] = useState(() => ({
     ...editableFilters({ size: profile.sizes[0] }), budget: profile.budget,
   }));
-  const [profilePreferences, setProfilePreferences] = useState(() => [...profile.styles, ...profile.colors].join(', '));
+  const [personalizing, setPersonalizing] = useState(false);
   const [preferences, setPreferences] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [reviewedQuery, setReviewedQuery] = useState(null);
@@ -91,6 +93,12 @@ function SearchForm({ account }) {
   const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
   const canReview = supported && stores !== null && Boolean(query.trim() || photo) && !operation;
   const demoDestinationUnavailable = mode === 'demo' && country !== 'UA';
+  const canPersonalize = Boolean(account.user && (profile.styles.length || profile.colors.length || account.wardrobe.length));
+  const orderedResponse = useMemo(() => personalizing && canPersonalize
+    ? personalizeResults(response, profile, account.wardrobe) : response,
+  [personalizing, canPersonalize, response, profile, account.wardrobe]);
+
+  useEffect(() => setPersonalizing(false), [account.user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -269,7 +277,7 @@ function SearchForm({ account }) {
       }
       const requirements = readRequirements(searchFilters);
       if (photoGarment) requirements.garment = photoGarment;
-      const preferred = [...new Set([...searchPreferences, ...splitList(profilePreferences)].map((value) => value.toLowerCase()))];
+      const preferred = [...new Set(searchPreferences.map((value) => value.toLowerCase()))];
       if (live && !searchQuery && !preferred.length && !Object.keys(requirements).length) {
         throw new Error('Describe the garment, add a reference photo, or enter a search filter.');
       }
@@ -294,7 +302,7 @@ function SearchForm({ account }) {
   async function changeCardLimit(limit) {
     setCardLimit(limit);
     if (operation || !response?.canSearchMore || !lastLiveSearch.current ||
-        limit <= response.discovery.length + response.unconfirmed.length) return;
+        limit <= response.discovery.length + response.unconfirmed.length + (response.similar?.length ?? 0)) return;
     setOperation('more');
     setError('');
     try {
@@ -486,15 +494,10 @@ function SearchForm({ account }) {
                 {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
                 {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>
-              {(live || account.profile) && (
+              {live && (
                 <div className={styles.filterDetails}>
-                  {live && filterField('appearance', 'Fabric appearance (search hint)', { placeholder: 'Any texture', maxLength: 50 })}
-                  {live && filterField('features', 'Required details', { placeholder: 'Sparkle, embroidery, or another detail', maxLength: 250 })}
-                  {account.profile && <label className={styles.field}>
-                    <span>Style and color preferences for this search</span>
-                    <input value={profilePreferences} onChange={(event) => setProfilePreferences(event.target.value)}
-                      placeholder="Separate preferences with commas" />
-                  </label>}
+                  {filterField('appearance', 'Fabric appearance (search hint)', { placeholder: 'Any texture', maxLength: 50 })}
+                  {filterField('features', 'Required details', { placeholder: 'Sparkle, embroidery, or another detail', maxLength: 250 })}
                 </div>
               )}
               {live && filters.fiber.trim().toLowerCase() === 'denim' && (
@@ -504,6 +507,11 @@ function SearchForm({ account }) {
               {warnings.length > 0 && <Feedback>{warnings.join(' ')}</Feedback>}
             </fieldset>
 
+            {account.user && <label className={styles.personalize}>
+              <input type="checkbox" checked={personalizing && canPersonalize} disabled={!canPersonalize}
+                onChange={(event) => setPersonalizing(event.target.checked)} />
+              Use my wardrobe and style preferences
+            </label>}
             {error && <Feedback error>{error}</Feedback>}
             <button type="submit" className={styles.primaryButton} disabled={!supported || !stores || (!live && !stores.length)}>
               {operation === 'search' ? 'Finding matches…' : 'Find matches'}
@@ -513,13 +521,13 @@ function SearchForm({ account }) {
         </form>
         <p className={styles.srOnly} role="status">{operation === 'interpret' ? 'Reviewing request.' : ''}</p>
       </section>
-      <Results headingRef={resultsHeading} response={sample ? exampleResponse : response} sample={sample}
+      <Results headingRef={resultsHeading} response={sample ? exampleResponse : orderedResponse} sample={sample}
         loading={operation === 'search' || operation === 'more'} loadingMore={operation === 'more'}
         cardLimit={cardLimit} onCardLimitChange={changeCardLimit} busy={Boolean(operation)}
         live={live} unavailableMessage={demoDestinationUnavailable
           ? 'Choose a supported destination to see matches.'
           : mode === 'demo' && currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
-        savedItems={account.items} currency={currency} filtersHeadingRef={filtersHeading} />
+        currency={currency} filtersHeadingRef={filtersHeading} />
     </div>
   );
 }

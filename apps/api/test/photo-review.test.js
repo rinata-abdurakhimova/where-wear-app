@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyGarmentPhoto } from '../src/photo-review.js';
+import { classifyGarmentPhoto, classifyWardrobePhoto } from '../src/photo-review.js';
 import { interpretCatalog } from '../src/interpret-catalog.js';
 import { editableFilters, mergeSearchFilters } from '../../web/lib/search-filters.js';
 
@@ -43,4 +43,15 @@ test('denim stays unfilled unless the garment texture corroborates it', async ()
     return ranking('unclear texture', 'denim');
   });
   assert.deepEqual(result.photoFilters, { garment: 'jacket', color: 'blue' });
+});
+
+test('wardrobe review recognizes shoes and leaves uncertain traits editable', async () => {
+  const suggestions = await classifyWardrobePhoto({}, async (_image, labels) => {
+    if (labels.includes('sneakers')) return ranking('sneakers', 'boots');
+    if (labels.includes('black')) return ranking('black', 'grey');
+    assert.ok(labels.includes('solid'));
+    return ranking('solid', 'striped', 0.36, 0.34);
+  });
+  assert.deepEqual(suggestions, { category: 'sneakers', color: 'black', pattern: '', cut: '' });
+  assert.deepEqual(await classifyWardrobePhoto({}, async () => ranking('bag', 'belt', 0.22, 0.20)), {});
 });

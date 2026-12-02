@@ -3,11 +3,12 @@ import styles from '../section.module.scss';
 
 export const metadata = { title: 'Account — WhereWear' };
 
-export default function Account() {
+export default async function Account({ searchParams }) {
+  const expired = (await searchParams).auth === 'expired';
   return (
     <main className={styles.page}>
       <h1>Account</h1>
-      <p className={styles.intro}>Your shopping preferences, favorite stores, and saved items. Changes are saved in this browser.</p>
+      {expired && <p role="alert">This email link is invalid or has expired. Sign in if you already confirmed your email, or request a new email below.</p>}
       <AccountWorkspace />
     </main>
   );
