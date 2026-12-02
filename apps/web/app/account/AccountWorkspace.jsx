@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MapPin, SlidersHorizontal, Store } from 'lucide-react';
 import Link from 'next/link';
 import {
-  countries, currencies, defaultProfile, nearbyUrl, readBudget, readStoreUrl, splitList,
+  countries, currencies, defaultProfile, departments, nearbyUrl, readBudget, readStoreUrl, splitList,
   storeDomain,
 } from '../../lib/account-fields';
 import { useAccountActions } from '../../lib/account-provider';
@@ -39,6 +39,7 @@ function Profile({ profile }) {
           city: form.get('city').trim(),
           sizes: splitList(form.get('sizes')),
           budget,
+          audience: form.get('audience'),
           styles: splitList(form.get('styles')),
           colors: splitList(form.get('colors')),
         },
@@ -68,6 +69,12 @@ function Profile({ profile }) {
           </label>
           <label>Usual sizes
             <input name="sizes" defaultValue={profile.sizes.join(', ')} placeholder="M, L" maxLength={150} />
+          </label>
+          <label>Department
+            <select name="audience" defaultValue={profile.audience ?? ''}>
+              <option value="">Any</option>
+              {departments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
           </label>
           <label>Typical budget ({currency})
             <input name="budget" inputMode="decimal" defaultValue={profile.budget} placeholder="No limit" />

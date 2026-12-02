@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import sharp from 'sharp';
 import { categories, colorOptions, cutsFor, measurementFields, patternOptions } from '../../../packages/ai/src/wardrobe.js';
-import { countries, currencies, readBudget, readStoreUrl, storeDomain } from './account-fields.js';
+import { countries, currencies, departments, readBudget, readStoreUrl, storeDomain } from './account-fields.js';
 
 export class AccountInputError extends Error {}
 
@@ -37,6 +37,10 @@ export function validatedProfile(profile) {
   if (!profile || !countries.some(([code]) => profile.country === code) || !currencies.includes(profile.currency)) {
     throw new AccountInputError('Choose a supported country and currency.');
   }
+  const audience = profile.audience ?? '';
+  if (audience !== '' && !departments.some(([value]) => value === audience)) {
+    throw new AccountInputError('Choose a supported department.');
+  }
   const budget = field(profile.budget, 30);
   try {
     readBudget(budget);
@@ -44,7 +48,7 @@ export function validatedProfile(profile) {
     throw new AccountInputError(error.message);
   }
   return {
-    country: profile.country, currency: profile.currency, budget, city: field(profile.city, 100),
+    country: profile.country, currency: profile.currency, audience, budget, city: field(profile.city, 100),
     sizes: stringList(profile.sizes, 150), styles: stringList(profile.styles, 300), colors: stringList(profile.colors, 300),
   };
 }

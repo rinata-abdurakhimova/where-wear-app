@@ -3,6 +3,7 @@ import multer from 'multer';
 import { timingSafeEqual } from 'node:crypto';
 import { interpretFixture } from './interpret-fixture.js';
 import { searchCatalog } from './search.js';
+import { refinementInput } from './refine-search.js';
 import { InputError, isNonblank, shoppingCurrencies, validateCountry, validateSearch } from './validation.js';
 
 const maxPhotoBytes = 5 * 1024 * 1024;
@@ -53,7 +54,7 @@ function interpretationInput({ body, file }) {
   };
 }
 
-export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, wardrobeReview, wardrobeReviewSecret }) {
+export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, refineLive, wardrobeReview, wardrobeReviewSecret }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -99,6 +100,25 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
     const query = validateSearch(request.body, catalog.stores);
     response.json(searchCatalog(catalog, query));
   });
+
+  if (searchLive) {
+    app.post('/api/refine', express.json(), async (request, response) => {
+      const input = refinementInput(request.body);
+      response.set('Cache-Control', 'no-store');
+      if (!refineLive) {
+        return response.status(503).json({ error: {
+          code: 'REFINEMENT_UNAVAILABLE', message: 'Set Gemini and Serper API keys to refine a search.'
+        } });
+      }
+      try {
+        return response.json(await refineLive(input));
+      } catch {
+        return response.status(503).json({ error: {
+          code: 'REFINEMENT_UNAVAILABLE', message: 'Could not refine this search. Try again shortly.'
+        } });
+      }
+    });
+  }
 
   app.post('/api/interpret', parseInterpretation, async (request, response) => {
     const input = interpretationInput(request);

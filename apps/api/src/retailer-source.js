@@ -90,7 +90,7 @@ export async function retailerAddress(hostname) {
   return result.address;
 }
 
-export function readRetailerDocument(url, address, signal, { body, accept, types }) {
+export function readRetailerDocument(url, address, signal, { body, accept, types, binary = false, maxBytes = 5_000_000 }) {
   return new Promise((resolve, reject) => {
     // Pin the request to the validated address, retaining HTTPS hostname verification.
     const connection = request(url, {
@@ -123,10 +123,11 @@ export function readRetailerDocument(url, address, signal, { body, accept, types
         let size = 0;
         for await (const chunk of stream) {
           size += chunk.length;
-          if (size > 5_000_000) throw new Error('The retailer document was too large.');
+          if (size > maxBytes) throw new Error('The retailer document was too large.');
           chunks.push(chunk);
         }
-        resolve(Buffer.concat(chunks).toString('utf8'));
+        const bytes = Buffer.concat(chunks);
+        resolve(binary ? { bytes, mimeType: type.split(';')[0].trim() } : bytes.toString('utf8'));
       } catch (error) {
         response.destroy();
         reject(error);

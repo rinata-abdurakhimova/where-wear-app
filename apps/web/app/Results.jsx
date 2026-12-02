@@ -125,7 +125,7 @@ const unconfirmedLabels = {
   features: 'requested details', delivery: 'delivery', audience: 'department'
 };
 
-const audienceLabels = { women: 'Women', men: 'Men', unisex: 'Unisex' };
+const audienceLabels = { women: 'Women', men: 'Men', kids: 'Kids', unisex: 'Unisex' };
 const matchLabels = { confirmed: 'Confirmed match', possible: 'Details unconfirmed', similar: 'Differs from your filters' };
 
 function ListingPhoto({ sources, title }) {
@@ -135,7 +135,54 @@ function ListingPhoto({ sources, title }) {
     referrerPolicy="no-referrer" onError={() => setIndex(index + 1)} /> : <Shirt size={38} strokeWidth={1.5} aria-hidden />;
 }
 
-function LiveListing({ listing, match, destination, requestedFeatures, comparison }) {
+function RefineListing({ onRefine, busy, title }) {
+  const [open, setOpen] = useState(false);
+  const [comment, setComment] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || !comment.trim()) return;
+    setPending(true);
+    setError('');
+    try {
+      if (await onRefine(comment.trim())) {
+        setComment('');
+        setOpen(false);
+      }
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className={styles.refinement}>
+      <button type="button" className={styles.refineButton} aria-expanded={open}
+        onClick={() => setOpen(!open)} disabled={busy}>
+        Find similar with changes
+      </button>
+      {open && (
+        <form onSubmit={submit} aria-label={`Find items similar to ${title}`}>
+          <label>
+            What would you change?
+            <textarea autoFocus value={comment} onChange={(event) => setComment(event.target.value)}
+              placeholder="For example, all black with a smaller neckline" rows={3} maxLength={500}
+              required disabled={busy} />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" className={styles.refineButton} disabled={busy || !comment.trim()}>
+            {pending ? 'Searching…' : 'Find similar'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function LiveListing({ listing, match, destination, requestedFeatures, comparison, onRefine, busy }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
     delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
@@ -207,6 +254,7 @@ function LiveListing({ listing, match, destination, requestedFeatures, compariso
           }} />
           <FavoriteButton snapshot={favoriteSnapshot(listing, 'live')} />
         </div>
+        {onRefine && <RefineListing title={title} onRefine={onRefine} busy={busy} />}
       </div>
     </article>
   );
@@ -223,7 +271,7 @@ function liveCards(response, cardLimit) {
   ];
 }
 
-function LiveResults({ response, cards, comparison }) {
+function LiveResults({ response, cards, comparison, onRefine, busy }) {
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
     publicSearchChecked, publicSearchIssue, currency, country, unverifiedShoppingCount = 0, excludedForDelivery = 0,
     excludedIndexed = 0,
@@ -246,7 +294,8 @@ function LiveResults({ response, cards, comparison }) {
         <div className={styles.productGrid}>
           {cards.map(({ listing, match }) => (
             <LiveListing key={listing.id ?? listing.url} listing={listing} match={match} destination={country}
-              requestedFeatures={features} comparison={comparison} />
+              requestedFeatures={features} comparison={comparison} busy={busy}
+              onRefine={onRefine && ((comment) => onRefine(listing, comment))} />
           ))}
         </div>
       ) : (
@@ -296,7 +345,7 @@ function LiveResults({ response, cards, comparison }) {
 
 export default function Results({
   headingRef, response, sample, loading, loadingMore, busy, unavailableMessage, live, cardLimit, onCardLimitChange,
-  currency, filtersHeadingRef,
+  currency, filtersHeadingRef, onRefine, refining, search, previousSearches = [], refinementResult,
 }) {
   const [selections, setSelections] = useState(() => new Map());
   const [preferredColumns, setPreferredColumns] = useState(2);
@@ -309,8 +358,17 @@ export default function Results({
   const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) + (response.similar?.length ?? 0) : 0;
   const exclusions = Object.entries(response?.excludedCounts ?? {}).filter(([, count]) => count > 0);
   const listings = liveResponse ? liveCards(response, cardLimit) : null;
+  const seen = new Set((listings ?? []).map(({ listing }) => listing.url || listing.id));
+  const earlierCards = liveResponse ? previousSearches.flatMap((previous) =>
+    liveCards(previous.response, previous.cardLimit).flatMap((card) => {
+      const key = card.listing.url || card.listing.id;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ ...card, search: previous.search, response: previous.response }];
+    })
+  ) : [];
   const visibleCardIds = new Set(listings
-    ? listings.map(({ listing }) => liveCardId(listing))
+    ? [...listings, ...earlierCards].map(({ listing }) => liveCardId(listing))
     : (response?.results ?? []).map(demoCardId));
   const products = Array.from(selections.values()).filter((item) => item.currency === currency);
   const savedCurrencies = [...new Set(Array.from(selections.values(), (item) => item.currency))];
@@ -388,12 +446,32 @@ export default function Results({
         {loading && <><LoaderCircle className={styles.spinner} size={17} strokeWidth={1.5} aria-hidden />
           {' '}{loadingMore ? 'Looking for more products…' : live ? 'Looking for products…' : 'Checking the selected stores…'}</>}
         {response && !liveResponse && <span>{count} {count === 1 ? 'match' : 'matches'}</span>}
+        {refining && <span>Looking for similar items… </span>}
         {liveCount > 0 && <span>Showing {Math.min(cardLimit, liveCount)} of {liveCount} cards</span>}
         {!response && !loading && <span>{unavailableMessage || 'Run a search to see matching items.'}</span>}
       </div>
       <PriceComparison key={currency} currency={currency} products={products} savedCurrencies={savedCurrencies}
         visibleCardIds={visibleCardIds} onRemove={(item) => setSelected(item, false)} resultsHeading={headingRef} />
-      {liveResponse && <LiveResults response={response} cards={listings} comparison={comparison} />}
+      {liveResponse && (
+        <>
+          {refinementResult && <h3>Results for “{refinementResult}”</h3>}
+          <LiveResults response={response} cards={listings} comparison={comparison} busy={busy}
+            onRefine={onRefine && search && ((listing, comment) => onRefine(listing, comment, search))} />
+          {earlierCards.length > 0 && (
+            <section className={styles.liveSection} aria-labelledby="previous-search-results">
+              <h3 id="previous-search-results">Previous results</h3>
+              <div className={styles.productGrid}>
+                {earlierCards.map(({ listing, match, response: previous, search: previousSearch }) => (
+                  <LiveListing key={listing.url || listing.id} listing={listing} match={match}
+                    destination={previous.country} requestedFeatures={previous.appliedRequirements?.features ?? []}
+                    comparison={comparison} busy={busy}
+                    onRefine={onRefine && ((comment) => onRefine(listing, comment, previousSearch))} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
       {response && !liveResponse && (
         <>
           <p className={styles.snapshot}>

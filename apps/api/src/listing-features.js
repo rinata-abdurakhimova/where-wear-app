@@ -7,6 +7,23 @@ const names = {
   embroidery: ['embroider', 'вишив', 'stickerei', 'haft'],
 };
 
+const refinementEvidence = {
+  sleeveless: { yes: /sleeveless|tank[ -]tops?|without sleeves|no sleeves|без рукавів|без рукавов|ärmellos|bez rękawów|майк[аиуою]|на бретелях/iu,
+    no: /(?:short|long)[ -]sleeves?|(?:коротк|довг|длинн)\p{L}*\s+рукав|langarm|kurzarm/iu },
+  striped: { yes: /striped|stripes|у смужку|в смужку|смужк\p{L}*|полоск\p{L}*|gestreift|w paski/iu,
+    no: /\b(?:plain|solid color|unpatterned)\b|однотон\p{L}*/iu },
+  unpatterned: { yes: /\b(?:plain|solid color|unpatterned|no print|without (?:a )?print)\b|однотон\p{L}*|без (?:принт|візерунк)\p{L}*/iu,
+    no: /\b(?:striped|stripes|floral|printed|graphic print|patterned)\b|(?:з|із|с) (?:принт|візерунк)\p{L}*|[ув] смужку/iu },
+};
+
+export function refinementFeatureStatus(text, feature) {
+  if (!Object.hasOwn(refinementEvidence, feature)) return featureStatus(text, feature);
+  const evidence = refinementEvidence[feature];
+  const positive = evidence.yes.test(text);
+  const negative = evidence.no.test(text.replace(/(?:without (?:a )?|no )print/giu, ''));
+  return positive === negative ? null : positive;
+}
+
 export function featureTerms(feature) {
   return Object.hasOwn(names, feature) ? names[feature] : [feature];
 }
