@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createLookSearch, lookSearchInput } from '../src/look-search.js';
+import { createLookSearch, lookSearchInput, rankByTraits } from '../src/look-search.js';
 import { searchLiveRetailers } from '../src/live-search.js';
 import { indexedGarmentMatches } from '../src/listing-relevance.js';
 import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
@@ -117,4 +117,31 @@ test('two possible types accept listings of either', async () => {
   }), { localize: null });
   const result = await search(input);
   assert.deepEqual([...result.discovery, ...result.unconfirmed].map(({ title }) => title).sort(), ['Браслет', 'Намисто']);
+});
+
+test('a specific jewelry type is not widened to any jewelry', () => {
+  const earrings = { name: 'Earrings', categories: ['earrings', 'jewelry'], colors: ['gold'] };
+  assert.deepEqual(lookSearchInput({ ...body, piece: earrings, size: undefined, maxPriceMinor: undefined }).search.requirements,
+    { garment: 'earrings', audience: 'women' });
+});
+
+test('uncertain colors keep similar listings', async () => {
+  let request;
+  await createLookSearch(async (value) => { request = value; return emptyResult; }, { localize: null })(
+    lookSearchInput({ ...body, piece: { name: 'Jeans', categories: ['jeans'], colors: ['navy', 'black'] } }));
+  assert.equal(request.keepSimilar, true);
+});
+
+test('accessory details lead while generic titles follow', () => {
+  const traits = [{ trait: 'pearl', group: 'pearl', terms: ['перлин'] }];
+  const ranked = rankByTraits([{ title: 'СЕРЕЖКИ ЖІНОЧІ' }, { title: 'Сережки з перлинами' }], traits, [], true);
+  assert.deepEqual(ranked.map(({ title, styleMatch }) => [title, styleMatch]), [['Сережки з перлинами', true], ['СЕРЕЖКИ ЖІНОЧІ', undefined]]);
+});
+
+test('a thin search falls back to the simpler localized query', async () => {
+  const queries = [];
+  await createLookSearch((request) => searchLiveRetailers(request, {
+    searchPublicWeb: async ({ query }) => { queries.push(query); return { checked: true, products: [] }; }
+  }), { localize: async () => ({ queries: ['detailed'], simpler: 'simple', traits: [], avoid: [] }) })(lookSearchInput(body));
+  assert.deepEqual(queries, ['detailed', 'simple']);
 });

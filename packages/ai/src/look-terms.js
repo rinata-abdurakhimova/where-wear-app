@@ -16,6 +16,12 @@ export function hasSoftColor({ categories, colors }) {
   return colors.some((color) => categories.some((category) => isSoftColor(category, color)));
 }
 
+/** Drops the catch-all jewelry type next to a specific one, where it would accept any jewelry. */
+export function specificCategories(categories) {
+  return categories.length > 1 && categories.some((value) => value !== 'jewelry' && jewelryTypes.includes(value))
+    ? categories.filter((value) => value !== 'jewelry') : categories;
+}
+
 /** Combines a piece's uncertain properties into at most four descriptions that together use every option. */
 export function pieceVariants({ categories, colors, cuts, patterns }) {
   const options = { color: colors, cut: cuts, category: categories, pattern: patterns };

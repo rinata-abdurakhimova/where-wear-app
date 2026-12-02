@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cutFirst, darkColors, darkTint, editablePiece, lookTotals, pieceRequest, requestKey, runLimited } from '../lib/look.js';
+import { styleFirst, darkColors, darkTint, editablePiece, lookTotals, pieceRequest, requestKey, runLimited } from '../lib/look.js';
 
 const settings = { country: 'UA', currency: 'UAH', audience: '', favoriteWebsites: [] };
 
@@ -46,8 +46,9 @@ test('navy and black stay together unless the blue tint settles it', () => {
 });
 
 test('listings naming the wanted cut lead without reordering the rest', () => {
-  const cards = [{ listing: { id: 1 } }, { listing: { id: 2, matchesCut: true } }, { listing: { id: 3 } }];
-  assert.deepEqual(cutFirst(cards).map(({ listing }) => listing.id), [2, 1, 3]);
+  const cards = [{ listing: { id: 1 } }, { listing: { id: 2, styleMatch: true } }, { listing: { id: 3, styleMatch: false } },
+    { listing: { id: 4, styleMatch: true }, match: 'similar' }];
+  assert.deepEqual(styleFirst(cards).map(({ listing }) => listing.id), [2, 1, 4, 3]);
 });
 
 test('searches run within the concurrency limit', async () => {

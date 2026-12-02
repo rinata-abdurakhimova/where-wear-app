@@ -30,9 +30,9 @@ test('an outfit has at most eight pieces and malformed output is unavailable', a
 test('localization keeps only requested traits', async () => {
   const piece = { name: 'Blouse', categories: ['blouse'], colors: ['white'], cuts: [], patterns: [], details: ['bow collar'] };
   const result = await localizePiece({ country: 'UA', piece }, async () => ({
-    queries: [' біла блуза з бантом '], avoid: ['unused'], traits: [{ trait: 'bow collar', terms: ['З бантом', 'x'] }, { trait: 'invented', terms: ['abc'] }]
+    queries: [' біла блуза з бантом '], simpler: ' біла блуза ', avoid: ['unused'], traits: [{ trait: 'bow collar', terms: ['З бантом', 'x'] }, { trait: 'invented', terms: ['abc'] }]
   }));
-  assert.deepEqual(result, { queries: ['біла блуза з бантом'], avoid: [],
+  assert.deepEqual(result, { queries: ['біла блуза з бантом'], simpler: 'біла блуза', avoid: [],
     traits: [{ trait: 'bow collar', group: 'bow collar', terms: ['з бантом'] }] });
   await assert.rejects(localizePiece({ country: 'UA', piece }, async () => ({ queries: [''], traits: [] })), { code: 'INTERPRETATION_UNAVAILABLE' });
 });

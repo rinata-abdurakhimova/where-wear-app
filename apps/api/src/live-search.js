@@ -466,7 +466,7 @@ function mergePageProduct(previous, product) {
 
 export async function searchLiveRetailers({
   query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount,
-  searchText, alternateSearchTexts = []
+  searchText, alternateSearchTexts = [], fallbackSearchText, keepSimilar = false
 },
   { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage, verifyRefinementPhotos, minimumMatches = 1 } = {}) {
   const typed = interpretCatalogText(query, currency);
@@ -583,7 +583,7 @@ export async function searchLiveRetailers({
     ({ UA: 'топ без рукавів', DE: 'ärmelloses Top', PL: 'top bez rękawów' })[country] ?? 'sleeveless tank top',
     ...(reviewedRequirements.features ?? []).filter((feature) => feature !== 'sleeveless'),
   ].filter(Boolean).join(' ');
-  const broaderQuery = refined ? sleeveQuery || publicQuery : broaderPublicSearch(terms, country, reviewedRequirements, publicQuery);
+  const broaderQuery = fallbackSearchText ?? (refined ? sleeveQuery || publicQuery : broaderPublicSearch(terms, country, reviewedRequirements, publicQuery));
   const targetSelected = onlySelected && retailers.length > 1;
   const target = targetCount ?? minimumMatches;
   const buyTerm = { UA: 'купити', DE: 'kaufen', PL: 'kup' }[country] ?? 'buy';
@@ -596,6 +596,9 @@ export async function searchLiveRetailers({
   if (indexed && alternateSearchTexts.length) {
     const results = await Promise.all(alternateSearchTexts.map((text) => searchIndex(text, targetSelected)));
     results.forEach((result, index) => addIndexPage(result, alternateSearchTexts[index], targetSelected));
+    if (countMatches() < Math.min(minimumMatches, target) && broaderQuery.toLowerCase() !== publicQuery.toLowerCase()) {
+      addIndexPage(await searchIndex(broaderQuery, targetSelected), broaderQuery, targetSelected);
+    }
   } else if (indexed && reviewedRequirements.alternatives?.length) {
     const variants = new Map(reviewedRequirements.alternatives.map((option) => {
       const branch = alternativeRequirements(reviewedRequirements, option);
@@ -610,7 +613,7 @@ export async function searchLiveRetailers({
     const results = await Promise.all(queries.map(([variant, branch]) => searchIndex(variant, targetSelected, undefined, branch)));
     results.forEach((result, index) => addIndexPage(result, queries[index][0], targetSelected));
   } else if (indexed && (targetSelected || alternateQuery.toLowerCase() !== publicQuery.toLowerCase()) &&
-      countMatches() < Math.min(minimumMatches, target)) {
+      countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target))) {
     addIndexPage(await searchIndex(alternateQuery, targetSelected), alternateQuery, targetSelected);
   }
   let additionalPages = 0;
@@ -649,7 +652,7 @@ export async function searchLiveRetailers({
   const indexedDelivery = (listing) => Number(Boolean(listing.indexedSource) && hasDelivery(listing) === 1);
   const missingIndexedFabric = (listing) => Number(Boolean(listing.indexedSource) && listing.unconfirmedFields.includes('fabric'));
   const textureRank = (a, b) => (b.texture ?? 0) - (a.texture ?? 0);
-  const hasAlternatives = Boolean(reviewedRequirements.alternatives?.length);
+  const hasAlternatives = Boolean(reviewedRequirements.alternatives?.length) && !keepSimilar;
   const possibleMatches = unconfirmed.filter(hasAlternatives && !refined
     ? (listing) => !listing.incompleteDetails
     : isPossibleMatch)

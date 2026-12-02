@@ -1,5 +1,6 @@
 import { localizePiece, pieceTraits } from '../../../packages/ai/src/look.js';
-import { hasSoftColor, lookCategories, lookColors, maxOptions, pieceVariants } from '../../../packages/ai/src/look-terms.js';
+import { hasSoftColor, lookCategories, lookColors, maxOptions, pieceVariants, specificCategories } from '../../../packages/ai/src/look-terms.js';
+import { accessoryTerms } from '../../../packages/ai/src/garment-terms.js';
 import { pieceSearchText } from './live-search.js';
 import { createSearchSnapshots } from './search-snapshot.js';
 import { InputError, isNonblank, validateSearch } from './validation.js';
@@ -24,7 +25,7 @@ function readPiece(piece) {
     throw new InputError('Enter up to five short details.');
   }
   const tidy = (value) => value.trim().toLowerCase();
-  return { name: name.trim(), categories, colors, cuts: cuts.map(tidy), patterns: patterns.map(tidy), details: details.map(tidy) };
+  return { name: name.trim(), categories: specificCategories(categories), colors, cuts: cuts.map(tidy), patterns: patterns.map(tidy), details: details.map(tidy) };
 }
 
 /** Two types or two colors become alternatives that a listing can match either way. */
@@ -55,14 +56,17 @@ export function lookSearchInput(body) {
 }
 
 /** Orders listings within a match group by the piece's traits their published text names. The cut counts double and a contrary cut ranks last. */
-export function rankByTraits(listings, traits, avoid = []) {
+export function rankByTraits(listings, traits, avoid = [], accessory = false) {
   return listings.map((listing) => {
     const text = [listing.title, ...(listing.styleTags ?? []), ...(listing.features ?? []), ...(listing.colors ?? [])].join('\n').toLowerCase();
     const matched = traits.filter(({ trait, terms }) => [trait, ...terms].some((term) => text.includes(term)));
     const groups = new Set(matched.map(({ group }) => group));
     const contrary = !groups.has('cut') && avoid.some((term) => listing.title.toLowerCase().includes(term));
-    return { listing: matched.length ? { ...listing, matchedTraits: matched.map(({ trait }) => trait), ...(groups.has('cut') && { matchesCut: true }) } : listing,
-      score: groups.size + Number(groups.has('cut')), contrary };
+    return {
+      listing: { ...listing, ...(matched.length && { matchedTraits: matched.map(({ trait }) => trait) }),
+        ...((accessory ? groups.size > 0 : groups.has('cut')) && { styleMatch: true }), ...(contrary && { styleMatch: false }) },
+      score: groups.size + Number(groups.has('cut')), contrary
+    };
   }).sort((a, b) => a.contrary - b.contrary || b.score - a.score).map(({ listing }) => listing);
 }
 
@@ -89,13 +93,16 @@ export function createLookSearch(searchLive, { localize = localizePiece } = {}) 
   }
 
   return async (input) => {
-    const { queries: [searchText, ...alternateSearchTexts], traits, avoid } = await describe(input);
-    const result = await searchLive({ ...input.search, searchText, alternateSearchTexts });
+    const { queries: [searchText, ...alternateSearchTexts], simpler, traits, avoid } = await describe(input);
+    const result = await searchLive({ ...input.search, searchText, alternateSearchTexts, keepSimilar: true,
+      ...(simpler && { fallbackSearchText: simpler }) });
+    // An accessory is defined by its details rather than a cut.
+    const accessory = input.piece.categories.some((category) => accessoryTerms.some(({ en }) => en === category));
     return {
       ...result, searchText, alternateSearchTexts,
-      discovery: rankByTraits(result.discovery, traits, avoid),
-      unconfirmed: rankByTraits(result.unconfirmed ?? [], traits, avoid),
-      similar: rankByTraits(result.similar ?? [], traits, avoid)
+      discovery: rankByTraits(result.discovery, traits, avoid, accessory),
+      unconfirmed: rankByTraits(result.unconfirmed ?? [], traits, avoid, accessory),
+      similar: rankByTraits(result.similar ?? [], traits, avoid, accessory)
     };
   };
 }

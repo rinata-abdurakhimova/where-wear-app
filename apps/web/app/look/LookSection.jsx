@@ -1,5 +1,5 @@
 import { Check, ChevronDown, LoaderCircle } from 'lucide-react';
-import { cutFirst, listingKey } from '../../lib/look';
+import { styleFirst, listingKey } from '../../lib/look';
 import { LiveListing, liveCards } from '../Results';
 import results from '../Results.module.scss';
 import form from '../SearchWorkspace.module.scss';
@@ -10,7 +10,7 @@ const maxCards = 40;
 
 export default function LookSection({ piece, section, pick, stale, onToggle, onSearch, onPick }) {
   const { response, limit, loading, error, open } = section;
-  const cards = response ? cutFirst(liveCards(response, limit)) : [];
+  const cards = response ? styleFirst(liveCards(response, Infinity)).slice(0, limit) : [];
   const total = response ? response.discovery.length + response.unconfirmed.length + response.similar.length : 0;
   const canShowMore = response && !stale && limit < maxCards && (total > limit || response.canSearchMore);
   const contentId = `look-section-${piece.id}`;
