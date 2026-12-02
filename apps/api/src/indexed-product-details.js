@@ -66,7 +66,7 @@ export function indexedProductDetails(product) {
     unavailableSizes: page.unavailableSizes ?? [],
     colors: page.colors?.length ? page.colors : facts.colors.length ? facts.colors : [titleColor ?? pathColor].filter(Boolean),
     material: page.material || facts.material || listedMaterial(product.title, snippet),
-    audience: page.audience ?? listingAudience(product.title, url.pathname.replace(/[-/_]/g, ' '), snippet),
+    audience: listingAudience(page.title, product.title, url.pathname.replace(/[-/_]/g, ' ')) ?? page.audience ?? listingAudience(snippet),
     description: [snippet, page.description].filter(Boolean).join('\n'),
     price: product.price && page.price?.currency !== product.price.currency ? product.price : page.price ?? product.price,
     imageUrls: unique([page.imageUrl, product.imageUrl, ...(page.imageUrls ?? [])]),

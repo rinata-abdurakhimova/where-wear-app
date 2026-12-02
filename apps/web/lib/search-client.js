@@ -40,3 +40,11 @@ export function searchMatches(payload, { signal } = {}) {
     signal,
   });
 }
+
+export function refineSearch(payload) {
+  return request('/api/refine', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}

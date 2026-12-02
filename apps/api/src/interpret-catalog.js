@@ -38,7 +38,7 @@ export function interpretCatalogText(query = '', currency = 'UAH') {
   return { requirements: {
     ...(size && { size }), ...(color && { color }), ...(maxPriceMinor !== undefined && { maxPriceMinor }),
     ...(fabric && { fabric }), ...(features.length && { features }),
-    ...(['men', 'women'].includes(audience) && { audience })
+    ...(['men', 'women', 'kids'].includes(audience) && { audience })
   }, preferences, warnings: [...new Set(warnings)] };
 }
 

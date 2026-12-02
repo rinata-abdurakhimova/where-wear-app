@@ -33,7 +33,7 @@ function validateRequirements(requirements, live) {
     throw new InputError('Use only the supported search requirements.');
   }
   const { size, color, maxPriceMinor, fabric, features, audience, garment, appearance } = requirements;
-  if (audience !== undefined && !['men', 'women'].includes(audience)) throw new InputError('Choose Men, Women, or Any.');
+  if (audience !== undefined && !['men', 'women', 'kids', 'unisex'].includes(audience)) throw new InputError('Choose a supported department.');
   if (garment !== undefined && !garmentTerms.some(({ en }) => en === garment)) throw new InputError('Choose a supported garment type.');
   if (appearance !== undefined && (!isCanonical(appearance) || appearance.length > 50)) {
     throw new InputError('Enter a short fabric appearance.');
@@ -70,8 +70,8 @@ export function validateSearch(body, stores, { live = false } = {}) {
     throw new InputError('Preferences must be an array of nonblank strings.');
   }
   if (live) {
-    const { query = '', favoriteWebsites = [], queryReviewed = false, targetCount = 20 } = body;
-    if (typeof queryReviewed !== 'boolean') throw new InputError('Use a boolean review status.');
+    const { query = '', favoriteWebsites = [], queryReviewed = false, refined = false, targetCount = 20 } = body;
+    if (typeof queryReviewed !== 'boolean' || typeof refined !== 'boolean') throw new InputError('Use a boolean review status.');
     if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > liveResultLimit) {
       throw new InputError(`Choose a result count from 1 to ${liveResultLimit}.`);
     }
@@ -87,7 +87,7 @@ export function validateSearch(body, stores, { live = false } = {}) {
         !favoriteWebsites.every(retailerWebsite)) {
       throw new InputError('Save up to 20 valid public store websites in Account.');
     }
-    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed, targetCount };
+    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed, targetCount, ...(refined && { refined }) };
   }
   return { country, currency, storeIds, requirements, preferences };
 }

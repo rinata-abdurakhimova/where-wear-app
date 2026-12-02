@@ -4,8 +4,10 @@ export const countries = [
 
 export const currencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
 
+export const departments = [['women', 'Women'], ['men', 'Men'], ['kids', 'Kids']];
+
 export const defaultProfile = {
-  country: 'UA', currency: 'UAH', city: '', sizes: [], budget: '', styles: [], colors: [],
+  audience: '', country: 'UA', currency: 'UAH', city: '', sizes: [], budget: '', styles: [], colors: [],
 };
 
 export function splitList(value) {

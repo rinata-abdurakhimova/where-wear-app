@@ -13,7 +13,8 @@ export const garmentTerms = [
   [/trousers|pants|штан\p{L}*|брюк\p{L}*/, 'trousers', 'штани'],
   [/shorts|шорт\p{L}*/, 'shorts', 'шорти'],
   [/jackets?|куртк\p{L}*|жакет\p{L}*/, 'jacket', 'жакет'],
-  [/coats?|пальт\p{L}*/, 'coat', 'пальто']
+  [/coats?|пальт\p{L}*/, 'coat', 'пальто'],
+  [/tank[ -]tops?|tops?|майк\p{L}*|топ(?:и|а|ів|ом)?/, 'top', 'топ', 'майка']
 ].map(([pattern, en, ...uk]) => ({
   pattern: new RegExp(String.raw`(?:^|[^\p{L}])(?:` + pattern.source + String.raw`)(?!\p{L})`, 'iu'),
   en,

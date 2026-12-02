@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
-import { countries, currencies, defaultProfile, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
+import { countries, currencies, defaultProfile, departments, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
   demoPreferences, demoQuery, demoRequirements, interpretRequest,
-  listStores, maxPhotoBytes, photoTypes, searchMatches, unsupportedDestination,
+  listStores, maxPhotoBytes, photoTypes, refineSearch, searchMatches, unsupportedDestination,
 } from '../lib/search-client';
 import { editableFilters, mergeSearchFilters } from '../lib/search-filters';
 import Results from './Results';
@@ -66,7 +66,7 @@ function SearchForm({ account }) {
   const [storeError, setStoreError] = useState('');
   const [storeRequest, setStoreRequest] = useState(0);
   const [filters, setFilters] = useState(() => ({
-    ...editableFilters({ size: profile.sizes[0] }), budget: profile.budget,
+    ...editableFilters({ size: profile.sizes[0], audience: profile.audience }), budget: profile.budget,
   }));
   const [personalizing, setPersonalizing] = useState(false);
   const [preferences, setPreferences] = useState([]);
@@ -78,6 +78,8 @@ function SearchForm({ account }) {
   const [preview, setPreview] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [response, setResponse] = useState(null);
+  const [previousSearches, setPreviousSearches] = useState([]);
+  const [refinementResult, setRefinementResult] = useState(null);
   const [cardLimit, setCardLimit] = useState(20);
   const [exampleResponse, setExampleResponse] = useState(null);
   const [sample, setSample] = useState(false);
@@ -86,6 +88,8 @@ function SearchForm({ account }) {
   const filtersHeading = useRef(null);
   const resultsHeading = useRef(null);
   const lastLiveSearch = useRef(null);
+  const originalSearch = useRef(null);
+  const refining = useRef(false);
   const manualFilters = useRef({});
   const currentOverrides = useRef(new Set());
   const initialMode = useRef(null);
@@ -156,7 +160,7 @@ function SearchForm({ account }) {
 
   function filtersForRequest(interpreted, photoFilters, selectedCurrency = currency) {
     const defaults = {
-      ...editableFilters({ size: profile.sizes[0] }),
+      ...editableFilters({ size: profile.sizes[0], audience: profile.audience }),
       budget: selectedCurrency === profile.currency ? profile.budget : ''
     };
     return mergeSearchFilters(defaults, manualFilters.current, currentOverrides.current, interpreted, photoFilters);
@@ -256,6 +260,8 @@ function SearchForm({ account }) {
       const reviewText = live && searchQuery && reviewedQuery !== searchQuery;
       const reviewPhoto = live && photo && !photoReview;
       setOperation('search');
+      setPreviousSearches([]);
+      setRefinementResult(null);
       setResponse(null);
       setSample(false);
       if (reviewText || reviewPhoto) {
@@ -276,6 +282,7 @@ function SearchForm({ account }) {
         throw new Error('Could not identify the garment in the photo. Describe what you want to find.');
       }
       const requirements = readRequirements(searchFilters);
+      if (!live) delete requirements.audience;
       if (photoGarment) requirements.garment = photoGarment;
       const preferred = [...new Set(searchPreferences.map((value) => value.toLowerCase()))];
       if (live && !searchQuery && !preferred.length && !Object.keys(requirements).length) {
@@ -291,10 +298,38 @@ function SearchForm({ account }) {
         } : { storeIds })
       };
       setResponse(await searchMatches(live ? { ...payload, targetCount: cardLimit } : payload));
-      if (live) lastLiveSearch.current = payload;
+      if (live) {
+        lastLiveSearch.current = payload;
+        originalSearch.current = payload;
+      }
     } catch (failure) {
       setError(failure.message);
     } finally {
+      setOperation('');
+    }
+  }
+
+  async function findSimilar(listing, comment, search) {
+    if (operation || refining.current || !response || !search) return false;
+    refining.current = true;
+    setOperation('refine');
+    setRefinementResult(null);
+    try {
+      const refinedSearch = await refineSearch({
+        search, originalSearch: originalSearch.current, listing, comment,
+      });
+      const next = await searchMatches({ ...refinedSearch, targetCount: cardLimit });
+      if (!next.discovery.length && !next.unconfirmed.length) {
+        throw new Error(next.publicSearchIssue || 'No similar items found. Try changing your description.');
+      }
+      const previousSearch = { response: orderedResponse, search: lastLiveSearch.current, cardLimit };
+      setPreviousSearches((previous) => [previousSearch, ...previous]);
+      lastLiveSearch.current = refinedSearch;
+      setResponse(next);
+      setRefinementResult(comment);
+      return true;
+    } finally {
+      refining.current = false;
       setOperation('');
     }
   }
@@ -480,8 +515,7 @@ function SearchForm({ account }) {
                     <span>Department</span>
                     <select value={filters.audience} onChange={(event) => changeFilter('audience', event.target.value)}>
                       <option value="">Any</option>
-                      <option value="women">Women</option>
-                      <option value="men">Men</option>
+                      {departments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </label>
                 )}
@@ -527,7 +561,9 @@ function SearchForm({ account }) {
         live={live} unavailableMessage={demoDestinationUnavailable
           ? 'Choose a supported destination to see matches.'
           : mode === 'demo' && currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
-        currency={currency} filtersHeadingRef={filtersHeading} />
+        currency={currency} filtersHeadingRef={filtersHeading}
+        onRefine={findSimilar} refining={operation === 'refine'} search={lastLiveSearch.current}
+        previousSearches={previousSearches} refinementResult={refinementResult} />
     </div>
   );
 }
