@@ -1,0 +1,43 @@
+services:
+  - name: wherewear-api
+    type: web
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm --prefix apps/api ci
+    startCommand: npm --prefix apps/api start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: '24.x'
+      - key: HOST
+        value: 0.0.0.0
+      - key: WARDROBE_REVIEW_SECRET
+        generateValue: true
+
+  - name: wherewear-web
+    type: web
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm --prefix apps/web ci && npm --prefix apps/web run build -- --webpack
+    startCommand: npm --prefix apps/web start -- --hostname 0.0.0.0
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: '24.x'
+      - key: WHERE_WEAR_API_ORIGIN
+        fromService:
+          name: wherewear-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: WHERE_WEAR_APP_ORIGIN
+        fromService:
+          name: wherewear-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: WARDROBE_REVIEW_SECRET
+        fromService:
+          name: wherewear-api
+          type: web
+          envVarKey: WARDROBE_REVIEW_SECRET

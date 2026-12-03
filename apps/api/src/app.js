@@ -60,6 +60,8 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
   const app = express();
   app.disable('x-powered-by');
 
+  app.get('/healthz', (_request, response) => response.json({ status: 'ok' }));
+
   // Keep the documented local Next.js development origin usable from a browser.
   app.use('/api', (request, response, next) => {
     response.vary('Origin');
