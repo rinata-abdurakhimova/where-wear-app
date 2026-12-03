@@ -1,4 +1,4 @@
-import { jewelryTypes, pieceTerms } from './garment-terms.js';
+import { accessoryTerms, jewelryTypes, pieceTerms } from './garment-terms.js';
 import { colorOptions } from './wardrobe.js';
 
 export const lookCategories = [...pieceTerms.map(({ en }) => en), 'other'];
@@ -14,6 +14,12 @@ export function isSoftColor(category, color) {
 
 export function hasSoftColor({ categories, colors }) {
   return colors.some((color) => categories.some((category) => isSoftColor(category, color)));
+}
+
+/** Accessories and outerwear are recognized by their details, other clothing by its cut. */
+export function detailKind(categories) {
+  if (categories.some((category) => accessoryTerms.some(({ en }) => en === category))) return 'accessory';
+  return categories.some((category) => ['jacket', 'coat'].includes(category)) ? 'outerwear' : null;
 }
 
 /** Drops the catch-all jewelry type next to a specific one, where it would accept any jewelry. */

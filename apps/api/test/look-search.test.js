@@ -134,7 +134,7 @@ test('uncertain colors keep similar listings', async () => {
 
 test('accessory details lead while generic titles follow', () => {
   const traits = [{ trait: 'pearl', group: 'pearl', terms: ['перлин'] }];
-  const ranked = rankByTraits([{ title: 'СЕРЕЖКИ ЖІНОЧІ' }, { title: 'Сережки з перлинами' }], traits, [], true);
+  const ranked = rankByTraits([{ title: 'СЕРЕЖКИ ЖІНОЧІ' }, { title: 'Сережки з перлинами' }], traits, [], 'accessory');
   assert.deepEqual(ranked.map(({ title, styleMatch }) => [title, styleMatch]), [['Сережки з перлинами', true], ['СЕРЕЖКИ ЖІНОЧІ', undefined]]);
 });
 
@@ -144,4 +144,30 @@ test('a thin search falls back to the simpler localized query', async () => {
     searchPublicWeb: async ({ query }) => { queries.push(query); return { checked: true, products: [] }; }
   }), { localize: async () => ({ queries: ['detailed'], simpler: 'simple', traits: [], avoid: [] }) })(lookSearchInput(body));
   assert.deepEqual(queries, ['detailed', 'simple']);
+});
+
+test('a color alone does not make an accessory similar, and unrelated ones drop out', async () => {
+  const listings = [...Array.from({ length: 6 }, (_, index) => ({ title: `Сережки з перлинами ${index}` })), { title: 'Золоті сережки' }];
+  const search = createLookSearch(async () => ({ ...emptyResult, unconfirmed: listings }), { localize: async () => ({
+    queries: ['q'], simpler: 's', avoid: [],
+    traits: [{ trait: 'gold', group: 'color', terms: ['золот'] }, { trait: 'pearl', group: 'pearl', terms: ['перлин'] }]
+  }) });
+  const earrings = { name: 'Earrings', categories: ['earrings'], colors: ['gold'], details: ['pearl'] };
+  const result = await search(lookSearchInput({ ...body, piece: earrings, size: undefined }));
+  assert.equal(result.unconfirmed.length, 6);
+  assert.ok(result.unconfirmed.every(({ styleScore }) => styleScore === 2));
+});
+
+test('bombers and puffers count as jackets, and tops keep their ranking', () => {
+  const jacket = pieceTerms.find(({ en }) => en === 'jacket');
+  assert.equal(indexedGarmentMatches('Темно-синій бомбер з капюшоном', jacket, jacket.uk), true);
+  const [top] = rankByTraits([{ title: 'Топ fitted' }], [{ trait: 'fitted', group: 'cut', terms: [] }]);
+  assert.deepEqual(top, { title: 'Топ fitted', matchedTraits: ['fitted'], styleMatch: true });
+});
+
+test('accessory traits match other word forms but not the item name alone', () => {
+  const earrings = pieceTerms.find(({ en }) => en === 'earrings').pattern;
+  const traits = [{ trait: 'pearl', group: 'pearl', terms: ['перлина', 'перлові сережки'] }, { trait: 'small hoop', group: 'small hoop', terms: ['маленькі кільця'] }];
+  const ranked = rankByTraits([{ title: 'Сережки жіночі' }, { title: 'Сережки-кільця з перлами' }], traits, [], 'accessory', [earrings]);
+  assert.deepEqual(ranked.map(({ styleScore }) => styleScore), [4, 0]);
 });

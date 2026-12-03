@@ -40,6 +40,8 @@ export function appearanceMatch(appearance, title, description) {
 // Pieces that can mention another accessory, as in "bag with a chain" or "earrings with pendants".
 const competingTerms = [...garmentTerms, ...accessoryTerms.filter(({ en }) => en === 'bag' || jewelryTypes.includes(en))];
 
+const jacketNames = word('bombers?|puffers?|бомбер\\p{L}*|пуховик\\p{L}*|дублянк\\p{L}*|косух\\p{L}*');
+
 export function indexedGarmentMatches(title, terms, aliases) {
   if (!terms.pattern) return true;
   const text = title.replace(/(?<=\p{L})[-–](?=\p{L})/gu, ' ');
@@ -54,6 +56,6 @@ export function indexedGarmentMatches(title, terms, aliases) {
       return garment >= 0 && garment < position;
     });
   }
-  if (terms.pattern.test(garmentTitle)) return true;
+  if (terms.pattern.test(garmentTitle) || (terms.en === 'jacket' && jacketNames.test(garmentTitle))) return true;
   return aliases.some((alias) => phrase(alias).test(garmentTitle));
 }

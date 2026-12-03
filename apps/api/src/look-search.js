@@ -1,6 +1,6 @@
 import { localizePiece, pieceTraits } from '../../../packages/ai/src/look.js';
-import { hasSoftColor, lookCategories, lookColors, maxOptions, pieceVariants, specificCategories } from '../../../packages/ai/src/look-terms.js';
-import { accessoryTerms } from '../../../packages/ai/src/garment-terms.js';
+import { detailKind, hasSoftColor, lookCategories, lookColors, maxOptions, pieceVariants, specificCategories } from '../../../packages/ai/src/look-terms.js';
+import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
 import { pieceSearchText } from './live-search.js';
 import { createSearchSnapshots } from './search-snapshot.js';
 import { InputError, isNonblank, validateSearch } from './validation.js';
@@ -55,17 +55,41 @@ export function lookSearchInput(body) {
   return { piece, search };
 }
 
+// Details and cut weigh 2. A color alone, such as gold earrings, does not make a listing similar.
+const detailWeights = { color: 1, pattern: 1 };
+
+const words = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const stem = (word) => word.length > 4 ? word.slice(0, Math.max(4, word.length - 3)) : word;
+
+/** Accepts other word forms of a term, as in "перлина" and "перлами". An adjective before a noun is optional. */
+function namesTerm(textWords, term, pieceWords) {
+  const wanted = words(term).filter((word) => word.length > 2 && !pieceWords.some((pattern) => pattern.test(word)));
+  const needed = wanted.length === 2 ? wanted.slice(1) : wanted;
+  return needed.length > 0 && needed.every((word) => textWords.some((found) => found.startsWith(stem(word))));
+}
+
 /** Orders listings within a match group by the piece's traits their published text names. The cut counts double and a contrary cut ranks last. */
-export function rankByTraits(listings, traits, avoid = [], accessory = false) {
+export function rankByTraits(listings, traits, avoid = [], kind = null, pieceWords = []) {
   return listings.map((listing) => {
     const text = [listing.title, ...(listing.styleTags ?? []), ...(listing.features ?? []), ...(listing.colors ?? [])].join('\n').toLowerCase();
-    const matched = traits.filter(({ trait, terms }) => [trait, ...terms].some((term) => text.includes(term)));
+    const textWords = kind && words(text);
+    const matched = traits.filter(({ trait, terms }) => [trait, ...terms].some((term) =>
+      kind ? namesTerm(textWords, term, pieceWords) : text.includes(term)));
+    // Looser word forms only order the cards. The card names a trait when the listing states it.
+    const stated = kind ? matched.filter(({ trait, terms }) => [trait, ...terms].some((term) => words(term).length > 0 &&
+      words(term).every((word) => textWords.some((found) => found.startsWith(stem(word)))) &&
+      words(term).length >= Math.min(2, words(trait).length))) : matched;
     const groups = new Set(matched.map(({ group }) => group));
-    const contrary = !groups.has('cut') && avoid.some((term) => listing.title.toLowerCase().includes(term));
+    // Shop names after a separator, such as "Jeans Hit", do not describe a jacket.
+    const title = listing.title.toLowerCase();
+    const describedTitle = kind === 'outerwear' ? title.split(/\s[-–—|]\s/u)[0] : title;
+    const contrary = (kind === 'outerwear' || !groups.has('cut')) && avoid.some((term) => describedTitle.includes(term));
+    const styleScore = [...groups].reduce((sum, group) => sum + (detailWeights[group] ?? 2), 0);
+    const styled = kind ? styleScore >= 2 : groups.has('cut');
     return {
-      listing: { ...listing, ...(matched.length && { matchedTraits: matched.map(({ trait }) => trait) }),
-        ...((accessory ? groups.size > 0 : groups.has('cut')) && { styleMatch: true }), ...(contrary && { styleMatch: false }) },
-      score: groups.size + Number(groups.has('cut')), contrary
+      listing: { ...listing, ...(stated.length && { matchedTraits: stated.map(({ trait }) => trait) }),
+        ...(kind && { styleScore }), ...(styled && { styleMatch: true }), ...(contrary && { styleMatch: false }) },
+      score: kind ? styleScore : groups.size + Number(groups.has('cut')), contrary
     };
   }).sort((a, b) => a.contrary - b.contrary || b.score - a.score).map(({ listing }) => listing);
 }
@@ -96,13 +120,17 @@ export function createLookSearch(searchLive, { localize = localizePiece } = {}) 
     const { queries: [searchText, ...alternateSearchTexts], simpler, traits, avoid } = await describe(input);
     const result = await searchLive({ ...input.search, searchText, alternateSearchTexts, keepSimilar: true,
       ...(simpler && { fallbackSearchText: simpler }) });
-    // An accessory is defined by its details rather than a cut.
-    const accessory = input.piece.categories.some((category) => accessoryTerms.some(({ en }) => en === category));
+    const kind = detailKind(input.piece.categories);
+    const counted = kind ? traits.filter(({ trait }) => trait !== 'solid') : traits;
+    const pieceWords = pieceTerms.filter(({ en }) => input.piece.categories.includes(en)).map(({ pattern }) => pattern);
+    const groups = Object.fromEntries(['discovery', 'unconfirmed', 'similar'].map((key) =>
+      [key, rankByTraits(result[key] ?? [], counted, avoid, kind, pieceWords)]));
+    // With enough accessories that show the described details, leave out the ones that show none.
+    if (kind === 'accessory' && Object.values(groups).flat().filter(({ styleMatch }) => styleMatch).length >= 6) {
+      for (const key of Object.keys(groups)) groups[key] = groups[key].filter(({ styleMatch }) => styleMatch);
+    }
     return {
-      ...result, searchText, alternateSearchTexts,
-      discovery: rankByTraits(result.discovery, traits, avoid, accessory),
-      unconfirmed: rankByTraits(result.unconfirmed ?? [], traits, avoid, accessory),
-      similar: rankByTraits(result.similar ?? [], traits, avoid, accessory)
+      ...result, searchText, alternateSearchTexts, ...groups
     };
   };
 }

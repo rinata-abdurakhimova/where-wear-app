@@ -46,3 +46,24 @@ test('uncertain properties become variants that use every option', () => {
   for (const key of ['category', 'color', 'cut', 'pattern']) assert.equal(new Set(all.map((variant) => variant[key])).size, 2);
   assert.equal(pieceVariants({ categories: ['bag'], colors: [], cuts: [], patterns: [] }).length, 1);
 });
+
+test('outerwear linings and cropped jackets do not become second options', async () => {
+  const { pieces } = await detectLook(sampleReference(), async () => ({ pieces: [
+    { name: 'Jacket', categories: ['jacket', 'coat'], cuts: ['cropped', 'oversized'], patterns: ['solid', 'animal print'] },
+    { name: 'Top', categories: ['top', 'blouse'], patterns: ['solid', 'ribbed'] }
+  ] }));
+  assert.deepEqual(pieces.map(({ categories, patterns }) => [categories, patterns]),
+    [[['jacket'], ['solid']], [['top', 'blouse'], ['solid', 'ribbed']]]);
+});
+
+test('detail guidance is added only for accessories and outerwear', async () => {
+  const instructionsFor = async (category) => {
+    let sent;
+    await localizePiece({ country: 'UA', piece: { name: 'Piece', categories: [category], colors: [], cuts: [], patterns: [], details: [] } },
+      async ({ instructions }) => { sent = instructions; return { queries: ['q'], simpler: '', traits: [], avoid: [] }; });
+    return sent;
+  };
+  const top = await instructionsFor('top');
+  assert.equal(await instructionsFor('jeans'), top);
+  for (const category of ['earrings', 'jacket']) assert.ok((await instructionsFor(category)).startsWith(top + '\n'));
+});

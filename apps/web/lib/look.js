@@ -104,8 +104,8 @@ export async function correctDarkColors(pieces, photo) {
 
 /** Shows listings that name the wanted cut or accessory details first and clearly different cuts last, keeping the order otherwise. */
 export function styleFirst(cards) {
-  const rank = ({ listing, match }) => listing.styleMatch === false ? 3 : match === 'similar' ? 2 : listing.styleMatch ? 0 : 1;
-  return [...cards].sort((a, b) => rank(a) - rank(b));
+  const rank = ({ listing, match }) => listing.styleMatch === false ? 3 : match === 'similar' ? (listing.styleScore >= 4 ? 0.5 : 2) : listing.styleMatch ? 0 : 1;
+  return [...cards].sort((a, b) => rank(a) - rank(b) || (b.listing.styleScore ?? 0) - (a.listing.styleScore ?? 0));
 }
 
 export async function runLimited(tasks, limit) {
