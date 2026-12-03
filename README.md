@@ -14,6 +14,8 @@ npm run dev
 
 The command starts the web app and live API together and installs missing dependencies. Open [WhereWear](http://localhost:3001) once the terminal reports that it is ready. The API reads `SERPER_API_KEY` from `apps/api/.env`. The local photo model downloads on the first photo review if it is missing. Press Ctrl+C to stop the processes started by this terminal.
 
+For a hosted demo, follow the [Render Free deployment guide](docs/deploy-render.md).
+
 ## Start here
 
 - Read the [hackathon brief](docs/hackathon-brief.md) for the MVP, demo, judging criteria, and submission checklist.

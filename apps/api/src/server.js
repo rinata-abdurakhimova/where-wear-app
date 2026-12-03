@@ -21,6 +21,7 @@ const useLiveCatalog = useGemini || process.argv.includes('--live') || process.a
 loadOptionalEnv();
 if (useLiveCatalog) loadOptionalEnv(new URL('../../../packages/ai/.env', import.meta.url));
 const port = Number(process.env.PORT ?? 3000);
+const host = process.env.HOST ?? '127.0.0.1';
 
 if (useGemini && !process.env.GEMINI_API_KEY?.trim()) {
   throw new Error('Set GEMINI_API_KEY in the API environment or in packages/ai/.env to use Gemini.');
@@ -99,8 +100,8 @@ const app = createApp({
   searchLook: searchLive && createLookSearch(searchLive, geminiReady ? {} : { localize: null })
 });
 
-app.listen(port, '127.0.0.1', () => {
-  console.log(`WhereWear API listening at http://127.0.0.1:${port} (${useLiveCatalog ? 'live retailer search' : 'demo catalog'})`);
+app.listen(port, host, () => {
+  console.log(`WhereWear API listening at http://${host}:${port} (${useLiveCatalog ? 'live retailer search' : 'demo catalog'})`);
   if (useLiveCatalog) {
     console.log(geminiReady ? 'Shop the Look: photo detection enabled.' : 'Shop the Look: set GEMINI_API_KEY to detect pieces in photos.');
     console.log(searchPublicWeb ? 'Public web search: Google via Serper.' : 'Public web search: set SERPER_API_KEY to enable Google results.');
