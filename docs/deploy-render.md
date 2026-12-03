@@ -28,6 +28,8 @@ On `wherewear-api`, open **Environment** and add the keys for the features you w
 
 The Blueprint starts the API in live mode. The site can open and the health check can pass before you add credentials. Add the Serper key before testing Google-backed retailer results. [Serper](https://serper.dev/) · [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
+If an existing API deploy fails in `onnxruntime-node/script/install.js`, add `ONNXRUNTIME_NODE_INSTALL_CUDA` with the value `skip` to `wherewear-api` and choose **Save, rebuild, and deploy**. This skips the optional GPU download and leaves the bundled CPU runtime available. The Blueprint includes this setting for new deploys.
+
 ## 3. Enable accounts, favorites, and wardrobe
 
 1. In your Supabase project, run the [account migration](../supabase/migrations/20261202000000_wardrobe_accounts.sql) in the SQL Editor if it has not already been applied.
