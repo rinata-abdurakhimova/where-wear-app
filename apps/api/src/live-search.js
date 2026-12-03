@@ -2,7 +2,7 @@ import { colors, fibers } from '../../../packages/ai/src/catalog-terms.js';
 import { listedMaterial, localizedSearchFiber, normalizeCatalogSize } from './catalog-criteria.js';
 import { catalogRetailers, defaultCatalogRetailers } from './catalog-retailers.js';
 import { interpretCatalogText } from './interpret-catalog.js';
-import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { garmentTerms, pieceTerms } from '../../../packages/ai/src/garment-terms.js';
 import { listingStyleTags } from '../../../packages/ai/src/wardrobe.js';
 import { catalogProductFacts, enrichProductPages, indexedProductDetails } from './indexed-product-details.js';
 import { audienceKeyword, listingAudience } from './listing-audience.js';
@@ -14,7 +14,8 @@ import { readRetailerJson, retailerAddress, retailerDomain, retailerWebsite, Ret
 
 function keywords(query, preferences, selectedGarment) {
   const description = query || preferences.join(' ');
-  const garment = garmentTerms.find(({ en, pattern }) => selectedGarment ? en === selectedGarment : pattern.test(description));
+  const garment = selectedGarment ? pieceTerms.find(({ en }) => en === selectedGarment)
+    : garmentTerms.find(({ pattern }) => pattern.test(description));
   if (garment) return garment;
   const phrase = description.trim().slice(0, 120);
   return phrase ? { en: phrase, uk: [phrase] } : { en: 'clothing', uk: ['одяг'], allGarments: true };
@@ -37,8 +38,9 @@ const ukrainianColors = {
   grey: 'сірі', black: 'чорні', white: 'білі', beige: 'бежеві', green: 'зелені',
   brown: 'коричневі', pink: 'рожеві', yellow: 'жовті', orange: 'помаранчеві', purple: 'фіолетові'
 };
-const pluralGarments = new Set(['jeans', 'trousers', 'shorts']);
-const feminineGarments = new Set(['t-shirt', 'shirt', 'blouse', 'dress', 'skirt', 'jacket']);
+const pluralGarments = new Set(['jeans', 'trousers', 'shorts', 'sneakers', 'boots', 'sandals', 'shoes', 'jewelry', 'earrings',
+  'gloves', 'sunglasses', 'tights']);
+const feminineGarments = new Set(['t-shirt', 'shirt', 'blouse', 'dress', 'skirt', 'jacket', 'bag', 'hat']);
 
 function ukrainianColor(color, garment) {
   if (!Object.hasOwn(ukrainianColors, color)) return color;
@@ -186,7 +188,7 @@ function evaluateSingleListing({ title, description, audience, inStock, sizes, u
   const maximum = price?.startingAt ? price.maxAmount : price?.amount;
   const checks = {
     ...(branchGarment && { garment: indexedGarmentMatches(title ?? '',
-      garmentTerms.find(({ en }) => en === branchGarment), []) }),
+      pieceTerms.find(({ en }) => en === branchGarment), []) }),
     stock: stale ? null : inStock ?? null,
     delivery: shipsToMarket ?? null,
     size: !size || (sizeUnavailable ? false : listingSizes.includes(size) ? true
@@ -438,6 +440,12 @@ function broaderPublicSearch(terms, country, requirements, original, { useFallba
     ? ({ sleeveless: 'без рукавів', 'short sleeves': 'короткий рукав', 'long sleeves': 'довгий рукав' })[feature] ?? feature : feature)].filter(Boolean).join(' ');
 }
 
+export function pieceSearchText(name, country, requirements, details = []) {
+  const terms = keywords(name, [], requirements.garment);
+  const named = [audienceKeyword(requirements.audience, country), requirements.color, name].filter(Boolean).join(' ');
+  return [broaderPublicSearch(terms, country, requirements, named), ...details].join(' ');
+}
+
 const indexedUrl = (product) => product.retailerUrl ?? product.url;
 
 function mergePageProduct(previous, product) {
@@ -457,7 +465,8 @@ function mergePageProduct(previous, product) {
 }
 
 export async function searchLiveRetailers({
-  query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount
+  query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount,
+  searchText, alternateSearchTexts = [], fallbackSearchText, keepSimilar = false
 },
   { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage, verifyRefinementPhotos, minimumMatches = 1 } = {}) {
   const typed = interpretCatalogText(query, currency);
@@ -479,7 +488,8 @@ export async function searchLiveRetailers({
     reviewedRequirements.alternatives?.some(({ sleeve }) => sleeve === 'sleeveless');
   const sleeveTopSearch = allowsSleeveless &&
     (['t-shirt', 'shirt', 'blouse', 'top'].includes(terms.en) || !terms.pattern);
-  const publicQuery = refined ? query : describePublicSearch(query, terms, preferences, country, currency, typed.requirements, reviewedRequirements);
+  const publicQuery = searchText ?? (refined ? query
+    : describePublicSearch(query, terms, preferences, country, currency, typed.requirements, reviewedRequirements));
   const onlySelected = source === 'favorites';
   const searchIndex = (query, targetSelected = false, nextPage, filters = reviewedRequirements) => searchPublicWeb({
     query, country, retailers, onlySelected, targetSelected, requirements: filters, currency, nextPage
@@ -573,7 +583,7 @@ export async function searchLiveRetailers({
     ({ UA: 'топ без рукавів', DE: 'ärmelloses Top', PL: 'top bez rękawów' })[country] ?? 'sleeveless tank top',
     ...(reviewedRequirements.features ?? []).filter((feature) => feature !== 'sleeveless'),
   ].filter(Boolean).join(' ');
-  const broaderQuery = refined ? sleeveQuery || publicQuery : broaderPublicSearch(terms, country, reviewedRequirements, publicQuery);
+  const broaderQuery = fallbackSearchText ?? (refined ? sleeveQuery || publicQuery : broaderPublicSearch(terms, country, reviewedRequirements, publicQuery));
   const targetSelected = onlySelected && retailers.length > 1;
   const target = targetCount ?? minimumMatches;
   const buyTerm = { UA: 'купити', DE: 'kaufen', PL: 'kup' }[country] ?? 'buy';
@@ -583,7 +593,13 @@ export async function searchLiveRetailers({
     ? [broaderQuery, `${fabric.minPercent}%`, localizedSearchFiber(fabric.fiber, country)].join(' ') : null;
   const alternateQuery = fiberQuery && fiberQuery.toLowerCase() !== publicQuery.toLowerCase() ? fiberQuery
     : minimumMatches > 1 && sameQuery && !targetSelected ? `${broaderQuery} ${buyTerm}` : broaderQuery;
-  if (indexed && reviewedRequirements.alternatives?.length) {
+  if (indexed && alternateSearchTexts.length) {
+    const results = await Promise.all(alternateSearchTexts.map((text) => searchIndex(text, targetSelected)));
+    results.forEach((result, index) => addIndexPage(result, alternateSearchTexts[index], targetSelected));
+    if (countMatches() < Math.min(minimumMatches, target) && broaderQuery.toLowerCase() !== publicQuery.toLowerCase()) {
+      addIndexPage(await searchIndex(broaderQuery, targetSelected), broaderQuery, targetSelected);
+    }
+  } else if (indexed && reviewedRequirements.alternatives?.length) {
     const variants = new Map(reviewedRequirements.alternatives.map((option) => {
       const branch = alternativeRequirements(reviewedRequirements, option);
       const branchTerms = option.garment ? keywords(query, preferences, option.garment) : terms;
@@ -597,7 +613,7 @@ export async function searchLiveRetailers({
     const results = await Promise.all(queries.map(([variant, branch]) => searchIndex(variant, targetSelected, undefined, branch)));
     results.forEach((result, index) => addIndexPage(result, queries[index][0], targetSelected));
   } else if (indexed && (targetSelected || alternateQuery.toLowerCase() !== publicQuery.toLowerCase()) &&
-      countMatches() < Math.min(minimumMatches, target)) {
+      countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target))) {
     addIndexPage(await searchIndex(alternateQuery, targetSelected), alternateQuery, targetSelected);
   }
   let additionalPages = 0;
@@ -636,7 +652,7 @@ export async function searchLiveRetailers({
   const indexedDelivery = (listing) => Number(Boolean(listing.indexedSource) && hasDelivery(listing) === 1);
   const missingIndexedFabric = (listing) => Number(Boolean(listing.indexedSource) && listing.unconfirmedFields.includes('fabric'));
   const textureRank = (a, b) => (b.texture ?? 0) - (a.texture ?? 0);
-  const hasAlternatives = Boolean(reviewedRequirements.alternatives?.length);
+  const hasAlternatives = Boolean(reviewedRequirements.alternatives?.length) && !keepSimilar;
   const possibleMatches = unconfirmed.filter(hasAlternatives && !refined
     ? (listing) => !listing.incompleteDetails
     : isPossibleMatch)

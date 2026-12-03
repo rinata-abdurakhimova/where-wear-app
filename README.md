@@ -35,17 +35,19 @@ Set up [Supabase for the web app](apps/web/README.md#configure-accounts) to enab
 
 In search, enable **Use my wardrobe and style preferences** to bring style matches and pieces that pair with your wardrobe higher in the results. Each result keeps its original match group. You can turn the option on and off for the current search.
 
-## Planned features
-
-### Shop the Look
+## Shop the Look
 
 Upload a single photo of an outfit. WhereWear identifies the visible clothing items and accessories, then searches for similar products for each piece separately.
 
 For example, if the photo shows a blouse, a skirt, a coat, and a scarf, the results are grouped into four expandable sections: **Blouse**, **Skirt**, **Coat**, and **Scarf**. Open any section to browse alternatives that match the piece's visible color, cut, pattern, and details. Each result includes a link to the shop and shows the price, size availability, and delivery information when available.
 
-Before searching, you can review the detected pieces, remove anything you already own, and correct the description of a piece if it was misidentified. For example, keep the search for the coat and skirt, skip the scarf, and clarify that the blouse has a bow collar.
+Before searching, you can review the detected pieces, remove anything you already own, and correct the description of a piece if it was misidentified. For example, keep the search for the coat and skirt, skip the scarf, and clarify that the blouse has a bow collar. When the photo leaves two readings of a type, color, cut or pattern, such as navy or black jeans with a baggy or straight cut, both are filled in and the search accepts either.
 
 Each section is independent. You can browse several alternatives for the coat while keeping the blouse or skirt you already picked.
+
+Open **Shop the Look** from the header. Put `GEMINI_API_KEY` in `packages/ai/.env` to detect pieces in a photo and `SERPER_API_KEY` in `apps/api/.env` to search the web, then run `npm run dev`. Without a Gemini key you can add pieces yourself. The outfit photo goes to Google Gemini for detection and WhereWear does not store it.
+
+## Planned features
 
 ### Price Comparison While Browsing
 

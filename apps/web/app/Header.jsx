@@ -21,6 +21,9 @@ export default function Header() {
           <Link href="/search" className={styles.link} aria-current={pathname === '/search' ? 'page' : undefined}>
             Search catalog
           </Link>
+          <Link href="/look" className={styles.link} aria-current={pathname === '/look' ? 'page' : undefined}>
+            Shop the Look
+          </Link>
           <div className={styles.accountLinks}>
             <Link href="/favorites" className={styles.link}
               aria-current={pathname === '/favorites' ? 'page' : undefined}>My favorites</Link>

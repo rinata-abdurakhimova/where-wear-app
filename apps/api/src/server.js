@@ -5,6 +5,8 @@ import { createApp } from './app.js';
 import { createFeedCatalogReader, readFeedSettings } from './feed-store.js';
 import { applyPhotoReview, interpretCatalog, interpretCatalogText } from './interpret-catalog.js';
 import { searchLiveRetailers } from './live-search.js';
+import { detectLook } from '../../../packages/ai/src/look.js';
+import { createLookSearch } from './look-search.js';
 import { loadOptionalEnv } from './local-env.js';
 import { createPublicSearch } from './public-search.js';
 import { readIndexedProductPage } from './indexed-product-details.js';
@@ -56,6 +58,12 @@ async function interpretWithGemini({ query, currency, reference }) {
   }
 }
 
+const geminiReady = Boolean(process.env.GEMINI_API_KEY?.trim());
+const searchLive = useLiveCatalog ? createSearchSnapshots((request) => searchLiveRetailers(request, {
+  loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage,
+  verifyRefinementPhotos, minimumMatches: 6
+})) : undefined;
+
 async function interpretLive({ query, currency = 'UAH', reference }) {
   if (query && /(?:^|[^\p{L}])(?:and|or|either|both|або|чи|і|та|й)(?=[^\p{L}]|$)/iu.test(query) &&
       process.env.GEMINI_API_KEY?.trim()) {
@@ -86,15 +94,15 @@ const app = createApp({
   wardrobeReview: reviewWardrobePhoto,
   wardrobeReviewSecret: process.env.WARDROBE_REVIEW_SECRET,
   interpretQuery: useLiveCatalog ? interpretLive : undefined,
-  searchLive: useLiveCatalog ? createSearchSnapshots((request) => searchLiveRetailers(request, {
-    loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage,
-    verifyRefinementPhotos, minimumMatches: 6
-  })) : undefined
+  searchLive,
+  detectLook: geminiReady ? detectLook : undefined,
+  searchLook: searchLive && createLookSearch(searchLive, geminiReady ? {} : { localize: null })
 });
 
 app.listen(port, '127.0.0.1', () => {
   console.log(`WhereWear API listening at http://127.0.0.1:${port} (${useLiveCatalog ? 'live retailer search' : 'demo catalog'})`);
   if (useLiveCatalog) {
+    console.log(geminiReady ? 'Shop the Look: photo detection enabled.' : 'Shop the Look: set GEMINI_API_KEY to detect pieces in photos.');
     console.log(searchPublicWeb ? 'Public web search: Google via Serper.' : 'Public web search: set SERPER_API_KEY to enable Google results.');
   }
 });

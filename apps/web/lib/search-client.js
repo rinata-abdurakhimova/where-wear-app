@@ -41,6 +41,21 @@ export function searchMatches(payload, { signal } = {}) {
   });
 }
 
+export function detectLook(photo, { signal } = {}) {
+  const form = new FormData();
+  form.set('reference', photo);
+  return request('/api/look', { method: 'POST', body: form, signal });
+}
+
+export function searchLookPiece(payload, { signal } = {}) {
+  return request('/api/look/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
 export function refineSearch(payload) {
   return request('/api/refine', {
     method: 'POST',

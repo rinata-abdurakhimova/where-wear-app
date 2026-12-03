@@ -1,4 +1,4 @@
-import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
+import { accessoryTerms, garmentTerms, jewelryTypes } from '../../../packages/ai/src/garment-terms.js';
 
 const appearanceTerms = {
   'knit fabric': ['в’язаний', /knit\p{L}*|ribbed|трикотаж\p{L}*|в[’'ʼ]яз(?:ан|к)\p{L}*|strick\p{L}*|dzianin\p{L}*/iu],
@@ -37,12 +37,25 @@ export function appearanceMatch(appearance, title, description) {
   return term.pattern.test(description) ? 1 : 0;
 }
 
+// Pieces that can mention another accessory, as in "bag with a chain" or "earrings with pendants".
+const competingTerms = [...garmentTerms, ...accessoryTerms.filter(({ en }) => en === 'bag' || jewelryTypes.includes(en))];
+
+const jacketNames = word('bombers?|puffers?|бомбер\\p{L}*|пуховик\\p{L}*|дублянк\\p{L}*|косух\\p{L}*');
+
 export function indexedGarmentMatches(title, terms, aliases) {
   if (!terms.pattern) return true;
   const text = title.replace(/(?<=\p{L})[-–](?=\p{L})/gu, ' ');
   if (terms.en === 'shirt' && garmentTerms.find(({ en }) => en === 't-shirt').pattern.test(text)) return false;
   // Ukrainian denim adjectives often modify a different garment, such as a denim jacket.
   const garmentTitle = text.replace(/(?:^|[^\p{L}])джинсов\p{L}*/giu, ' ');
-  if (terms.pattern.test(garmentTitle)) return true;
+  if (accessoryTerms.includes(terms)) {
+    // "Coat with a belt" is a coat. "Top" is skipped because it also describes bags, as in "top handle".
+    const position = garmentTitle.search(terms.pattern);
+    return position >= 0 && !competingTerms.some(({ en, pattern }) => {
+      const garment = en === 'top' || en === terms.en ? -1 : garmentTitle.search(pattern);
+      return garment >= 0 && garment < position;
+    });
+  }
+  if (terms.pattern.test(garmentTitle) || (terms.en === 'jacket' && jacketNames.test(garmentTitle))) return true;
   return aliases.some((alias) => phrase(alias).test(garmentTitle));
 }

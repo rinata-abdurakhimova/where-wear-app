@@ -3,6 +3,7 @@ import multer from 'multer';
 import { timingSafeEqual } from 'node:crypto';
 import { interpretFixture } from './interpret-fixture.js';
 import { searchCatalog } from './search.js';
+import { lookSearchInput } from './look-search.js';
 import { refinementInput } from './refine-search.js';
 import { InputError, isNonblank, shoppingCurrencies, validateCountry, validateSearch } from './validation.js';
 
@@ -54,7 +55,8 @@ function interpretationInput({ body, file }) {
   };
 }
 
-export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, refineLive, wardrobeReview, wardrobeReviewSecret }) {
+export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, refineLive, wardrobeReview, wardrobeReviewSecret,
+  detectLook, searchLook }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -115,6 +117,40 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
       } catch {
         return response.status(503).json({ error: {
           code: 'REFINEMENT_UNAVAILABLE', message: 'Could not refine this search. Try again shortly.'
+        } });
+      }
+    });
+  }
+
+  if (searchLook) {
+    app.post('/api/look', parseInterpretation, async (request, response) => {
+      const { reference } = interpretationInput(request);
+      if (!reference) throw new InputError(photoError);
+      response.set('Cache-Control', 'no-store');
+      if (!detectLook) {
+        return response.status(503).json({ error: {
+          code: 'LOOK_UNAVAILABLE', message: 'Set GEMINI_API_KEY to detect pieces in a photo. You can still add pieces yourself.'
+        } });
+      }
+      try {
+        return response.json(await detectLook(reference));
+      } catch (error) {
+        // Provider messages contain no photo data.
+        console.warn('Look detection failed:', error.name === 'InterpretationUnavailableError' ? error.message : error.name);
+        return response.status(503).json({ error: {
+          code: 'LOOK_UNAVAILABLE', message: 'Could not review this photo. Try again, or add the pieces yourself.'
+        } });
+      }
+    });
+
+    app.post('/api/look/search', express.json(), async (request, response) => {
+      const input = lookSearchInput(request.body);
+      response.set('Cache-Control', 'no-store');
+      try {
+        return response.json(await searchLook(input));
+      } catch {
+        return response.status(503).json({ error: {
+          code: 'LIVE_SEARCH_UNAVAILABLE', message: 'Live retailer search is unavailable. Try again shortly.'
         } });
       }
     });
