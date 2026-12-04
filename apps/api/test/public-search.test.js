@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { searchLiveRetailers } from '../src/live-search.js';
 import { createPublicSearch } from '../src/public-search.js';
 import { readProductMarkup } from '../src/indexed-product-details.js';
-import { policyDelivery } from '../src/delivery-evidence.js';
+import { offerDelivery, policyDelivery } from '../src/delivery-evidence.js';
 import { createSearchSnapshots } from '../src/search-snapshot.js';
 import { validateSearch } from '../src/validation.js';
 
@@ -11,6 +11,28 @@ const request = {
   country: 'UA', currency: 'UAH', query: 'чорні джинси з блискітками', requirements: { maxPriceMinor: 200000 },
   preferences: [], favoriteWebsites: ['https://answear.ua', 'https://rozetka.com.ua']
 };
+
+test('live search forwards a new destination and verifies only explicitly listed delivery', async () => {
+  const locales = [];
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    fetchResults: async (url, options) => {
+      locales.push(JSON.parse(options.body).gl);
+      return Response.json(url.endsWith('/shopping') ? { shopping: [] } : { organic: [] });
+    },
+  });
+  const input = { country: 'CA', currency: 'USD', query: 'blue jeans', requirements: {}, preferences: [] };
+  const result = await searchLiveRetailers(validateSearch(input, [], { live: true }), { searchPublicWeb });
+  assert.equal(result.country, 'CA');
+  assert.ok(locales.length);
+  assert.ok(locales.every((locale) => locale === 'ca'));
+  assert.throws(() => validateSearch(input, []), /don’t cover this destination/);
+  assert.throws(() => validateSearch({ ...input, country: 'ZZ' }, [], { live: true }), /don’t cover this destination/);
+
+  const offer = { shippingDetails: { shippingDestination: { addressCountry: 'Canada' } } };
+  const url = 'https://shop.example.com/product/jeans';
+  assert.equal(offerDelivery([offer], 'CA', url, (value) => value)?.status, 'confirmed');
+  assert.equal(offerDelivery([offer], 'JP', url, (value) => value), null);
+});
 
 test('Google results yield usable product links without an imported feed', async () => {
   const calls = [];

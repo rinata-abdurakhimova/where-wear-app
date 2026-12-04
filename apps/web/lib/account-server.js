@@ -2,7 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import sharp from 'sharp';
 import { categories, colorOptions, cutsFor, measurementFields, patternOptions } from '../../../packages/ai/src/wardrobe.js';
-import { countries, currencies, departments, readBudget, readStoreUrl, storeDomain } from './account-fields.js';
+import { isCountryCode } from '../../../packages/geo/countries.js';
+import { currencies, departments, readBudget, readStoreUrl, storeDomain } from './account-fields.js';
 
 export class AccountInputError extends Error {}
 
@@ -34,7 +35,7 @@ function stringList(value, maximum) {
 }
 
 export function validatedProfile(profile) {
-  if (!profile || !countries.some(([code]) => profile.country === code) || !currencies.includes(profile.currency)) {
+  if (!profile || !isCountryCode(profile.country) || !currencies.includes(profile.currency)) {
     throw new AccountInputError('Choose a supported country and currency.');
   }
   const audience = profile.audience ?? '';

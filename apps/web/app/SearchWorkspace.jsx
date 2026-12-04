@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
-import { countries, currencies, defaultProfile, departments, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
+import { countryCode, countryName, currencies, defaultProfile, departments, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
   demoPreferences, demoQuery, demoRequirements, interpretRequest,
   listStores, maxPhotoBytes, photoTypes, refineSearch, searchMatches, unsupportedDestination,
 } from '../lib/search-client';
 import { editableFilters, mergeSearchFilters } from '../lib/search-filters';
+import CountryInput from './CountryInput';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
 
@@ -81,7 +82,8 @@ export default function SearchWorkspace() {
 function SearchForm({ account }) {
   const profile = account.profile ?? defaultProfile;
   const [showDemoExample] = useState(() => !account.profile && !account.storeIds.length && !account.websites.length);
-  const [country, setCountry] = useState(profile.country);
+  const [destination, setDestination] = useState(() => countryName(profile.country));
+  const country = countryCode(destination);
   const [currency, setCurrency] = useState(profile.currency);
   const [query, setQuery] = useState('');
   const [stores, setStores] = useState(null);
@@ -121,8 +123,8 @@ function SearchForm({ account }) {
   const initialMode = useRef(null);
   const live = mode === 'live';
   const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
-  const canReview = supported && stores !== null && Boolean(query.trim() || photo) && !operation;
-  const demoDestinationUnavailable = mode === 'demo' && country !== 'UA';
+  const canReview = supported && Boolean(country) && stores !== null && Boolean(query.trim() || photo) && !operation;
+  const demoDestinationUnavailable = mode === 'demo' && Boolean(country) && country !== 'UA';
   const canPersonalize = Boolean(account.user && (profile.styles.length || profile.colors.length || account.wardrobe.length));
   const orderedResponse = useMemo(() => personalizing && canPersonalize
     ? personalizeResults(response, profile, account.wardrobe) : response,
@@ -178,7 +180,7 @@ function SearchForm({ account }) {
   }, [response, sample]);
 
   function changeCountry(event) {
-    setCountry(event.target.value);
+    setDestination(event.target.value);
     setError('');
     setResponse(null);
     setSample(false);
@@ -274,7 +276,7 @@ function SearchForm({ account }) {
 
   async function findMatches(event) {
     event.preventDefault();
-    if (!supported || !stores || operation) return;
+    if (!supported || !country || !stores || operation) return;
     setError('');
     try {
       if (!live && !storeIds.length) throw new Error('Choose at least one store to search.');
@@ -460,9 +462,8 @@ function SearchForm({ account }) {
             <div className={styles.searchSettings}>
               <label className={styles.field}>
                 <span>Deliver to</span>
-                <select value={country} onChange={changeCountry} aria-describedby={demoDestinationUnavailable ? 'destination-message' : undefined}>
-                  {countries.map(([code, name]) => <option value={code} key={code}>{name}</option>)}
-                </select>
+                <CountryInput value={destination} onChange={changeCountry}
+                  aria-describedby={demoDestinationUnavailable ? 'destination-message' : undefined} />
               </label>
               <label className={styles.field}>
                 <span>Currency</span>

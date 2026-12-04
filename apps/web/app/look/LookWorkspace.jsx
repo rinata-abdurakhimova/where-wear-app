@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Check, ImagePlus, Plus, Shirt, X } from 'lucide-react';
 import { lookCategories, lookColors } from '../../../../packages/ai/src/look-terms';
 import { label } from '../../../../packages/ai/src/wardrobe';
-import { countries, currencies, defaultProfile, departments } from '../../lib/account-fields';
+import { countryCode, countryInputMessage, countryName, currencies, defaultProfile, departments } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { formatPrice } from '../../lib/format';
 import { correctDarkColors, editablePiece, listingKey, lookTotals, pieceRequest, requestKey, runLimited } from '../../lib/look';
 import { detectLook, listStores, maxPhotoBytes, photoTypes, searchLookPiece } from '../../lib/search-client';
+import CountryInput from '../CountryInput';
 import form from '../SearchWorkspace.module.scss';
 import LookSection from './LookSection';
 import styles from './LookWorkspace.module.scss';
@@ -34,7 +35,8 @@ function LookForm({ account }) {
   const profile = account.profile ?? defaultProfile;
   const [mode, setMode] = useState(null);
   const [modeError, setModeError] = useState('');
-  const [country, setCountry] = useState(profile.country);
+  const [destination, setDestination] = useState(() => countryName(profile.country));
+  const country = countryCode(destination);
   const [currency, setCurrency] = useState(profile.currency);
   const [audience, setAudience] = useState(profile.audience ?? '');
   const [onlyFavorites, setOnlyFavorites] = useState(account.websites.length > 0);
@@ -147,6 +149,7 @@ function LookForm({ account }) {
   async function searchPiece(piece, limit = firstCards) {
     let payload;
     try {
+      if (!country) throw new Error(countryInputMessage);
       payload = pieceRequest(piece, settings, limit);
     } catch (failure) {
       updateSection(piece.id, { loading: false, error: failure.message });
@@ -168,7 +171,7 @@ function LookForm({ account }) {
 
   async function searchAll(event) {
     event.preventDefault();
-    if (!live || searching) return;
+    if (!live || !country || searching) return;
     const pending = included.filter((piece) => {
       const section = sections[piece.id];
       return !section?.response || section.key !== currentKey(piece);
@@ -315,9 +318,7 @@ function LookForm({ account }) {
               <div className={styles.settings}>
                 <label className={form.field}>
                   <span>Deliver to</span>
-                  <select value={country} onChange={(event) => setCountry(event.target.value)}>
-                    {countries.map(([code, name]) => <option value={code} key={code}>{name}</option>)}
-                  </select>
+                  <CountryInput value={destination} onChange={(event) => setDestination(event.target.value)} />
                 </label>
                 <label className={form.field}>
                   <span>Currency</span>
