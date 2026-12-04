@@ -43,7 +43,7 @@ function PriceLine({ points }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas.getContext('2d');
-    if (!context || points.length < 2) return;
+    if (!context) return;
 
     function draw() {
       const { width, height } = canvas.getBoundingClientRect();
@@ -80,14 +80,14 @@ function PriceLine({ points }) {
   return <canvas className={styles.line} ref={canvasRef} aria-hidden="true" />;
 }
 
-export default function PriceComparison({ currency, products, resultCardPages, onPageChange, onRemove, resultsHeading }) {
+export default function PriceComparison({ currency, products, resultCardPages, onPageChange, onRemove, onClear, resultsHeading }) {
   if (!products.length) return null;
 
   return <ComparisonPanel currency={currency} products={products} resultCardPages={resultCardPages}
-    onPageChange={onPageChange} onRemove={onRemove} resultsHeading={resultsHeading} />;
+    onPageChange={onPageChange} onRemove={onRemove} onClear={onClear} resultsHeading={resultsHeading} />;
 }
 
-function ComparisonPanel({ currency, products, resultCardPages, onPageChange, onRemove, resultsHeading }) {
+function ComparisonPanel({ currency, products, resultCardPages, onPageChange, onRemove, onClear, resultsHeading }) {
   const [expanded, setExpanded] = useState(false);
   const toggleRef = useRef(null);
 
@@ -113,14 +113,22 @@ function ComparisonPanel({ currency, products, resultCardPages, onPageChange, on
 
   return (
     <section className={styles.chart} aria-labelledby="price-comparison-title">
-      <h3 className={styles.heading}>
-        <button className={styles.toggle} type="button" ref={toggleRef} aria-expanded={expanded}
-          aria-controls="price-comparison-content" onClick={() => setExpanded((open) => !open)}>
-          <span id="price-comparison-title">Price comparison</span>
-          <span className={styles.count}>{products.length} {products.length === 1 ? 'product' : 'products'}</span>
-          <ChevronDown size={18} aria-hidden />
+      <div className={styles.header}>
+        <h3 className={styles.heading}>
+          <button className={styles.toggle} type="button" ref={toggleRef} aria-expanded={expanded}
+            aria-controls="price-comparison-content" onClick={() => setExpanded((open) => !open)}>
+            <span id="price-comparison-title">Price comparison</span>
+            <span className={styles.count}>{products.length} {products.length === 1 ? 'product' : 'products'}</span>
+            <ChevronDown size={18} aria-hidden />
+          </button>
+        </h3>
+        <button type="button" className={styles.clearAll} onClick={(event) => {
+          if (event.detail === 0) resultsHeading.current?.focus();
+          onClear();
+        }}>
+          Clear all
         </button>
-      </h3>
+      </div>
       <div className={styles.content} id="price-comparison-content" hidden={!expanded}>
         {expanded && <ComparisonPlot currency={currency} products={products} resultCardPages={resultCardPages}
           onJumpToCard={jumpToCard} onRemove={removeProduct} />}
@@ -222,7 +230,7 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
               {ticks.map(({ price, y }) => (
                 <span className={styles.gridline} key={price} style={{ top: `${y * 100}%` }} aria-hidden="true" />
               ))}
-              <PriceLine points={points} />
+              {points.length > 1 && <PriceLine points={points} />}
               {points.map(({ product, priceMinor, x, y }) => (
                 <button key={product.id} id={`comparison-point-${product.id}`} className={styles.point} type="button"
                   style={{ left: `${x * 100}%`, top: `${y * 100}%` }} aria-expanded={active?.id === product.id}

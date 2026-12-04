@@ -13,7 +13,13 @@
   box-shadow: 0 3px 12px #481b2914;
 }
 
-.heading { font-size: 0.9rem; }
+.header {
+  display: flex;
+  align-items: center;
+  padding-inline-end: t.$space-1;
+}
+
+.heading { flex: 1; min-width: 0; font-size: 0.9rem; }
 
 .toggle {
   display: flex;
@@ -45,6 +51,19 @@
   font-size: 0.78rem;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.clearAll {
+  @include t.button;
+  flex: none;
+  min-height: 36px;
+  padding: t.$space-1 t.$space-2;
+  background: transparent;
+  color: t.$accent-hover;
+  font-size: 0.78rem;
+  white-space: nowrap;
+
+  &:hover { background: t.$bg-subtle; }
 }
 
 .content { padding: 0 t.$space-4 t.$space-3; }
