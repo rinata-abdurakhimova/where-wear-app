@@ -1,6 +1,8 @@
+export const denimCuts = new Set(['baggy', 'wide leg', 'relaxed fit', 'straight leg', 'skinny', 'slim fit', 'flared', 'tapered']);
+
 const names = {
   sparkle: ['sparkl', 'glitter', 'sequin', 'rhinestone', 'блискіт', 'паєтк', 'пайєтк', 'пайетк', 'блестк', 'блёстк',
-    'страз', 'декоративні камінц', 'декоративними камінц', 'glitzer', 'pailletten', 'strass', 'cekin', 'brokat', 'cyrkoni'],
+    'страз', 'декоративні камінц', 'кристал', 'блискуч', 'діамант', 'crystal', 'diamanté', 'rhinestone embellished', 'декоративними камінц', 'glitzer', 'pailletten', 'strass', 'cekin', 'brokat', 'cyrkoni'],
   glitter: ['glitter', 'блискіт', 'glitzer', 'brokat'],
   sequins: ['sequin', 'паєтк', 'пайєтк', 'pailletten', 'cekin'],
   rhinestones: ['rhinestone', 'страз', 'strass', 'cyrkoni'],
@@ -18,7 +20,7 @@ const refinementEvidence = {
   striped: { yes: /striped|stripes|у смужку|в смужку|смужк\p{L}*|полоск\p{L}*|gestreift|w paski/iu,
     no: /\b(?:plain|solid color|unpatterned)\b|однотон\p{L}*/iu },
   unpatterned: { yes: /\b(?:plain|solid color|unpatterned|no print|without (?:a )?print)\b|однотон\p{L}*|без (?:принт|візерунк)\p{L}*/iu,
-    no: /\b(?:striped|stripes|floral|printed|graphic print|patterned)\b|(?:з|із|с) (?:принт|візерунк)\p{L}*|[ув] смужку/iu },
+    no: /\b(?:striped|stripes|floral|printed|graphic print|patterned)\b|(?:^|[^\p{L}])(?:з|із|с) (?:принт|візерунк)\p{L}*|[ув] смужку/iu },
 };
 
 export function refinementFeatureStatus(text, feature) {

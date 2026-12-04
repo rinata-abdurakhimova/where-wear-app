@@ -6,6 +6,8 @@ import { createFeedCatalogReader, readFeedSettings } from './feed-store.js';
 import { applyPhotoReview, interpretCatalog, interpretCatalogText } from './interpret-catalog.js';
 import { searchLiveRetailers } from './live-search.js';
 import { detectLook } from '../../../packages/ai/src/look.js';
+import { createCatalogSearch, catalogPhotoHints } from './catalog-search-quality.js';
+import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
 import { createLookSearch } from './look-search.js';
 import { loadOptionalEnv } from './local-env.js';
 import { createPublicSearch } from './public-search.js';
@@ -49,7 +51,7 @@ async function interpretWithGemini({ query, currency, reference }) {
       typed.requirements.alternatives = alternatives;
       if (alternatives.some((option) => option.color)) delete typed.requirements.color;
     }
-    return applyPhotoReview(typed, query, reference, reviewGarmentPhotoWithGemini);
+    return applyPhotoReview(typed, query, reference, catalogPhotoReviewer(query, reviewGarmentPhotoWithGemini));
   } catch (error) {
     const reason = error instanceof InterpretationUnavailableError
       ? error.message
@@ -64,6 +66,18 @@ const searchLive = useLiveCatalog ? createSearchSnapshots((request) => searchLiv
   loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage,
   verifyRefinementPhotos, minimumMatches: 6
 })) : undefined;
+
+function catalogPhotoReviewer(query, fallback = reviewGarmentPhoto) {
+  const expected = pieceTerms.find(({ pattern }) => query && pattern.test(query))?.en;
+  return async (reference) => {
+    if (geminiReady) {
+      const look = await detectLook(reference).catch(() => null);
+      const hints = look && catalogPhotoHints(look, expected);
+      if (hints) return hints;
+    }
+    return fallback(reference);
+  };
+}
 
 async function interpretLive({ query, currency = 'UAH', reference }) {
   if (query && /(?:^|[^\p{L}])(?:and|or|either|both|або|чи|і|та|й)(?=[^\p{L}]|$)/iu.test(query) &&
@@ -82,11 +96,11 @@ async function interpretLive({ query, currency = 'UAH', reference }) {
       const warnings = local.warnings.filter((warning) =>
         !(varyingFields.has('size') && warning.startsWith('Choose one size')) &&
         !(varyingFields.has('color') && warning.startsWith('Choose one color')));
-      return applyPhotoReview({ ...local, requirements, warnings }, query, reference, reviewGarmentPhoto);
+      return applyPhotoReview({ ...local, requirements, warnings }, query, reference, catalogPhotoReviewer(query));
     }
-    return applyPhotoReview(local, query, reference, reviewGarmentPhoto);
+    return applyPhotoReview(local, query, reference, catalogPhotoReviewer(query));
   }
-  return useGemini ? interpretWithGemini({ query, currency, reference }) : interpretCatalog({ query, currency, reference });
+  return useGemini ? interpretWithGemini({ query, currency, reference }) : interpretCatalog({ query, currency, reference }, catalogPhotoReviewer(query));
 }
 
 const app = createApp({
@@ -95,7 +109,7 @@ const app = createApp({
   wardrobeReview: reviewWardrobePhoto,
   wardrobeReviewSecret: process.env.WARDROBE_REVIEW_SECRET,
   interpretQuery: useLiveCatalog ? interpretLive : undefined,
-  searchLive,
+  searchLive: searchLive && createCatalogSearch(searchLive, geminiReady ? {} : { localize: null }),
   detectLook: geminiReady ? detectLook : undefined,
   searchLook: searchLive && createLookSearch(searchLive, geminiReady ? {} : { localize: null })
 });

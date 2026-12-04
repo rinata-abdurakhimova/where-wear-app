@@ -6,7 +6,7 @@ import { garmentTerms, pieceTerms } from '../../../packages/ai/src/garment-terms
 import { listingStyleTags } from '../../../packages/ai/src/wardrobe.js';
 import { catalogProductFacts, enrichProductPages, indexedProductDetails } from './indexed-product-details.js';
 import { audienceKeyword, listingAudience } from './listing-audience.js';
-import { featureStatus, featureTerms, refinementFeatureStatus, searchFeatures, sleeveLengths } from './listing-features.js';
+import { denimCuts, featureStatus, featureTerms, refinementFeatureStatus, searchFeatures, sleeveLengths } from './listing-features.js';
 import { appearanceKeyword, appearanceMatch, indexedGarmentMatches } from './listing-relevance.js';
 import { readWooProducts, wooPrice } from './retailer-product.js';
 import { liveResultLimit } from './validation.js';
@@ -371,7 +371,7 @@ async function searchRetailer(retailer, terms, country, currency, requirements) 
   return listings;
 }
 
-function collectIndexedListings(products, terms, country, currency, requirements, refined) {
+function collectIndexedListings(products, terms, country, currency, requirements, refined, referenceCuts = []) {
   return products.flatMap((product) => {
     const aliases = retailerTerms(terms, { id: product.retailerId }, country);
     const title = product.pageDetails?.title || product.title;
@@ -383,6 +383,10 @@ function collectIndexedListings(products, terms, country, currency, requirements
     const texture = appearanceMatch(requirements.appearance, title, description);
     if (texture < 0) return [];
     const photos = imageUrls.filter(retailerWebsite).map((image) => publishedImage(image, product.url)).filter(Boolean);
+    const productCuts = listingStyleTags(title).filter((tag) => denimCuts.has(tag));
+    const loose = ['baggy', 'wide leg', 'relaxed fit'];
+    const acceptableCuts = referenceCuts.some((cut) => loose.includes(cut)) ? [...new Set([...referenceCuts, ...loose])] : referenceCuts;
+    if (acceptableCuts.length && productCuts.length && !productCuts.some((cut) => acceptableCuts.includes(cut))) return [];
     const details = { ...product, sizes, unavailableSizes, colors: listingColors, material, description, audience, price, inStock,
       shipsToMarket: delivery?.status === 'confirmed' ? true : delivery?.status === 'unavailable' ? false : null, feedOffer: true };
     const match = refined
@@ -394,8 +398,13 @@ function collectIndexedListings(products, terms, country, currency, requirements
           unconfirmedFields.some((field) => field === 'audience' || field === 'color')) return [];
       if (conflicts.includes('size')) {
         match.filterStatus = 'unconfirmed';
+        match.unconfirmedFields ??= [];
         match.similarReason = `Requested size ${requirements.size} is unavailable or not listed. See sizes below.`;
       }
+    }
+    if (acceptableCuts.length && !productCuts.length && match.filterStatus !== 'conflict') {
+      match.unconfirmedFields = [...new Set([...(match.unconfirmedFields ?? []), 'referenceCut'])];
+      match.filterStatus = 'unconfirmed';
     }
     if (match.filterStatus === 'conflict') return [];
     const { incompleteDetails } = product;
@@ -466,7 +475,7 @@ function mergePageProduct(previous, product) {
 
 export async function searchLiveRetailers({
   query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount,
-  searchText, alternateSearchTexts = [], fallbackSearchText, keepSimilar = false
+  searchText, alternateSearchTexts = [], fallbackSearchText, keepSimilar = false, referenceCuts = []
 },
   { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage, verifyRefinementPhotos, minimumMatches = 1 } = {}) {
   const typed = interpretCatalogText(query, currency);
@@ -480,7 +489,7 @@ export async function searchLiveRetailers({
     reviewedRequirements.features = searchFeatures(query, requirements.features);
   }
   const source = favoriteWebsites.length ? 'favorites' : 'suggested';
-  const catalogs = await loadFeedCatalogs(country);
+  const catalogs = refined ? new Map() : await loadFeedCatalogs(country);
   const suggested = source === 'suggested' && useGeminiSuggestions && !refined ? await suggestRetailers(country).catch(() => []) : [];
   const retailers = source === 'favorites' ? uniqueRetailers(favoriteWebsites.map((website) => ({ website })))
     : suggested.length ? suggested : defaultCatalogRetailers(country, catalogs);
@@ -554,8 +563,10 @@ export async function searchLiveRetailers({
     pages.push(result);
     if (result.nextPage) continuations.push({ query, targetSelected, nextPage: result.nextPage });
     for (const key of result.unavailableShopping ?? []) unavailable.add(key);
-    for (const product of result.products) {
-      const url = indexedUrl(product);
+    for (const product of result.products ?? []) {
+      const url = product && indexedUrl(product);
+      if (typeof product?.title !== 'string' || typeof url !== 'string' || !URL.canParse(url) ||
+          typeof product.url !== 'string' || !URL.canParse(product.url)) continue;
       if (product.pageDetails?.inStock === false || product.indexedStock === false) {
         unavailable.add(url);
         if (product.shoppingKey) unavailable.add(product.shoppingKey);
@@ -573,7 +584,7 @@ export async function searchLiveRetailers({
     const available = [...allIndexed.values()].filter((product) =>
       !unavailable.has(indexedUrl(product)) && !unavailable.has(product.shoppingKey));
     const listingTerms = sleeveTopSearch && !terms.pattern ? garmentTerms.find(({ en }) => en === 'top') : terms;
-    return collectIndexedListings(available, listingTerms, country, currency, reviewedRequirements, refined);
+    return collectIndexedListings(available, listingTerms, country, currency, reviewedRequirements, refined, referenceCuts);
   };
   const countMatches = () => new Set([...listings, ...collect().filter(({ url }) => !documentedUrls.has(url))]
     .filter((listing) => ['supported', 'unconfirmed'].includes(listing.filterStatus) && isPossibleMatch(listing)).map(({ url }) => url)).size;
@@ -583,7 +594,7 @@ export async function searchLiveRetailers({
     ({ UA: 'топ без рукавів', DE: 'ärmelloses Top', PL: 'top bez rękawów' })[country] ?? 'sleeveless tank top',
     ...(reviewedRequirements.features ?? []).filter((feature) => feature !== 'sleeveless'),
   ].filter(Boolean).join(' ');
-  const broaderQuery = fallbackSearchText ?? (refined ? sleeveQuery || publicQuery : broaderPublicSearch(terms, country, reviewedRequirements, publicQuery));
+  const broaderQuery = fallbackSearchText ?? ((refined && sleeveQuery) || broaderPublicSearch(terms, country, reviewedRequirements, publicQuery));
   const targetSelected = onlySelected && retailers.length > 1;
   const target = targetCount ?? minimumMatches;
   const buyTerm = { UA: 'купити', DE: 'kaufen', PL: 'kup' }[country] ?? 'buy';
@@ -594,10 +605,14 @@ export async function searchLiveRetailers({
   const alternateQuery = fiberQuery && fiberQuery.toLowerCase() !== publicQuery.toLowerCase() ? fiberQuery
     : minimumMatches > 1 && sameQuery && !targetSelected ? `${broaderQuery} ${buyTerm}` : broaderQuery;
   const canExpandIndex = indexed && !indexed.creditsExhausted;
-  if (canExpandIndex && alternateSearchTexts.length) {
-    const results = await Promise.all(alternateSearchTexts.map((text) => searchIndex(text, targetSelected)));
-    results.forEach((result, index) => addIndexPage(result, alternateSearchTexts[index], targetSelected));
-    if (countMatches() < Math.min(minimumMatches, target) && broaderQuery.toLowerCase() !== publicQuery.toLowerCase()) {
+  if (canExpandIndex && alternateSearchTexts.length && (!refined || !reviewedRequirements.alternatives?.length)) {
+    const queries = [...new Set(alternateSearchTexts)].filter((text) => text.toLowerCase() !== publicQuery.toLowerCase());
+    if (!refined || countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target))) {
+      const results = await Promise.all(queries.map((text) => searchIndex(text, targetSelected)));
+      results.forEach((result, index) => addIndexPage(result, queries[index], targetSelected));
+    }
+    if (countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target)) &&
+        broaderQuery.toLowerCase() !== publicQuery.toLowerCase() && !queries.includes(broaderQuery)) {
       addIndexPage(await searchIndex(broaderQuery, targetSelected), broaderQuery, targetSelected);
     }
   } else if (canExpandIndex && reviewedRequirements.alternatives?.length) {
@@ -618,7 +633,7 @@ export async function searchLiveRetailers({
     addIndexPage(await searchIndex(alternateQuery, targetSelected), alternateQuery, targetSelected);
   }
   let additionalPages = 0;
-  while (additionalPages < additionalPageLimit && continuations.length && countMatches() < target) {
+  while (additionalPages < (fallbackSearchText ? additionalPageLimit + 1 : additionalPageLimit) && continuations.length && countMatches() < target) {
     const { query, targetSelected, nextPage } = continuations.shift();
     addIndexPage(await searchIndex(query, targetSelected, nextPage), query, targetSelected);
     additionalPages += 1;
@@ -634,6 +649,7 @@ export async function searchLiveRetailers({
       : new Set();
     for (const index of verified) {
       const listing = awaitingEvidence[index];
+      if (!listing) continue;
       if (!listing.featureOptions || listing.featureOptions.length === 1) {
         listing.features = [...new Set([...listing.features, ...(listing.featureOptions?.[0] ??
           reviewedRequirements.features ?? [])])];
@@ -651,8 +667,10 @@ export async function searchLiveRetailers({
   const unconfirmed = listings.filter(({ filterStatus }) => filterStatus === 'unconfirmed');
   const hasDelivery = (listing) => Number(listing.deliveryCountry === country);
   const indexedDelivery = (listing) => Number(Boolean(listing.indexedSource) && hasDelivery(listing) === 1);
-  const missingIndexedFabric = (listing) => Number(Boolean(listing.indexedSource) && listing.unconfirmedFields.includes('fabric'));
-  const textureRank = (a, b) => (b.texture ?? 0) - (a.texture ?? 0);
+  const missingIndexedFabric = (listing) => Number(Boolean(listing.indexedSource) && Boolean(listing.unconfirmedFields?.includes('fabric')));
+  const wantedStyles = refined ? listingStyleTags(query) : [];
+  const styleScore = (listing) => wantedStyles.filter((style) => listing.styleTags?.includes(style)).length;
+  const textureRank = (a, b) => styleScore(b) - styleScore(a) || (b.texture ?? 0) - (a.texture ?? 0);
   const hasAlternatives = Boolean(reviewedRequirements.alternatives?.length) && !keepSimilar;
   const possibleMatches = unconfirmed.filter(hasAlternatives && !refined
     ? (listing) => !listing.incompleteDetails
@@ -660,10 +678,11 @@ export async function searchLiveRetailers({
     .sort((a, b) => missingIndexedFabric(a) - missingIndexedFabric(b) ||
       textureRank(a, b) ||
       indexedDelivery(b) - indexedDelivery(a) ||
-      Number(a.unconfirmedFields.includes('audience')) - Number(b.unconfirmedFields.includes('audience')) ||
-      Number(a.unconfirmedFields.includes('color')) - Number(b.unconfirmedFields.includes('color')) ||
+      Number(Boolean(a.unconfirmedFields?.includes('audience'))) - Number(Boolean(b.unconfirmedFields?.includes('audience'))) ||
+      Number(Boolean(a.unconfirmedFields?.includes('color'))) - Number(Boolean(b.unconfirmedFields?.includes('color'))) ||
+      Number(Boolean(a.unconfirmedFields?.includes('referenceCut'))) - Number(Boolean(b.unconfirmedFields?.includes('referenceCut'))) ||
       Number(Boolean(a.conflicts?.includes('size'))) - Number(Boolean(b.conflicts?.includes('size'))) ||
-      a.unconfirmedFields.length - b.unconfirmedFields.length || listingDetailCount(b) - listingDetailCount(a));
+      (a.unconfirmedFields?.length ?? 0) - (b.unconfirmedFields?.length ?? 0) || listingDetailCount(b) - listingDetailCount(a));
   const firstCards = diversifyStores(discovery.sort((a, b) => textureRank(a, b) || hasDelivery(b) - hasDelivery(a)), liveResultLimit);
   const possibleCards = diversifyStores(possibleMatches, liveResultLimit - firstCards.length);
   const similar = refined || hasAlternatives ? [] : diversifyStores(listings.filter((listing) => listing.filterStatus === 'similar' ||
@@ -674,12 +693,19 @@ export async function searchLiveRetailers({
     ...listings.filter(({ delivery }) => delivery?.status === 'unavailable').map(({ url }) => url)
   ]).size;
   const publicSearchChecked = pages.some(({ checked }) => checked);
-  const publicSearchIssue = publicSearchChecked ? undefined
-    : pages.some(({ creditsExhausted }) => creditsExhausted) ? 'Public web search is paused because its search credits have run out.'
-      : searchPublicWeb ? 'Public web search is temporarily unavailable.' : 'Public web search needs a search API key.';
   const fallbackSearch = new URL('https://www.google.com/search');
   fallbackSearch.search = new URLSearchParams({ q: publicQuery, gl: country.toLowerCase(), udm: '28' });
   const sumPageCounts = (field) => pages.reduce((sum, page) => sum + (page[field] ?? 0), 0);
+  const failures = pages.map(({ failure }) => failure);
+  const publicSearchIssue = !searchPublicWeb ? 'Public web search needs a search API key.'
+    : pages.some(({ creditsExhausted }) => creditsExhausted) ? 'Public web search is paused because its search credits have run out.'
+    : [401, 403].some((status) => failures.includes(status)) ? 'Serper rejected the search credentials.'
+    : failures.includes(402) ? 'Serper rejected the request because of an account or credit limit.'
+    : failures.includes(429) ? 'Serper is rate limiting searches. Try again shortly.'
+    : failures.includes('timeout') ? 'Serper did not respond in time. Try again shortly.'
+    : failures.includes('connection') ? 'WhereWear could not connect to Serper.'
+    : failures.some(Number.isInteger) ? `Serper returned HTTP ${failures.find(Number.isInteger)}.`
+    : 'Public web search is temporarily unavailable.';
   return {
     mode: 'live',
     source,
@@ -701,8 +727,8 @@ export async function searchLiveRetailers({
     missingRequiredDetailsCount: unconfirmed.filter(needsRequestedDetails).length,
     catalogsChecked: outcomes.filter(({ catalogAvailable }) => catalogAvailable).length,
     publicSearchChecked,
-    ...(publicSearchIssue && { publicSearchIssue }),
-    ...(publicSearchIssue && !onlySelected && { fallbackSearchUrl: fallbackSearch.href }),
+    ...(!publicSearchChecked && { publicSearchIssue }),
+    ...(!publicSearchChecked && !onlySelected && { fallbackSearchUrl: fallbackSearch.href }),
     retailers: outcomes.map(({ listings: _listings, ...retailer }) => ({ ...retailer,
       ...(indexCounts.has(retailer.id) && { indexedMatches: indexCounts.get(retailer.id) }) }))
   };

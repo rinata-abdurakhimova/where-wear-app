@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
+import SearchBudgetFrog from '../features/search-frog/SearchBudgetFrog';
 import { countryCode, countryName, currencies, defaultProfile, departments, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
@@ -116,6 +117,7 @@ function SearchForm({ account }) {
   const filtersHeading = useRef(null);
   const resultsHeading = useRef(null);
   const lastLiveSearch = useRef(null);
+  const lastFrogSearch = useRef(null);
   const originalSearch = useRef(null);
   const refining = useRef(false);
   const manualFilters = useRef({});
@@ -129,6 +131,10 @@ function SearchForm({ account }) {
   const orderedResponse = useMemo(() => personalizing && canPersonalize
     ? personalizeResults(response, profile, account.wardrobe) : response,
   [personalizing, canPersonalize, response, profile, account.wardrobe]);
+  const frogSearch = sample && exampleResponse && stores?.length ? {
+    request: { country, currency, storeIds: stores.map(({ id }) => id), requirements: demoRequirements, preferences: demoPreferences },
+    response: exampleResponse,
+  } : response && lastFrogSearch.current?.response === response ? lastFrogSearch.current : null;
 
   useEffect(() => setPersonalizing(false), [account.user?.id]);
 
@@ -328,7 +334,10 @@ function SearchForm({ account }) {
           favoriteWebsites: onlyFavoriteStores ? account.websites : []
         } : { storeIds })
       };
-      setResponse(await searchMatches(live ? { ...payload, targetCount: cardLimit } : payload));
+      const request = live ? { ...payload, targetCount: cardLimit } : payload;
+      const next = await searchMatches(request);
+      lastFrogSearch.current = { request, response: next };
+      setResponse(next);
       if (live) {
         lastLiveSearch.current = payload;
         originalSearch.current = payload;
@@ -349,13 +358,15 @@ function SearchForm({ account }) {
       const refinedSearch = await refineSearch({
         search, originalSearch: originalSearch.current, listing, comment,
       });
-      const next = await searchMatches({ ...refinedSearch, targetCount: cardLimit });
+      const request = { ...refinedSearch, targetCount: cardLimit };
+      const next = await searchMatches(request);
       if (!next.discovery.length && !next.unconfirmed.length) {
         throw new Error(next.publicSearchIssue || 'No similar items found. Try changing your description.');
       }
       const previousSearch = { response: orderedResponse, search: lastLiveSearch.current, cardLimit };
       setPreviousSearches((previous) => [previousSearch, ...previous]);
       lastLiveSearch.current = refinedSearch;
+      lastFrogSearch.current = { request, response: next };
       setResponse(next);
       setRefinementResult(comment);
       return true;
@@ -372,7 +383,10 @@ function SearchForm({ account }) {
     setOperation('more');
     setError('');
     try {
-      setResponse(await searchMatches({ ...lastLiveSearch.current, targetCount: limit }));
+      const request = { ...lastLiveSearch.current, targetCount: limit };
+      const next = await searchMatches(request);
+      lastFrogSearch.current = { request, response: next };
+      setResponse(next);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -554,7 +568,9 @@ function SearchForm({ account }) {
                   {profile.sizes.map((size) => <option key={size} value={size} />)}
                 </datalist>}
                 {filterField('color', 'Color', { placeholder: live ? 'Any color, or red or white' : 'Any color' })}
-                {filterField('budget', `Max. price (${currency})`, { inputMode: 'decimal', placeholder: 'No limit' })}
+                <SearchBudgetFrog request={frogSearch?.request} response={frogSearch?.response} budget={filters.budget} currency={currency}>
+                  {filterField('budget', `Max. price (${currency})`, { inputMode: 'decimal', placeholder: 'No limit' })}
+                </SearchBudgetFrog>
                 {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
                 {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>

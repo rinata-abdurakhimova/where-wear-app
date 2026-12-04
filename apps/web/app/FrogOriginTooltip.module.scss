@@ -1,0 +1,37 @@
+@use '../styles' as t;
+
+.anchor { position: relative; display: inline-grid; }
+
+.tooltip {
+  position: absolute;
+  z-index: 4;
+  inset-block-end: 100%;
+  width: min(260px, calc(100vw - 24px));
+  padding-block-end: t.$space-2;
+  visibility: hidden;
+
+  &[data-below='true'] {
+    inset-block: 100% auto;
+    padding-block: t.$space-2 0;
+  }
+}
+
+.bubble {
+  display: block;
+  padding: t.$space-2 t.$space-3;
+  border: 1px solid t.$border-color;
+  border-radius: t.$button-radius;
+  background: t.$bg-surface;
+  box-shadow: 0 3px 12px #481b2924;
+  color: t.$text-primary;
+  font-size: 0.84rem;
+  font-weight: 450;
+  line-height: 1.45;
+  text-align: start;
+}
+
+.anchor:focus-within:not([data-dismissed='true']) > .tooltip { visibility: visible; }
+
+@media (any-hover: hover) {
+  .anchor:hover:not([data-dismissed='true']) > .tooltip { visibility: visible; }
+}

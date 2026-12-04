@@ -26,6 +26,13 @@ Search works without account setup. To enable **Account**, **My favorites**, and
 
 The root launcher gives the web app and Express API a shared secret for local wardrobe photo analysis. When starting the processes separately or deploying, set the same random `WARDROBE_REVIEW_SECRET` in both environments. Keep the API reachable by the web service and set `WHERE_WEAR_API_ORIGIN` if you use a different API origin. The existing local image model downloads its weights on first use. Wardrobe photos are analyzed in the WhereWear API and the optimized photos are stored in the owning user's database rows.
 
+## Budget frogs
+
+- **Search budget frog** is an opt-in on the search form. In the demo, set the maximum price to 2,400 UAH and run the default sweater search. **Check +100 UAH** finds the 2,500 UAH match and preserves the active price limit. The feature lives in [`features/search-frog`](features/search-frog) and hooks into [`SearchWorkspace.jsx`](app/SearchWorkspace.jsx). To remove it, unwrap the price field and remove the `lastFrogSearch` tracking and the `frogSearch` value.
+- **Monthly budget frog** requires the [monthly frog migration](../../supabase/migrations/20261204000000_monthly_frog.sql). Sign in and set a limit under **Account → Monthly shopping budget**. Set it to 3,000 UAH and choose **Check my budget** on the 2,500 UAH demo sweater to see the yellow frog. A limit of 2,500 UAH or less shows the red frog and the puff animation. The API stores the limit and currency in `budget_frog_settings`. To remove the module, remove `MonthlyBudgetProvider` from [`layout.jsx`](app/layout.jsx), `MonthlyBudgetSettings` from [`AccountWorkspace.jsx`](app/account/AccountWorkspace.jsx), and `BudgetProductActions` from [`Results.jsx`](app/Results.jsx). The module owns [`features/monthly-frog`](features/monthly-frog) and the [`/api/monthly-frog` route](app/api/monthly-frog/route.js). Keep an applied migration in the migration history.
+
+Both modules use the same [mascot image](public/frog-mascot.webp) and [tooltip copy](app/FrogOriginTooltip.jsx). The tooltip uses the visitor’s first supported browser language (Ukrainian, English, German, or Polish) and falls back to English. Remove the shared image and tooltip files when removing both frogs.
+
 ## Try live retailer search
 
 Set `SERPER_API_KEY` for the backend using the [API setup](../api/README.md#live-retailer-search). From the repository root, `npm run dev` starts live search. Gemini credentials and retailer feeds are optional.

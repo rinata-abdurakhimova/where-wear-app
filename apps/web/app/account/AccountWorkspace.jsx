@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, SlidersHorizontal, Store } from 'lucide-react';
 import Link from 'next/link';
+import { MonthlyBudgetSettings } from '../../features/monthly-frog/MonthlyBudget';
+import MyPurchases from '../../features/purchases/MyPurchases';
 import {
   countryCode, countryInputMessage, countryName, currencies, defaultProfile, departments, nearbyUrl, readBudget, readStoreUrl, splitList,
   storeDomain,
@@ -249,10 +251,12 @@ export default function AccountWorkspace() {
         </div>
         {state.error && <p role="alert">{state.error}</p>}
       </section>
+      <MyPurchases />
       <div className={styles.settings}>
         <Profile key={account.user.id} profile={account.profile ?? defaultProfile} />
         <FavoriteStores account={account} />
       </div>
+      <MonthlyBudgetSettings />
     </div>
   );
 }
