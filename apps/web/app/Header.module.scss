@@ -63,14 +63,38 @@
   border-color: t.$border-color;
 }
 
-@include t.below(720px) {
-  .inner { gap: t.$space-2; padding: t.$space-2 t.$space-4; flex-wrap: wrap; }
-  .nav { flex: 1 0 100%; gap: t.$space-2; }
-  .accountLinks { display: contents; }
-  .logo img { width: 50px; height: auto; }
-  .link { padding-inline: t.$space-2; }
+.menuToggle {
+  @include t.button;
+  display: none;
+  width: 44px;
+  margin-left: auto;
+  padding: 0;
+  border-color: t.$border-color;
+  background: t.$bg-surface;
+  color: t.$accent-hover;
+
+  &:hover, &[aria-expanded='true'] { background: t.$bg-subtle; }
 }
 
-@include t.below(500px) {
-  .nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (width < 1000px) {
+  .inner {
+    min-height: 64px;
+    column-gap: t.$space-2;
+    row-gap: 0;
+    padding: t.$space-2 t.$space-4;
+    flex-wrap: wrap;
+  }
+
+  .menuToggle { display: inline-flex; }
+  .nav {
+    display: none;
+    flex: 1 0 100%;
+    gap: t.$space-1;
+    padding-block: t.$space-2;
+
+    &[data-open='true'] { display: grid; }
+  }
+  .accountLinks { display: contents; }
+  .logo img { width: 50px; height: auto; }
+  .link { justify-content: flex-start; }
 }
