@@ -12,8 +12,11 @@ export default function FrogOriginTooltip({ children }) {
   const [dismissed, setDismissed] = useState(false);
   const [placement, setPlacement] = useState({ left: 0, below: false });
   const ukrainian = locale === 'uk' || locale.startsWith('uk-');
-  const label = ukrainian ? 'Як жаба допомагає з бюджетом?' : t('Why a frog?');
-  const [intro, ending] = ukrainian ? [] : t('In Ukraine, we say {idiom} (“the frog is choking me”) when it’s hard to part with money. Our frog helps you stay on budget.').split('{idiom}');
+  const label = ukrainian ? 'Чому жаба?' : t('Why a frog?');
+  const origin = ukrainian
+    ? 'В Україні кажуть {idiom}, коли шкода витрачати гроші. У WhereWear ця жаба допомагає тобі вкластися в бюджет.'
+    : t('In Ukraine, we say {idiom} (“the frog is choking me”) when it’s hard to part with money. Our frog helps you stay on budget.');
+  const [intro, ending] = origin.split('{idiom}');
 
   const positionTooltip = useCallback(() => {
     if (!anchor.current || !tooltip.current) return;
@@ -51,10 +54,7 @@ export default function FrogOriginTooltip({ children }) {
       {children({ describedBy: id, label, language: locale, reveal, dismiss: () => setDismissed(true) })}
       <span ref={tooltip} role="tooltip" id={id} className={styles.tooltip}
         data-below={placement.below} style={{ left: placement.left }}>
-        <span className={styles.bubble}>{ukrainian
-          ? 'Я допоможу стежити за бюджетом на одяг.'
-          : <>{intro}<span lang="uk">«жаба душить»</span>{ending}</>}
-        </span>
+        <span className={styles.bubble}>{intro}<span lang="uk">«жаба душить»</span>{ending}</span>
       </span>
     </span>
   );
