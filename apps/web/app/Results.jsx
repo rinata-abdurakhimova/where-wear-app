@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, LoaderCircle, Search, Shirt } from 'lucide-react';
 import PurchaseButton from '../features/purchases/PurchaseButton';
 import catalog from '../fixtures/catalog.json';
+import { hasComparisonPrice } from '../lib/comparison-currency';
 import { favoriteSnapshot } from '../lib/favorites';
 import { describeAlternatives } from '../lib/search-filters';
 import { formatDate, formatPrice } from '../lib/format';
@@ -64,15 +65,14 @@ function liveCardId({ id, url }) {
 
 function ComparisonToggle({ item, comparison }) {
   const selected = comparison.selectedIds.has(item.id);
-  const unavailable = !Number.isSafeInteger(item.priceMinor) || item.priceMinor < 0 ? 'No price to compare'
-    : item.currency !== comparison.currency ? `Use ${item.currency} to compare` : '';
-  const label = selected ? 'Remove from comparison' : 'Add to comparison';
+  const unavailable = !selected && !hasComparisonPrice(item);
+  const label = selected ? 'Remove from comparison' : unavailable ? 'No price to compare' : 'Add to comparison';
   return (
-    <button className={styles.compare} type="button" aria-pressed={selected} disabled={Boolean(unavailable) && !selected}
-      aria-label={`${selected ? label : unavailable || label}: ${item.title}${item.variant ? `, ${item.variant}` : ''}`}
+    <button className={styles.compare} type="button" aria-pressed={selected} disabled={unavailable}
+      aria-label={`${label}: ${item.title}${item.variant ? `, ${item.variant}` : ''}`}
       onClick={() => comparison.setSelected(item, !selected)}>
       <ChartNoAxesColumn size={17} aria-hidden />
-      {selected ? label : unavailable || label}
+      {label}
     </button>
   );
 }
@@ -121,7 +121,8 @@ export function ProductCard({ result, comparison, purchaseReceipt }) {
         <FavoriteButton snapshot={snapshot} />
         {comparison && <ComparisonToggle comparison={comparison} item={{
           id: cardId, title: result.title, variant: `Size ${result.size}, ${result.color}`, storeName: result.storeName,
-          url: result.productUrl, priceMinor: result.priceMinor, currency: result.currency,
+          url: result.productUrl, amount: Number.isSafeInteger(result.priceMinor) ? result.priceMinor / 100 : undefined,
+          currency: result.currency,
         }} />}
       </div>
     </article>
@@ -263,7 +264,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           {action}
           {comparison && <ComparisonToggle comparison={comparison} item={{
             id: cardId, title, storeName: seller ? `${storeName} · ${seller}` : storeName, url,
-            priceMinor: price ? Math.round(price.amount * 100) : undefined, currency: price?.currency,
+            amount: price?.amount, currency: price?.currency,
             startingAt: price?.startingAt,
           }} />}
           <FavoriteButton snapshot={snapshot} />
@@ -413,9 +414,8 @@ export default function Results({
   }) : [];
   const resultCardPages = new Map(cardIds.map((id, index) => [id, Math.floor(index / cardLimit) + 1]));
   for (const { listing } of earlierCards) resultCardPages.set(liveCardId(listing), currentPage);
-  const products = Array.from(selections.values()).filter((item) => item.currency === currency);
-  const savedCurrencies = [...new Set(Array.from(selections.values(), (item) => item.currency))];
-  const selectedIds = new Set(products.map(({ id }) => id));
+  const products = Array.from(selections.values());
+  const selectedIds = new Set(selections.keys());
 
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => {
@@ -428,9 +428,8 @@ export default function Results({
   function setSelected(item, selected) {
     setSelections((current) => {
       const next = new Map(current);
-      const key = JSON.stringify([item.id, currency]);
-      if (selected) next.set(key, item);
-      else next.delete(key);
+      if (selected) next.set(item.id, item);
+      else next.delete(item.id);
       return next;
     });
   }
@@ -447,7 +446,7 @@ export default function Results({
     headingRef.current?.scrollIntoView({ block: 'start' });
   }
 
-  const comparison = { currency, selectedIds, setSelected };
+  const comparison = { selectedIds, setSelected };
   const pagination = <Pagination page={currentPage} pageCount={pageCount} onChange={goToPage} busy={busy} />;
   return (
     <section className={styles.results} aria-labelledby="result-title" ref={resultsRef}
@@ -478,7 +477,7 @@ export default function Results({
         {response && !liveResponse && count === 0 && <span>0 matches</span>}
         {!response && !loading && <span>{unavailableMessage || 'Run a search to see matching items.'}</span>}
       </div>
-      <PriceComparison key={currency} currency={currency} products={products} savedCurrencies={savedCurrencies}
+      <PriceComparison key={currency} currency={currency} products={products}
         resultCardPages={resultCardPages} onPageChange={onPageChange} onRemove={(item) => setSelected(item, false)}
         resultsHeading={headingRef} />
       {liveResponse && (

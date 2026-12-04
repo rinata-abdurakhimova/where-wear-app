@@ -1,18 +1,15 @@
 @use '../styles' as t;
 
-.chart, .currencyNotice {
-  margin-block: t.$space-3 t.$space-4;
-  border: 1px solid t.$border-color;
-  border-radius: t.$card-radius;
-  background: t.$bg-surface;
-}
-
 .chart {
   --plot-height: 112px;
   --plot-inset: 20px;
   position: sticky;
   z-index: 2;
   top: 80px;
+  margin-block: t.$space-3 t.$space-4;
+  border: 1px solid t.$border-color;
+  border-radius: t.$card-radius;
+  background: t.$bg-surface;
   box-shadow: 0 3px 12px #481b2914;
 }
 
@@ -223,10 +220,39 @@
   &:focus-visible { outline-offset: -2px; }
 }
 
-.currencyNotice {
-  padding: t.$space-3 t.$space-4;
+.rateNote, .missingRates {
+  margin-top: t.$space-2;
   color: t.$text-secondary;
-  font-size: 0.87rem;
+  font-size: 0.78rem;
+}
+
+.missingRates {
+  ul {
+    max-height: 132px;
+    overflow: auto;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: t.$space-2;
+    padding: t.$space-1 0;
+    border-top: 1px solid t.$border-color;
+  }
+
+  button {
+    @include t.button;
+    min-height: 36px;
+    padding: 3px t.$space-1;
+    background: transparent;
+    color: t.$accent-hover;
+
+    &:hover { text-decoration: underline; }
+  }
 }
 
 @include t.below(500px) {
