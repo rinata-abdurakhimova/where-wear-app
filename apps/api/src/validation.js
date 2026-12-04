@@ -1,6 +1,6 @@
 import { retailerWebsite } from './retailer-source.js';
 import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
-import { sleeveLengths } from './listing-features.js';
+import { denimCuts, sleeveLengths } from './listing-features.js';
 
 export class InputError extends Error {
   constructor(message, code = 'INVALID_INPUT') {
@@ -93,6 +93,13 @@ export function validateSearch(body, stores, { live = false } = {}) {
         preferences.length > 20 || preferences.some((preference) => preference.length > 200)) {
       throw new InputError('Use a shorter clothing description or fewer style preferences.');
     }
+    const { alternateSearchTexts = [], referenceCuts = [] } = body;
+    if (refined && (!Array.isArray(referenceCuts) || referenceCuts.length > denimCuts.size ||
+        !referenceCuts.every((cut) => denimCuts.has(cut)))) throw new InputError('Use supported reference cuts.');
+    if (refined && (!Array.isArray(alternateSearchTexts) || alternateSearchTexts.length > 2 ||
+        !alternateSearchTexts.every((text) => isNonblank(text) && text.length <= 500))) {
+      throw new InputError('Use up to two short alternate search descriptions.');
+    }
     const hasFilters = Object.keys(requirements).some((field) => field !== 'features' || requirements.features.length > 0);
     if (!query.trim() && !preferences.length && !hasFilters) {
       throw new InputError('Describe the garment or enter a search filter.');
@@ -101,7 +108,7 @@ export function validateSearch(body, stores, { live = false } = {}) {
         !favoriteWebsites.every(retailerWebsite)) {
       throw new InputError('Save up to 20 valid public store websites in Account.');
     }
-    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed, targetCount, ...(refined && { refined }) };
+    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed, targetCount, ...(refined && { refined, ...(referenceCuts.length && { referenceCuts }), ...(alternateSearchTexts.length && { alternateSearchTexts: alternateSearchTexts.map((text) => text.trim()) }) }) };
   }
   return { country, currency, storeIds, requirements, preferences };
 }

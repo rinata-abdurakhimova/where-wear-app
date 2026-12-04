@@ -13,7 +13,7 @@ test('refining a selected card changes only requested filters and searches Googl
   const input = refinementInput({ search, originalSearch: search, listing, comment: 'All black, without studs' });
   const photo = { inlineData: { mimeType: 'image/jpeg', data: 'photo' } };
   const refined = await refineSearch(input, async ({ parts }) => {
-    assert.deepEqual(JSON.parse(parts[0].text), { ...input, baselineRequirements: search.requirements });
+    assert.deepEqual(JSON.parse(parts[0].text), { ...input, baselineRequirements: search.requirements, explicitChanges: { color: 'black' } });
     assert.equal(parts[1], photo);
     return { query: 'plain black top without embellishments', update: { color: 'black' }, remove: ['features'] };
   }, async (url) => {
@@ -30,7 +30,7 @@ test('refining a selected card changes only requested filters and searches Googl
       return { checked: true, products: [] };
     }
   });
-  assert.deepEqual(queries, ['plain black top without embellishments']);
+  assert.equal(queries[0], 'plain black top without embellishments');
 });
 
 test('refinement inherits color and department and retains a verified sleeveless top with a size warning', async () => {
@@ -129,4 +129,95 @@ test('a model plan must preserve every explicit color and size combination', () 
     { color: 'red', sleeve: 'short sleeves' }, { color: 'blue', sleeve: 'short sleeves' }
   ]), false);
   assert.equal(preservesExplicitChoices(explicit, explicit.map((choice) => ({ ...choice, garment: 'dress' }))), true);
+});
+
+test('refining wide-leg jeans keeps black matches and sorts known size mismatches safely', async () => {
+  const search = { query: 'wide-leg jeans', country: 'UA', currency: 'UAH',
+    requirements: { color: 'blue', size: 'M' }, queryReviewed: true };
+  const input = refinementInput({ search, originalSearch: search,
+    listing: { title: 'Широкі джинси Колір синій - CROPP - 1607S-05J' }, comment: 'Find similar but in black color' });
+  const plan = await refineSearch(input, async () => ({
+    query: 'чорні широкі джинси', alternateSearchTexts: ['black wide-leg jeans'], update: {}, remove: []
+  }));
+  const fallback = await refineSearch(input, async () => { throw new Error('Provider unavailable'); });
+  assert.equal(fallback.requirements.color, 'black');
+  assert.equal(fallback.requirements.garment, 'jeans');
+  assert.match(fallback.query, /black wide leg jeans/i);
+  assert.equal(plan.requirements.color, 'black');
+  const calls = [];
+  const product = (index, title, sizes, color) => ({
+    title, url: `https://www.cropp.com/ua/product-${index}`, retailerId: 'cropp.com', storeName: 'Cropp',
+    indexedSource: 'organic', pageDetails: { colors: [color], sizes, inStock: true, delivery: { status: 'confirmed' } }
+  });
+  const wrongSize = product(1, 'Чорні широкі джинси', ['S'], 'black');
+  const otherSize = product(2, 'Чорні джинси широкого крою', ['L'], 'black');
+  const wrongColor = product(3, 'Сині широкі джинси', ['M'], 'blue');
+  const correct = product(4, 'Black wide-leg jeans', ['M'], 'black');
+  const result = await searchLiveRetailers(plan, { minimumMatches: 4,
+    searchPublicWeb: async ({ query }) => {
+      calls.push(query);
+      const products = query === plan.query ? [wrongSize, otherSize, wrongColor, { title: 'Bad URL', url: 'broken' }]
+        : query === plan.alternateSearchTexts[0] ? [correct, wrongSize] : [];
+      return { checked: true, products };
+    }
+  });
+  assert.ok(calls.includes('black wide-leg jeans'));
+  assert.deepEqual(result.discovery.map(({ url }) => url), [correct.url]);
+  assert.deepEqual(new Set(result.unconfirmed.map(({ url }) => url)), new Set([wrongSize.url, otherSize.url]));
+  assert.ok(result.unconfirmed.every(({ similarReason }) => similarReason.includes('size M')));
+});
+
+test('removing a print preserves the selected blue baggy reference even when the model drops color', async () => {
+  const search = { query: 'jeans', country: 'UA', currency: 'UAH',
+    requirements: { audience: 'women', size: 'M' }, queryReviewed: true };
+  const input = refinementInput({ search, originalSearch: search,
+    listing: { title: 'Сині джинси baggy з принтом', colors: ['blue'] }, comment: 'Similar without print' });
+  const plan = await refineSearch(input, async () => ({
+    query: 'жіночі джинси без принту', update: { alternatives: [{ garment: 'jeans', features: ['plain'] }] },
+    remove: ['color']
+  }));
+  assert.equal(plan.requirements.color, 'blue');
+  assert.deepEqual(plan.requirements.features, ['unpatterned']);
+  assert.deepEqual(plan.referenceCuts, ['baggy']);
+  const product = (id, title, color) => ({
+    title, retailerId: 'cropp.com', storeName: 'Cropp', url: `https://www.cropp.com/ua/item-${id}`,
+    pageDetails: { audience: 'women', colors: [color], sizes: ['M'], inStock: true, delivery: { status: 'confirmed' } }
+  });
+  const result = await searchLiveRetailers(plan, { searchPublicWeb: async () => ({ checked: true, products: [
+    product(1, 'Сині джинси baggy без принту', 'blue'),
+    product(2, 'Бежеві джинси baggy без принту', 'beige'),
+    product(3, 'Сині джинси skinny без принту', 'blue'),
+    product(4, 'Сині джинси baggy з принтом', 'blue')
+  ] }) });
+  assert.deepEqual(result.discovery.map(({ url }) => url), ['https://www.cropp.com/ua/item-1']);
+});
+
+test('adding sparkles keeps a black reference even when Gemini invents a green color change', async () => {
+  const search = { query: 'jeans', country: 'UA', currency: 'UAH',
+    requirements: { audience: 'women' }, queryReviewed: true };
+  const input = refinementInput({ search, originalSearch: search,
+    listing: { title: 'Black women’s straight jeans', colors: ['black'] }, comment: 'Similar but with sparkles' });
+  const plan = await refineSearch(input, async () => ({
+    query: 'green women’s jeans with sparkle', alternateSearchTexts: ['green rhinestone jeans'],
+    referenceColor: 'green', changesColor: true, update: { color: 'green', appearance: 'dark green', features: ['sparkles'] }, remove: ['color']
+  }));
+  assert.match(plan.query, /black.*jeans.*sparkle/i);
+  assert.equal(plan.alternateSearchTexts, undefined);
+  assert.equal(plan.requirements.color, 'black');
+  assert.equal(plan.requirements.appearance, undefined);
+  assert.deepEqual(plan.requirements.features, ['sparkle']);
+  const product = (id, title, color, size) => ({
+    title, retailerId: 'answear.ua', storeName: 'Answear', url: `https://answear.ua/p/jeans-${id}`,
+    pageDetails: { audience: 'women', colors: [color], sizes: [size], inStock: true, delivery: { status: 'confirmed' } }
+  });
+  const matches = await searchLiveRetailers(plan, { searchPublicWeb: async () => ({ checked: true, products: [
+    product(1, 'Black straight leg jeans with rhinestones', 'black', 'M'),
+    product(2, 'Green straight leg jeans with sequins', 'green', 'M'),
+    product(3, 'Black straight leg jeans', 'black', 'M'),
+    product(4, 'Black jeans with crystals', 'black', 'M'),
+    product(5, 'Black skinny jeans with sequins', 'black', 'M')
+  ] }) });
+  assert.deepEqual(matches.discovery.map(({ url }) => url), ['https://answear.ua/p/jeans-1']);
+  assert.deepEqual(matches.unconfirmed.map(({ url, unconfirmedFields }) => [url, unconfirmedFields]),
+    [['https://answear.ua/p/jeans-4', ['referenceCut']]]);
 });

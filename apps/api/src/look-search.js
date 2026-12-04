@@ -94,18 +94,18 @@ export function rankByTraits(listings, traits, avoid = [], kind = null, pieceWor
   }).sort((a, b) => a.contrary - b.contrary || b.score - a.score).map(({ listing }) => listing);
 }
 
-export function createLookSearch(searchLive, { localize = localizePiece } = {}) {
+export function createPieceDescription(localize = localizePiece) {
   // Reuse the same wording when a section loads more cards, so its search stays stable and cached.
   const wording = localize && createSearchSnapshots((request) => localize(request), {
     ttlMs: 3_600_000, isSuccessful: () => true, hasResults: () => true
   });
 
-  async function describe({ piece, search: { country, requirements } }) {
+  return async function describe({ piece, search: { country, requirements } }) {
     if (wording) {
       try {
         return await wording({ country, audience: requirements.audience, piece });
       } catch {
-        console.warn('Could not localize a Shop the Look query. Searching with the piece description.');
+        // The structured description remains usable if Gemini cannot localize it.
       }
     }
     const { audience } = requirements;
@@ -114,8 +114,11 @@ export function createLookSearch(searchLive, { localize = localizePiece } = {}) 
       { audience, ...(category !== 'other' && { garment: category }), ...(color && !soft && { color }) },
       [soft && color, cut, pattern !== 'solid' && pattern, ...piece.details].filter(Boolean)));
     return { queries: [...new Set(queries)], traits: pieceTraits(piece).map((entry) => ({ ...entry, terms: [] })), avoid: [] };
-  }
+  };
+}
 
+export function createLookSearch(searchLive, { localize = localizePiece } = {}) {
+  const describe = createPieceDescription(localize);
   return async (input) => {
     const { queries: [searchText, ...alternateSearchTexts], simpler, traits, avoid } = await describe(input);
     const result = await searchLive({ ...input.search, searchText, alternateSearchTexts, keepSimilar: true,

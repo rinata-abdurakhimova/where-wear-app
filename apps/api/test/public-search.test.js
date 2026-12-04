@@ -57,7 +57,7 @@ test('Google results yield usable product links without an imported feed', async
   assert.deepEqual(calls.map(({ url }) => url), ['https://google.serper.dev/shopping', 'https://google.serper.dev/search']);
   assert.equal(calls[0].headers['X-API-KEY'], 'test-search-key');
   assert.equal(calls[0].redirect, 'error');
-  assert.deepEqual(JSON.parse(calls[0].body), { q: request.query, gl: 'ua', hl: 'uk', num: 40 });
+  assert.deepEqual(JSON.parse(calls[0].body), { q: request.query, gl: 'ua', hl: 'uk' });
   assert.equal(JSON.parse(calls[1].body).q, request.query);
 });
 
@@ -130,7 +130,7 @@ test('a provider failure retains per-store links without exposing API details', 
   });
   const response = await searchLiveRetailers(request, { searchPublicWeb });
   assert.equal(response.publicSearchChecked, false);
-  assert.equal(response.publicSearchIssue, 'Public web search is temporarily unavailable.');
+  assert.equal(response.publicSearchIssue, 'Serper is rate limiting searches. Try again shortly.');
   assert.ok(response.retailers.every(({ searchUrl }) => searchUrl));
   assert.doesNotMatch(JSON.stringify(response), /test-search-key|Sensitive upstream response/);
 });
@@ -576,4 +576,33 @@ test('possible matches show different merchants near the top, with room for up t
   assert.deepEqual(response.unconfirmed.slice(0, 4).map(({ storeName }) => storeName), ['Shafa.ua', 'Cher', 'Rozetka', 'Shafa']);
   assert.equal(response.unconfirmed.length, 40);
   assert.equal(response.unconfirmedCount, 42);
+});
+
+test('a priced Answear listing can recover its exact product thumbnail without changing the product link', async () => {
+  const url = 'https://answear.ua/p/black-jeans';
+  const photo = 'https://images.answear.ua/black-jeans.webp';
+  const search = createPublicSearch('test-search-key', {
+    resolveProductLink: async () => null,
+    readProductPage: async () => ({}),
+    fetchResults: async (endpoint, { body }) => {
+      const { q } = JSON.parse(body);
+      if (endpoint.endsWith('/search')) return Response.json({ organic: [{ title: 'Black jeans', link: url, price: '999 UAH' }] });
+      return Response.json({ shopping: q.startsWith('Black jeans') ? [
+        { title: 'Other jeans', link: 'https://answear.ua/p/other-jeans', thumbnail: 'https://images.answear.ua/other.webp' },
+        { title: 'Black jeans', link: url, thumbnail: photo }
+      ] : [] });
+    }
+  });
+  const response = await search({ query: 'jeans', country: 'UA', retailers: [], onlySelected: false });
+  assert.deepEqual(response.products.map(({ url, imageUrl, price }) => [url, imageUrl, price.amount]), [[url, photo, 999]]);
+});
+
+test('product markup includes retailer image links and lazy product photos', () => {
+  const page = readProductMarkup(`<html><head>
+    <meta property="og:type" content="product"><link rel="image_src" href="/main.webp">
+    <meta name="twitter:image:src" content="/fallback.webp"></head><body>
+    <main itemscope itemtype="https://schema.org/Product">
+      <h1 itemprop="name">Jeans</h1><img itemprop="image" data-src="/lazy.webp" src="/placeholder.png">
+    </main></body></html>`, 'https://answear.ua/p/black-jeans', 'UA');
+  assert.deepEqual(page.imageUrls, ['https://answear.ua/lazy.webp', 'https://answear.ua/fallback.webp', 'https://answear.ua/main.webp']);
 });

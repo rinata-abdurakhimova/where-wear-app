@@ -89,8 +89,8 @@ export async function interpretCatalog({ query, reference, currency }, reviewPho
 export async function applyPhotoReview(result, query, reference, reviewPhoto) {
   if (!reference) return result;
   try {
-    const { preferences, photoFabric, photoFilters } = await reviewPhoto(reference);
-    if (!photoFilters) result.preferences = [...new Set([...result.preferences, ...preferences])];
+    const { preferences, photoFabric, photoFilters, styleHints = [] } = await reviewPhoto(reference);
+    result.preferences = [...new Set([...result.preferences, ...(photoFilters ? styleHints : preferences)])];
     if (photoFabric) result.photoFabric = photoFabric;
     if (photoFilters) {
       const { garment, color, appearance } = photoFilters;

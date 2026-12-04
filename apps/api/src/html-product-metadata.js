@@ -26,7 +26,7 @@ export function productSizeOptions($) {
 function value($, element) {
   if (!element) return undefined;
   const node = $(element);
-  return node.attr('content') ?? node.attr('href') ?? node.attr('src') ?? node.attr('value') ?? node.text().trim();
+  return node.attr('content') ?? node.attr('href') ?? node.attr('data-src') ?? node.attr('data-original') ?? node.attr('src') ?? node.attr('value') ?? node.text().trim();
 }
 
 export function htmlProductMetadata($, hasStructuredProduct) {
@@ -69,6 +69,7 @@ export function htmlProductMetadata($, hasStructuredProduct) {
     isProduct, declaredProduct, offers, availability, sizes: fields(product, 'size'), colors: fields(product, 'color'),
     material: field(product, 'material'),
     description: [field(product, 'description'), meta('description')[0], ...pairs].filter(Boolean).join('\n'),
-    images: [...fields(product, 'image'), ...meta('og:image:secure_url'), ...meta('og:image'), ...meta('twitter:image')]
+    images: [...fields(product, 'image'), ...meta('og:image:secure_url'), ...meta('og:image'), ...meta('og:image:url'), ...meta('twitter:image'), ...meta('twitter:image:src'),
+      ...$('head link[rel="image_src"]').toArray().map((element) => value($, element))]
   };
 }

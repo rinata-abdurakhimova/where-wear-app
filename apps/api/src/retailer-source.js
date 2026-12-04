@@ -59,6 +59,13 @@ export function uniqueRetailers(entries) {
   return [...stores.values()];
 }
 
+const fashionRetailer = /^(?:answear|reserved|cropp|sinsay|housebrand|mohito|mango|zara|bershka|pullandbear|stradivarius|hm|intertop|dias)\.(?:com|ua|pl|de|co\.uk)$/iu;
+
+export function isPreferredFashionRetailer({ retailerId, retailerUrl, url }) {
+  const host = typeof (retailerUrl ?? url) === 'string' ? URL.parse(retailerUrl ?? url)?.hostname : '';
+  return [host, retailerId].some((domain) => fashionRetailer.test((domain ?? '').replace(/^www\./iu, '')));
+}
+
 export function retailerDomain(hostname) {
   const domain = hostname.replace(/^www\./, '');
   const aliases = { 'www2.hm.com': 'hm.com', 'shop.mango.com': 'mango.com', 'modnakasta.ua': 'kasta.ua' };
