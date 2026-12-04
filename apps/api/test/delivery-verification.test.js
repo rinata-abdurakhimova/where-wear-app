@@ -6,7 +6,7 @@ import { createApp } from '../src/app.js';
 import { createDeliveryJobs } from '../src/delivery-jobs.js';
 import { createDeliveryVerifier } from '../src/delivery-verification.js';
 
-const hmPolicy = 'https://www2.hm.com/pl_pl/customer-service/shopping-at-hm/online-shopping.html';
+const hmPolicy = 'https://www2.hm.com/pl_pl/customer-service/legal-and-privacy/terms-and-conditions.html';
 const hmShopCard = (id) => ({
   id, storeName: 'H&M PL', url: 'https://www.google.com/search?prds=catalogid:' + id,
   googleShopping: true
@@ -16,7 +16,7 @@ const page = (url, body, language = 'pl') => ({
 });
 
 test('one current retailer policy is shared by Shopping cards in a search and reread for the next search', async () => {
-  let text = 'Musisz mieć ukończone 18 lat i podać polski adres dostawy i rozliczenia.';
+  let text = 'Musisz mieć także działający adres e-mail oraz podać adres dostawy na terenie Polski.';
   const visits = [];
   const forSearch = createDeliveryVerifier({
     readPage: async (url) => {
@@ -99,7 +99,7 @@ test('a direct marketplace offer uses its own shipping data, never the marketpla
 
 test('blocked retailer pages can use a retrieved official URL and retain its evidence source', async () => {
   const calls = [];
-  const verifiedQuote = 'Musisz mieć ukończone 18 lat i podać polski adres dostawy i rozliczenia.';
+  const verifiedQuote = 'Musisz mieć także działający adres e-mail oraz podać adres dostawy na terenie Polski.';
   const forSearch = createDeliveryVerifier({
     useGemini: true,
     readPage: async () => null,
@@ -116,6 +116,25 @@ test('blocked retailer pages can use a retrieved official URL and retain its evi
     status: 'confirmed', scope: 'retailer', quote: verifiedQuote, sourceUrl: hmPolicy, retrievedVia: 'google'
   });
   assert.deepEqual(second, first);
+});
+
+test('Polish policies can be verified anew without Gemini when the retailer blocks direct requests', async () => {
+  let attempts = 0;
+  const clause = 'Musisz mieć także działający adres e-mail oraz podać adres dostawy na terenie Polski.';
+  const verifySearch = createDeliveryVerifier({
+    readPage: async () => null,
+    readPolicyText: async (url) => {
+      if (url.href !== hmPolicy) return null;
+      attempts++;
+      return attempts === 1 ? '**' + clause + '**' : null;
+    }
+  });
+  const first = verifySearch('PL', AbortSignal.timeout(1000));
+  const evidence = await Promise.all([first(hmShopCard(1)), first(hmShopCard(2))]);
+  assert.equal(attempts, 1);
+  assert.ok(evidence.every((proof) => proof.status === 'confirmed' && proof.retrievedVia === 'reader'));
+  assert.equal(await verifySearch('PL', AbortSignal.timeout(1000))(hmShopCard(1)), null);
+  assert.equal(attempts, 2);
 });
 
 test('the search route returns the original order before delivery finishes, and each request gets a new job', async (t) => {

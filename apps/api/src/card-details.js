@@ -4,7 +4,9 @@ import { readCatalogSize } from './catalog-criteria.js';
 import { catalogColor } from './interpret-catalog.js';
 import { listingAudience } from './listing-audience.js';
 import { stockStatus } from './listing-availability.js';
+import { publishedPrice } from './retailer-product.js';
 import { readListingPhoto } from './refine-search.js';
+import { visiblePantsColor } from './photo-color.js';
 
 const localizedColors = new Map([
   ['black', /(?:^|[^\p{L}])(?:czarn[yaeą]|czarn(?:ych|ego|ym)|schwarz(?:e[snmr]?)?|noir(?:e?s)?|nero|nera|negr[oa]s?)(?!\p{L})/iu],
@@ -19,7 +21,7 @@ const localizedColors = new Map([
 
 const alphaSize = 'X{0,3}S|M|X{0,4}L|[2-5]XL';
 const explicitSizes = [
-  /(?<![\p{L}\p{N}])(?:rozmiar|taille|talla|taglia|größe|size|розмір)\s*[:=]?\s*((?:eu|us|uk)\s*\d{1,3}|\d{1,3}\/\d{1,3}|\d{1,3}\s+(?:long|regular|short)|\d{1,3}|[2-5]XL|X{0,3}S|M|X{0,4}L)(?![\p{L}\p{N}])/iu,
+  /(?<![\p{L}\p{N}])(?:rozmiar|taille|talla|taglia|größe|size|розмір)\s*[:=]?\s*((?:eu|us|uk)\s*\d{1,3}|(?:\d{1,3}|[2-5]XL|X{0,3}S|M|X{0,4}L)\s*[/x×]\s*\d{1,3}|\d{1,3}\s+(?:long|regular|short)|\d{1,3}|[2-5]XL|X{0,3}S|M|X{0,4}L)(?![\p{L}\p{N}])/iu,
   /(?<![\p{L}\p{N}])((?:EU|US|UK)\s+\d{1,3}|W\s*\d{2,3}\s*\/?\s*L\s*\d{2,3}|\d{1,2}\s+(?:Long|Regular|Short))(?=\s|$|[),])/iu,
   new RegExp(`(?:\\(|\\s)(${alphaSize})(?:\\s*[/–-]\\s*|\\s+)(\\d{2})(?=\\s|$|[),])|\\((${alphaSize})\\)|\\s(${alphaSize})$`, 'u')
 ];
@@ -59,6 +61,23 @@ export function describeCard(listing) {
   return {
     ...listing, ...(color && { colors: [color] }), ...(size && { sizes: [size], sizeEvidence: 'title' }),
     ...(audience && { audience }), ...(brandOnly && { material: '' })
+  };
+}
+
+export function polishProductPageFacts(markdown, url) {
+  const text = markdown.slice(0, 28_000).replace(/\*\*|__/gu, '');
+  // Require an offer price with the retailer's product-page label before trusting adjacent details.
+  const amount = text.match(/^[\t ]*Cena:\s*(\d[\d .]*,\d{2}\s*PLN)\b/imu)?.[1]
+    ?? text.match(/^[\t ]*(\d[\d .]*,\d{2}\s*zł)\s+w tym VAT\b/imu)?.[1];
+  const price = amount && publishedPrice(amount, 'PL');
+  if (!price) return null;
+  const material = text.match(/^[\t ]*(?:Materiał|Skład)\s*:\s*(\d{1,3}%[^\n]{1,120})$/imu)?.[1]?.trim();
+  const sizeLine = text.match(/^[\t ]*Dostępne rozmiary\s*:\s*([^\n]{1,180})$/imu)?.[1];
+  const sizes = (sizeLine ?? '').split(/[,;|]/u).map((size) => size.trim().toUpperCase())
+    .filter((size) => /^(?:X{0,3}S|M|X{0,4}L|\d{1,3}(?:[/X]\d{1,3})?)$/u.test(size));
+  return {
+    price, ...(material && { material }), ...(sizes.length && { sizes: [...new Set(sizes)] }),
+    productEvidenceUrl: url.href, productEvidenceVia: 'reader'
   };
 }
 
@@ -107,13 +126,21 @@ export async function readIndexedCardFacts(listing, url, signal, extractUrl) {
   };
 }
 
-export function createPhotoColorReader({ readPhoto = readListingPhoto, generate = generateGeminiJson } = {}) {
+export function createPhotoColorReader({ readPhoto = readListingPhoto, generate = generateGeminiJson,
+  localColor = visiblePantsColor } = {}) {
   return async (listings, signal) => {
     const photos = await Promise.all(listings.map(({ imageUrl, title }, index) =>
       Promise.resolve().then(() => readPhoto(imageUrl, 750_000, signal)).then((photo) =>
         photo && [{ text: JSON.stringify({ photo: index, title }) }, photo]).catch(() => null)));
-    const parts = photos.filter(Boolean).flat();
-    if (!parts.length || signal.aborted) return [];
+    const estimates = await Promise.all(photos.map(async (photo, index) => {
+      if (!photo || signal.aborted) return null;
+      const color = await Promise.resolve().then(() => localColor(listings[index].title, photo[1].inlineData)).catch(() => null);
+      return palette.includes(color) ? { index, color } : null;
+    }));
+    const remaining = photos.map((photo, index) => estimates[index] ? null : photo);
+    const parts = remaining.filter(Boolean).flat();
+    const known = estimates.filter(Boolean);
+    if (!generate || !parts.length || signal.aborted) return known;
     const result = await generate({
       instructions: 'Identify the visible dominant color of the garment sold in each indexed product photo. ' +
         'Use the title only to identify the garment category in the image. ' +
@@ -131,7 +158,8 @@ export function createPhotoColorReader({ readPhoto = readListingPhoto, generate 
       },
       signal, incompleteMessage: 'Gemini did not return product photo colors.'
     }).catch(() => null);
-    return Array.isArray(result?.items) ? result.items.filter((item) =>
-      Number.isInteger(item?.index) && photos[item.index] && palette.includes(item.color)) : [];
+    const remote = Array.isArray(result?.items) ? result.items.filter((item) =>
+      Number.isInteger(item?.index) && remaining[item.index] && palette.includes(item.color)) : [];
+    return [...known, ...remote];
   };
 }

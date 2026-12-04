@@ -1,7 +1,8 @@
 import { load } from 'cheerio/slim';
 import { extractGeminiUrl, generateGeminiJson, searchGeminiWeb } from '../../../packages/ai/src/providers/gemini.js';
 import { catalogRetailers } from './catalog-retailers.js';
-import { readIndexedCardFacts } from './card-details.js';
+import { polishProductPageFacts, readIndexedCardFacts } from './card-details.js';
+import { readRetailerText } from './retailer-reader.js';
 import { documentText } from './delivery-evidence.js';
 import { readProductMarkup } from './indexed-product-details.js';
 import { retailerAddress, retailerDomain, retailerWebsite, readRetailerDocument } from './retailer-source.js';
@@ -14,12 +15,12 @@ const ebayHost = /^ebay(?:\.[a-z]{2,3}){1,2}$/i;
 const ebayItem = /\/itm\/(?:[^/]+\/)?(\d{9,15})\/?$/i;
 const policySources = new Map([
   ['hm.com/pl_pl', [
-    'https://www2.hm.com/pl_pl/customer-service/shopping-at-hm/online-shopping.html',
     'https://www2.hm.com/pl_pl/customer-service/legal-and-privacy/terms-and-conditions.html',
+    'https://www2.hm.com/pl_pl/customer-service/shopping-at-hm/online-shopping.html',
     'https://www2.hm.com/pl_pl/customer-service/shippinganddelivery.modal.html',
     'https://www2.hm.com/pl_pl/customer-service/terms-link.modal.html'
   ]],
-  ['zalando.pl', ['https://www.zalando.pl/zalando-terms', 'https://www.zalando.pl/legal']],
+  ['zalando.pl', ['https://www.zalando.pl/legal', 'https://www.zalando.pl/zalando-terms']],
   ['answear.com', ['https://answear.com/a/regulamin', 'https://answear.com/faq']],
   ['aboutyou.pl', ['https://www.aboutyou.pl/h/wysylka-dostawa/q-360014777420', 'https://www.aboutyou.pl/warunki-ogolne']],
   ['renee.pl', ['https://www.renee.pl/help/wysylka-i-dostawa']],
@@ -66,6 +67,13 @@ const externalIndex = /^(?:(?:www\.)?google\.[a-z.]+|bing\.com|yahoo\.com|facebo
 const officialPolicyUrls = new Set([...policySources.values()].flat());
 const listedPolicy = (url) => officialPolicyUrls.has(url.origin + url.pathname);
 const isPolicyPage = (url) => listedPolicy(url) || policyLink.test(url.pathname);
+
+function publishedPolishProof(text, url, via) {
+  if (!listedPolicy(url) || !text) return null;
+  const clean = compact(text.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gu, '$1').replace(/\*\*|__/gu, ''));
+  const quote = polishPolicy.map((pattern) => clean.match(pattern)?.[0]).find(Boolean);
+  return quote ? { quote, status: 'confirmed', scope: 'retailer', sourceUrl: url.href, ...(via && { retrievedVia: via }) } : null;
+}
 
 function officialMarket(listing, country) {
   const direct = secureUrl(listing.retailerUrl ?? (listing.googleShopping ? undefined : listing.url));
@@ -162,7 +170,7 @@ function policyText($) {
 }
 
 export function createDeliveryVerifier({ readPage = readFreshPage, ask = generateGeminiJson, search = searchGeminiWeb,
-  extractUrl = extractGeminiUrl, useGemini = false } = {}) {
+  extractUrl = extractGeminiUrl, readPolicyText = readPage === readFreshPage ? readRetailerText : null, useGemini = false } = {}) {
   // Delivery uses a small number of concurrent Gemini calls even when several searches are active.
   const modelSlots = Array.from({ length: 3 }, () => Promise.resolve());
   let nextSlot = 0;
@@ -178,6 +186,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
     const policies = new Map();
     const products = new Map();
     let indexedProducts = 0;
+    let readCatalogProducts = 0;
 
     function read(value) {
       const url = secureUrl(value);
@@ -212,9 +221,8 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       const clean = compact(text).slice(0, 30_000);
       if (!clean) return null;
       if (scope === 'retailer' && country === 'PL') {
-        // Apply these explicit clauses on their published pages only.
-        const quote = listedPolicy(page.url) && polishPolicy.map((pattern) => clean.match(pattern)?.[0]).find(Boolean);
-        if (quote) return { quote, status: 'confirmed', scope, sourceUrl: page.url.href };
+        const proof = publishedPolishProof(clean, page.url);
+        if (proof) return proof;
       }
       if (!useGemini || signal.aborted) return null;
       const lang = page.$('html').attr('lang');
@@ -245,7 +253,14 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       if (!url || !matchesMerchant(url, store) || !isPolicyPage(url)) return null;
       const context = { merchant: store.merchant, market: store.market };
       const page = await read(value);
-      if (!page) return indexedEvidence(url, 'retailer', context);
+      if (!page) {
+        if (country === 'PL' && listedPolicy(url) && readPolicyText && !signal.aborted) {
+          const text = await readPolicyText(url, AbortSignal.any([signal, AbortSignal.timeout(7_000)])).catch(() => null);
+          const proof = publishedPolishProof(text, url, 'reader');
+          if (proof) return proof;
+        }
+        return indexedEvidence(url, 'retailer', context);
+      }
       if (!matchesMerchant(page.url, store) || !isPolicyPage(page.url)) return null;
       return evidence(policyText(page.$), page, 'retailer', context);
     }
@@ -329,7 +344,14 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         products.set(store.product.href, checked);
         checked.delivery = productEvidence(store, page, (details) => { checked.details = details; });
         const identified = !store.marketplace || (ebayHost.test(store.id ?? '') && ebayItem.test(store.product.pathname));
-        if (!page && identified && useGemini && indexedProducts < 8 &&
+        const offlineCatalog = country === 'PL' && listing.indexedSource === 'retailer' &&
+          ['hm.com', 'zalando.pl'].includes(store.id);
+        if (!page && offlineCatalog && readPolicyText && readCatalogProducts < 5) {
+          readCatalogProducts += 1;
+          const deadline = AbortSignal.any([signal, AbortSignal.timeout(9_000)]);
+          checked.indexed = readPolicyText(store.product, deadline)
+            .then((text) => text && polishProductPageFacts(text, store.product)).catch(() => null);
+        } else if (!page && identified && useGemini && indexedProducts < 8 &&
             (!listing.sizes?.length || listing.inStock == null || !listing.colors?.length)) {
           indexedProducts += 1;
           const deadline = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);

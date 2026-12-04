@@ -413,6 +413,8 @@
   "Original delivery statement",
   "Catalog lists delivery to {region}",
   "Retrieved through Google",
+  "Retrieved through a web reader",
+  "Showing results from retailer catalogs",
   "Size in listing title",
   "No sizes listed in stock",
   "Unavailable sizes: {sizes}",

@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { cardListingColor, cardTitleSize, createPhotoColorReader, describeCard, readIndexedCardFacts } from '../src/card-details.js';
 import { createDeliveryJobs } from '../src/delivery-jobs.js';
+import { darkPantsColor } from '../src/photo-color.js';
 
 test('card details retain explicitly published colors and sizes without interpreting model numbers as sizes', () => {
   assert.equal(cardListingColor('Le Privé Jeans Noir czarne jeansy damskie'), 'black');
@@ -11,6 +12,8 @@ test('card details retain explicitly published colors and sizes without interpre
   assert.equal(cardTitleSize("Prettylittlething Women's Us 6 Black 5 Pocket Skinny Jeans"), 'US 6');
   assert.equal(cardTitleSize('Express Skinny High Rise Jeans Women 8 Long Black'), '8 LONG');
   assert.equal(cardTitleSize('Calvin Klein Jeansy Signature 90s'), undefined);
+  assert.equal(cardTitleSize('ONLY Czarny denim Rozmiar: Lx34'), 'LX34');
+  assert.equal(cardTitleSize('ONLY Czarny denim Rozmiar 32/33'), '32/33');
   assert.equal(cardTitleSize('Bootcut High Waist Jeans 1359081002'), undefined);
   const card = describeCard({ title: 'Czarne jeansy damskie rozmiar 40', colors: [], sizes: [] });
   assert.deepEqual(card.sizes, ['40']);
@@ -19,6 +22,20 @@ test('card details retain explicitly published colors and sizes without interpre
   assert.equal(card.sizeEvidence, 'title');
   assert.equal(card.inStock, undefined);
   assert.equal(describeCard({ title: 'Dr. Denim Jeansy Dixy czarny', googleShopping: true, material: 'denim' }).material, '');
+});
+
+test('unambiguous black trousers can be identified locally without confusing dark blue or a dark backdrop', () => {
+  const photo = (garment, backdrop) => {
+    const width = 32, height = 48;
+    const pixels = Array.from({ length: width * height }, (_, index) => {
+      const x = index % width;
+      return (x >= 8 && x <= 13) || (x >= 18 && x <= 23) ? garment : backdrop;
+    });
+    return { width, height, data: Uint8Array.from(pixels.flat()) };
+  };
+  assert.equal(darkPantsColor(photo([32, 31, 34], [235, 233, 231])), 'black');
+  assert.equal(darkPantsColor(photo([32, 40, 65], [235, 233, 231])), undefined);
+  assert.equal(darkPantsColor(photo([32, 31, 34], [49, 49, 49])), undefined);
 });
 
 test('indexed product facts require literal sizes and a real offer availability label', async () => {

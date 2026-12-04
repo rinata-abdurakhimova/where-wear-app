@@ -25,6 +25,7 @@ export function applyCardEvidence(listing, country, check) {
   };
   return {
     ...listing, delivery, deliveryCountry, deliveryPending: pending, inStock: stock, sizes, colors, photoColor,
+    price: listing.price ?? facts?.price,
     unavailableSizes, audience, material, sizeEvidence: facts?.sizes?.length ? 'retailer' : listing.sizeEvidence,
     stockSource: facts?.stockSource ?? listing.stockSource,
     productEvidenceUrl: facts?.productEvidenceUrl ?? listing.productEvidenceUrl,

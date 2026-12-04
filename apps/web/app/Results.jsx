@@ -282,7 +282,8 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
         {deliveryLink && (
           <p><a href={deliveryLink} target="_blank" rel="noopener noreferrer">
             {delivery?.scope === 'product' ? t('Product delivery details') : t('Retailer delivery policy')}
-          </a>{delivery?.retrievedVia === 'google' && <span> · {t('Retrieved through Google')}</span>}</p>
+          </a>{delivery?.retrievedVia === 'google' && <span> · {t('Retrieved through Google')}</span>}
+          {delivery?.retrievedVia === 'reader' && <span> · {t('Retrieved through a web reader')}</span>}</p>
         )}
         {delivery?.quote && (
           <details className={styles.deliveryQuote}>
@@ -290,9 +291,10 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
             <blockquote>{delivery.quote}</blockquote>
           </details>
         )}
-        {productEvidenceUrl && (productEvidenceVia === 'google' || (productEvidenceUrl !== url && productEvidenceUrl !== delivery?.sourceUrl)) && (
+        {productEvidenceUrl && (productEvidenceVia || (productEvidenceUrl !== url && productEvidenceUrl !== delivery?.sourceUrl)) && (
           <p><a href={productEvidenceUrl} target="_blank" rel="noopener noreferrer">{t('Product details at the retailer')}</a>
-            {productEvidenceVia === 'google' && <span> · {t('Retrieved through Google')}</span>}</p>
+            {productEvidenceVia === 'google' && <span> · {t('Retrieved through Google')}</span>}
+            {productEvidenceVia === 'reader' && <span> · {t('Retrieved through a web reader')}</span>}</p>
         )}
         {checkedAt && (
           <p className={styles.snapshot}>{t('Catalog checked') + ' '} <time dateTime={checkedAt}>{formatDate(checkedAt, locale)}</time></p>
@@ -346,6 +348,7 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
   return (
     <section className={styles.liveSection} aria-label={t('Product listings')}>
       {cards.length === 0 && <h3>{searched ? t('No matches found') : t('Search could not check retailer listings')}</h3>}
+      {response.retailerFallback && <p className={styles.catalogStatus}>{t('Showing results from retailer catalogs')}</p>}
       {filters.length > 0 && <p className={styles.catalogStatus}><strong>{t('Applied filters')}</strong> · {filters.join(' · ')}</p>}
       {excludedForDelivery > 0 && <p className={styles.catalogStatus}>
         {t(excludedForDelivery === 1 ? '1 listing was excluded because delivery is unavailable for your destination.'

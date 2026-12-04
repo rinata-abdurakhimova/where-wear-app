@@ -58,7 +58,7 @@ function interpretationInput({ body, file }) {
 }
 
 export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, refineLive, wardrobeReview, wardrobeReviewSecret,
-  detectLook, searchLook, loadInterface, deliveryJobs }) {
+  detectLook, searchLook, loadInterface, deliveryJobs, devRevision }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -79,6 +79,7 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
   });
 
   app.get('/api/stores', async (request, response) => {
+    if (devRevision) response.set('X-WhereWear-Dev-Revision', devRevision);
     validateCountry(request.query.country, { live: Boolean(searchLive) });
     if (searchLive) return response.json({ mode: 'live', stores: [] });
     const { stores } = await loadCatalog();
