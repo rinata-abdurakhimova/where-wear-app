@@ -614,11 +614,12 @@ test('product markup includes retailer image links and lazy product photos', () 
   assert.deepEqual(page.imageUrls, ['https://answear.ua/lazy.webp', 'https://answear.ua/fallback.webp', 'https://answear.ua/main.webp']);
 });
 
-test('size variants of one product become one offer, while identical titles stay apart', async () => {
+test('size variants of one product become one offer, while short identical titles stay apart', async () => {
   const offers = [
     ['Жіноча біла лляна сорочка Білий 36 Gant 4300623', '1'], ['Жіноча біла лляна сорочка Білий 38 Gant 4300623', '2'],
     ['Сорочка жіноча лляна 23047 білого кольору-XL', '3'], ['Сорочка жіноча лляна 23047 білого кольору-S', '4'],
-    ['Біла сорочка', '5'], ['Біла сорочка', '6']
+    ['Біла сорочка', '5'], ['Біла сорочка', '6'],
+    ['Джинси жіночі Fashion темно-сині зі стразами широкі', '7'], ['Джинси жіночі Fashion темно-сині зі стразами широкі', '8']
   ];
   const search = createPublicSearch('test-search-key', {
     fetchResults: async (endpoint) => endpoint.endsWith('/shopping')
@@ -626,7 +627,7 @@ test('size variants of one product become one offer, while identical titles stay
       : Response.json({ organic: [] })
   });
   const result = await search({ query: 'біла лляна сорочка', country: 'UA', currency: 'UAH', retailers: [], onlySelected: false });
-  assert.deepEqual(result.products.map(({ title }) => title), [offers[0][0], offers[2][0], 'Біла сорочка', 'Біла сорочка']);
+  assert.deepEqual(result.products.map(({ title }) => title), [offers[0][0], offers[2][0], 'Біла сорочка', 'Біла сорочка', offers[6][0]]);
 });
 
 test('size variants written after a separator or as words are one offer', async () => {

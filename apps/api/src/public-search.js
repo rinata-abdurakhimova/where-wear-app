@@ -219,7 +219,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
     }
     if (extraShopping) addProducts(await extraShopping, 'shopping');
     // Keep one Shopping offer per product and store so size variants neither repeat cards nor cost a lookup each.
-    // Retailer pages keep their own size evidence. Identical titles stay apart, because a shop can sell
+    // Retailer pages keep their own size evidence. Short identical titles stay apart, because a shop can sell
     // different products under one generic name.
     const variants = new Map();
     for (const [url, product] of listings) {
@@ -227,7 +227,9 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       const { title, key } = variantKey(product);
       const kept = variants.get(key);
       if (!kept) { variants.set(key, { url, titles: new Set([title]) }); continue; }
-      if (kept.titles.has(title)) continue;
+      // A specific title repeated at one price is the same product listed once per size.
+      const repeated = kept.titles.has(title);
+      if (repeated && (title.split(' ').length < 5 || JSON.stringify(listings.get(kept.url).price ?? null) !== JSON.stringify(product.price ?? null))) continue;
       kept.titles.add(title);
       listings.set(kept.url, mergeIndexedProducts(listings.get(kept.url), product));
       listings.delete(url);

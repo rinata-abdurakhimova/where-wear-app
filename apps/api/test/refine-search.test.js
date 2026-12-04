@@ -234,3 +234,13 @@ test('a single group of refinement choices becomes shared requirements with its 
   assert.equal(refined.requirements.audience, 'women');
   assert.deepEqual(refined.requirements.features, ['short sleeves']);
 });
+
+test('a sleeve length the shopper did not ask for is dropped', async () => {
+  const search = validateSearch({ country: 'UA', currency: 'UAH', query: 'темно-сині джинси wide leg', requirements: { color: 'navy', audience: 'women' },
+    favoriteWebsites: [] }, [], { live: true });
+  const input = refinementInput({ search, originalSearch: search, listing: { title: 'Джинси wide leg жіночі темно-сині', colors: ['navy'] }, comment: 'with sparkles' });
+  const refined = await refineSearch(input, async () => ({ query: 'жіночі темно-сині джинси з блискітками', remove: [],
+    update: { garment: 'jeans', alternatives: [{ sleeve: 'long sleeves', features: ['sparkle'] }] } }), async () => undefined);
+  assert.equal(refined.requirements.alternatives, undefined);
+  assert.deepEqual(refined.requirements.features, ['sparkle']);
+});

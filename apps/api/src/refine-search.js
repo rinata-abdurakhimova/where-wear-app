@@ -7,7 +7,8 @@ import { listingStyleTags } from '../../../packages/ai/src/wardrobe.js';
 import { audienceKeyword, listingAudience } from './listing-audience.js';
 import { InputError, validateRequirements, validateSearch } from './validation.js';
 
-const requirementFields = ['size', 'color', 'maxPriceMinor', 'fabric', 'features', 'audience', 'garment', 'appearance', 'alternatives'];
+const sleevedGarments = new Set(['sweater', 'cardigan', 'hoodie', 'sweatshirt', 't-shirt', 'shirt', 'blouse', 'dress', 'jacket', 'coat', 'top']);
+const requirementFields =['size', 'color', 'maxPriceMinor', 'fabric', 'features', 'audience', 'garment', 'appearance', 'alternatives'];
 const string = { type: 'string' };
 const filterProperties = {
   size: string,
@@ -179,6 +180,20 @@ export async function refineSearch(input, generate = generateGeminiJson, readPho
           const remaining = features?.filter((feature) => !['plain', 'solid', 'no print', 'without print', 'graphic print'].includes(feature));
           return { ...option, ...(remaining?.length && { features: remaining }) };
         }).filter((option) => Object.keys(option).length);
+        if (!updated.alternatives.length) delete updated.alternatives;
+      }
+    }
+    // The model sometimes adds a sleeve length nobody asked for, which no pair of jeans or skirt can match.
+    const pieceGarment = updated.garment ?? garmentTerms.find(({ pattern }) => pattern.test(listing.title))?.en;
+    const sleeveless = pieceGarment && !sleevedGarments.has(pieceGarment);
+    if (sleeveless && updated.features) {
+      updated.features = updated.features.filter((feature) => !sleeveLengths.includes(feature));
+      if (!updated.features.length) delete updated.features;
+    }
+    const asksSleeve = /sleeve|рукав/iu.test(input.comment) || interpreted.features?.some((feature) => sleeveLengths.includes(feature));
+    if (sleeveless || !asksSleeve) {
+      if (updated.alternatives) {
+        updated.alternatives = updated.alternatives.map(({ sleeve: _sleeve, ...option }) => option).filter((option) => Object.keys(option).length);
         if (!updated.alternatives.length) delete updated.alternatives;
       }
     }
