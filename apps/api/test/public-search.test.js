@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { searchLiveRetailers } from '../src/live-search.js';
 import { createPublicSearch } from '../src/public-search.js';
 import { readProductMarkup } from '../src/indexed-product-details.js';
-import { policyDelivery } from '../src/delivery-evidence.js';
+import { offerDelivery, policyDelivery } from '../src/delivery-evidence.js';
 import { createSearchSnapshots } from '../src/search-snapshot.js';
 import { validateSearch } from '../src/validation.js';
 
@@ -11,6 +11,28 @@ const request = {
   country: 'UA', currency: 'UAH', query: 'чорні джинси з блискітками', requirements: { maxPriceMinor: 200000 },
   preferences: [], favoriteWebsites: ['https://answear.ua', 'https://rozetka.com.ua']
 };
+
+test('live search forwards a new destination and verifies only explicitly listed delivery', async () => {
+  const locales = [];
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    fetchResults: async (url, options) => {
+      locales.push(JSON.parse(options.body).gl);
+      return Response.json(url.endsWith('/shopping') ? { shopping: [] } : { organic: [] });
+    },
+  });
+  const input = { country: 'CA', currency: 'USD', query: 'blue jeans', requirements: {}, preferences: [] };
+  const result = await searchLiveRetailers(validateSearch(input, [], { live: true }), { searchPublicWeb });
+  assert.equal(result.country, 'CA');
+  assert.ok(locales.length);
+  assert.ok(locales.every((locale) => locale === 'ca'));
+  assert.throws(() => validateSearch(input, []), /don’t cover this destination/);
+  assert.throws(() => validateSearch({ ...input, country: 'ZZ' }, [], { live: true }), /don’t cover this destination/);
+
+  const offer = { shippingDetails: { shippingDestination: { addressCountry: 'Canada' } } };
+  const url = 'https://shop.example.com/product/jeans';
+  assert.equal(offerDelivery([offer], 'CA', url, (value) => value)?.status, 'confirmed');
+  assert.equal(offerDelivery([offer], 'JP', url, (value) => value), null);
+});
 
 test('Google results yield usable product links without an imported feed', async () => {
   const calls = [];
@@ -133,6 +155,46 @@ test('a provider failure retains per-store links without exposing API details', 
   assert.equal(response.publicSearchIssue, 'Serper is rate limiting searches. Try again shortly.');
   assert.ok(response.retailers.every(({ searchUrl }) => searchUrl));
   assert.doesNotMatch(JSON.stringify(response), /test-search-key|Sensitive upstream response/);
+});
+
+test('an exhausted Serper account gives Sweden a scoped fallback and resumes after replenishment', async () => {
+  let now = 0;
+  let calls = 0;
+  let hasCredits = false;
+  const searchPublicWeb = createPublicSearch('test-search-key', {
+    now: () => now,
+    fetchResults: async (url) => {
+      calls += 1;
+      if (!hasCredits) return Response.json({ message: 'Not enough credits' }, { status: 400 });
+      return Response.json(url.endsWith('/shopping') ? { shopping: [] } : { organic: [{
+        title: 'Grey sweatpants', link: 'https://shop.example.se/products/grey-sweatpants', price: '€30',
+      }] });
+    },
+  });
+  const input = { country: 'SE', currency: 'EUR', query: 'grey sweatpants', requirements: {}, preferences: [], favoriteWebsites: [] };
+  const run = (overrides) => searchLiveRetailers({ ...input, ...overrides }, { searchPublicWeb, minimumMatches: 6 });
+  const failure = await run();
+  assert.equal(failure.publicSearchChecked, false);
+  assert.match(failure.publicSearchIssue, /credits have run out/);
+  assert.equal(failure.retailers.length, 0);
+  const fallback = new URL(failure.fallbackSearchUrl);
+  assert.equal(fallback.origin, 'https://www.google.com');
+  assert.equal(fallback.searchParams.get('gl'), 'se');
+  assert.equal(fallback.searchParams.get('udm'), '28');
+  assert.match(fallback.searchParams.get('q'), /sweatpants/i);
+  assert.equal(calls, 2);
+
+  const favorites = await run({ favoriteWebsites: ['https://hm.com'] });
+  assert.equal(favorites.fallbackSearchUrl, undefined);
+  assert.equal(calls, 2);
+
+  now += 60_000;
+  hasCredits = true;
+  const recovered = await run();
+  assert.equal(recovered.publicSearchChecked, true);
+  assert.equal(recovered.fallbackSearchUrl, undefined);
+  assert.ok([...recovered.discovery, ...recovered.unconfirmed, ...recovered.similar]
+    .some(({ url }) => url === 'https://shop.example.se/products/grey-sweatpants'));
 });
 
 test('indexed cards merge snippets and retailer variants, and filter by department', async () => {

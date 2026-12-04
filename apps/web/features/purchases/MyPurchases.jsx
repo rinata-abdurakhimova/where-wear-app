@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShoppingBag } from 'lucide-react';
 import accountStyles from '../../app/account/AccountWorkspace.module.scss';
 import { formatDate, formatPrice } from '../../lib/format';
@@ -11,6 +11,11 @@ export default function MyPurchases() {
   const { items, error, refresh, removePurchase } = usePurchases();
   const [busy, setBusy] = useState(null);
   const [failure, setFailure] = useState('');
+  const section = useRef(null);
+
+  useEffect(() => {
+    if (window.location.hash === '#my-purchases') section.current?.scrollIntoView();
+  }, []);
 
   async function remove(id) {
     setFailure('');
@@ -25,7 +30,7 @@ export default function MyPurchases() {
   }
 
   return (
-    <section id="my-purchases" className={accountStyles.panel} aria-labelledby="my-purchases-title">
+    <section ref={section} id="my-purchases" className={accountStyles.panel} aria-labelledby="my-purchases-title">
       <h2 id="my-purchases-title"><ShoppingBag size={20} aria-hidden />My Purchases</h2>
       {error && <p role="alert">{error} <button type="button" className={accountStyles.secondary} onClick={refresh}>Retry</button></p>}
       {failure && <p role="alert">{failure}</p>}

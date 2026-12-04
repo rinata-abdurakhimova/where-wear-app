@@ -1,5 +1,6 @@
 import { retailerWebsite } from './retailer-source.js';
 import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
+import { isCountryCode } from '../../../packages/geo/countries.js';
 import { denimCuts, sleeveLengths } from './listing-features.js';
 
 export class InputError extends Error {
@@ -15,13 +16,11 @@ const isCanonical = (value) => isNonblank(value) && value === value.trim().toLow
 
 export const shoppingCurrencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
 export const liveResultLimit = 40;
-const shoppingCountries = ['UA', 'DE', 'PL', 'GB', 'US'];
-
 export function validateCountry(country, { live = false } = {}) {
   if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {
     throw new InputError('Choose a destination using a two-letter country code.');
   }
-  if (live ? !shoppingCountries.includes(country) : country !== 'UA') {
+  if (live ? !isCountryCode(country) : country !== 'UA') {
     throw new InputError('We don’t cover this destination yet.', 'UNSUPPORTED_DESTINATION');
   }
 }

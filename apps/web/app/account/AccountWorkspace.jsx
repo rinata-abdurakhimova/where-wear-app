@@ -6,12 +6,13 @@ import Link from 'next/link';
 import { MonthlyBudgetSettings } from '../../features/monthly-frog/MonthlyBudget';
 import MyPurchases from '../../features/purchases/MyPurchases';
 import {
-  countries, currencies, defaultProfile, departments, nearbyUrl, readBudget, readStoreUrl, splitList,
+  countryCode, countryInputMessage, countryName, currencies, defaultProfile, departments, nearbyUrl, readBudget, readStoreUrl, splitList,
   storeDomain,
 } from '../../lib/account-fields';
 import { useAccountActions } from '../../lib/account-provider';
 import { listStores } from '../../lib/search-client';
 import { AccountLoading, AuthForm } from '../AccountAccess';
+import CountryInput from '../CountryInput';
 import styles from './AccountWorkspace.module.scss';
 
 function Profile({ profile }) {
@@ -25,6 +26,7 @@ function Profile({ profile }) {
   useEffect(() => {
     setCurrency(JSON.parse(profileValue).currency);
     formRef.current?.reset();
+    formRef.current?.elements.country.setCustomValidity('');
   }, [profileValue]);
 
   async function saveProfile(event) {
@@ -34,9 +36,11 @@ function Profile({ profile }) {
     setBusy(true);
     try {
       readBudget(budget);
+      const country = countryCode(form.get('country'));
+      if (!country) throw new Error(countryInputMessage);
       await saveSettings({
         profile: {
-          country: form.get('country'),
+          country,
           currency,
           city: form.get('city').trim(),
           sizes: splitList(form.get('sizes')),
@@ -60,9 +64,7 @@ function Profile({ profile }) {
       <form ref={formRef} onSubmit={saveProfile} onChange={() => setFeedback(null)}>
         <div className={styles.fields}>
           <label>Delivery country
-            <select name="country" defaultValue={profile.country}>
-              {countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-            </select>
+            <CountryInput defaultValue={countryName(profile.country)} />
           </label>
           <label>Preferred currency
             <select name="currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>

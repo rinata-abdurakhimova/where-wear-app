@@ -607,7 +607,8 @@ export async function searchLiveRetailers({
     ? [broaderQuery, `${fabric.minPercent}%`, localizedSearchFiber(fabric.fiber, country)].join(' ') : null;
   const alternateQuery = fiberQuery && fiberQuery.toLowerCase() !== publicQuery.toLowerCase() ? fiberQuery
     : minimumMatches > 1 && sameQuery && !targetSelected ? `${broaderQuery} ${buyTerm}` : broaderQuery;
-  if (indexed && alternateSearchTexts.length && (!refined || !reviewedRequirements.alternatives?.length)) {
+  const canExpandIndex = indexed && !indexed.creditsExhausted;
+  if (canExpandIndex && alternateSearchTexts.length && (!refined || !reviewedRequirements.alternatives?.length)) {
     const queries = [...new Set(alternateSearchTexts)].filter((text) => text.toLowerCase() !== publicQuery.toLowerCase());
     if (!refined || countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target))) {
       const results = await Promise.all(queries.map((text) => searchIndex(text, targetSelected)));
@@ -617,7 +618,7 @@ export async function searchLiveRetailers({
         broaderQuery.toLowerCase() !== publicQuery.toLowerCase() && !queries.includes(broaderQuery)) {
       addIndexPage(await searchIndex(broaderQuery, targetSelected), broaderQuery, targetSelected);
     }
-  } else if (indexed && reviewedRequirements.alternatives?.length) {
+  } else if (canExpandIndex && reviewedRequirements.alternatives?.length) {
     const variants = new Map(reviewedRequirements.alternatives.map((option) => {
       const branch = alternativeRequirements(reviewedRequirements, option);
       const branchTerms = option.garment ? keywords(query, preferences, option.garment) : terms;
@@ -630,7 +631,7 @@ export async function searchLiveRetailers({
     const queries = [...variants].filter(([variant]) => variant.toLowerCase() !== publicQuery.toLowerCase());
     const results = await Promise.all(queries.map(([variant, branch]) => searchIndex(variant, targetSelected, undefined, branch)));
     results.forEach((result, index) => addIndexPage(result, queries[index][0], targetSelected));
-  } else if (indexed && (targetSelected || alternateQuery.toLowerCase() !== publicQuery.toLowerCase()) &&
+  } else if (canExpandIndex && (targetSelected || alternateQuery.toLowerCase() !== publicQuery.toLowerCase()) &&
       countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target))) {
     addIndexPage(await searchIndex(alternateQuery, targetSelected), alternateQuery, targetSelected);
   }
@@ -695,9 +696,13 @@ export async function searchLiveRetailers({
     ...listings.filter(({ delivery }) => delivery?.status === 'unavailable').map(({ url }) => url)
   ]).size;
   const publicSearchChecked = pages.some(({ checked }) => checked);
+  const fallbackSearch = new URL('https://www.google.com/search');
+  fallbackSearch.search = new URLSearchParams({ q: publicQuery, gl: country.toLowerCase(), udm: '28' });
   const sumPageCounts = (field) => pages.reduce((sum, page) => sum + (page[field] ?? 0), 0);
   const failures = pages.map(({ failure }) => failure);
-  const publicSearchIssue = [401, 403].some((status) => failures.includes(status)) ? 'Serper rejected the search credentials.'
+  const publicSearchIssue = !searchPublicWeb ? 'Public web search needs a search API key.'
+    : pages.some(({ creditsExhausted }) => creditsExhausted) ? 'Public web search is paused because its search credits have run out.'
+    : [401, 403].some((status) => failures.includes(status)) ? 'Serper rejected the search credentials.'
     : failures.includes(402) ? 'Serper rejected the request because of an account or credit limit.'
     : failures.includes(429) ? 'Serper is rate limiting searches. Try again shortly.'
     : failures.includes('timeout') ? 'Serper did not respond in time. Try again shortly.'
@@ -725,8 +730,8 @@ export async function searchLiveRetailers({
     missingRequiredDetailsCount: unconfirmed.filter(needsRequestedDetails).length,
     catalogsChecked: outcomes.filter(({ catalogAvailable }) => catalogAvailable).length,
     publicSearchChecked,
-    ...(!publicSearchChecked && { publicSearchIssue: searchPublicWeb ? publicSearchIssue
-      : 'Public web search needs a search API key.' }),
+    ...(!publicSearchChecked && { publicSearchIssue }),
+    ...(!publicSearchChecked && !onlySelected && { fallbackSearchUrl: fallbackSearch.href }),
     retailers: outcomes.map(({ listings: _listings, ...retailer }) => ({ ...retailer,
       ...(indexCounts.has(retailer.id) && { indexedMatches: indexCounts.get(retailer.id) }) }))
   };
