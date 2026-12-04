@@ -63,7 +63,7 @@ test('search falls back to the piece description when wording is unavailable', a
     const requests = [];
     const search = createLookSearch(async (request) => { requests.push(request); return emptyResult; }, { localize });
     await search(lookSearchInput(body));
-    assert.equal(requests[0].searchText, 'жіночий біла блуза relaxed fit bow collar');
+    assert.equal(requests[0].searchText, 'жіноча біла блуза relaxed fit bow collar');
   }
 });
 
