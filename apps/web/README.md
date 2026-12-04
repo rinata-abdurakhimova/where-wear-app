@@ -33,6 +33,8 @@ The root launcher gives the web app and Express API a shared secret for local wa
 
 Both modules use the same [mascot image](public/frog-mascot.webp) and [tooltip copy](app/FrogOriginTooltip.jsx). The tooltip uses the visitor’s first supported browser language (Ukrainian, English, German, or Polish) and falls back to English. Remove the shared image and tooltip files when removing both frogs.
 
+**My Purchases** saves a copy of the product card with each new entry. Apply the [purchase product cards migration](../../supabase/migrations/20261204010000_purchase_product_snapshots.sql) after the monthly frog migration. Earlier entries link to a Google Shopping search by title. When you find the original product in WhereWear, **Save product card** attaches its details to the existing entry.
+
 ## Try live retailer search
 
 Set `SERPER_API_KEY` for the backend using the [API setup](../api/README.md#live-retailer-search). From the repository root, `npm run dev` starts live search. Gemini credentials and retailer feeds are optional.
