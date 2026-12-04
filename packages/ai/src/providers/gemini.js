@@ -38,7 +38,9 @@ export async function generateGeminiJson({ instructions, parts, responseJsonSche
     );
   }
   if (!response.ok) {
-    throw new InterpretationUnavailableError(`Gemini returned HTTP ${response.status}.`);
+    const error = new InterpretationUnavailableError(`Gemini returned HTTP ${response.status}.`);
+    error.status = response.status;
+    throw error;
   }
 
   const payload = await response.json();

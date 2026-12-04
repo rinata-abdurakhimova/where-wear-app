@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTranslator, interfaceLocales, languagePreferences, resolveInterface } from '../../../packages/i18n/locales.js';
+import { createTranslator, interfaceLocales, languagePreferences, resolveBrowserInterface, resolveInterface } from '../../../packages/i18n/locales.js';
 import { countryCode, countryName } from '../lib/account-fields.js';
 import { formatDate, formatPrice } from '../lib/format.js';
 
@@ -15,6 +15,13 @@ test('browser priority, aliases, regional variants and right-to-left scripts', (
   assert.equal(resolveInterface(['iw-IL']).key, 'he');
   assert.equal(resolveInterface(['sr-Latn-RS']).key, 'sr-Latn');
   assert.equal(resolveInterface(languagePreferences('xx, pl;q=0, *;q=0.5')).key, 'en');
+});
+
+test('the browser interface language takes priority over its list of content languages', () => {
+  assert.deepEqual(resolveBrowserInterface({ language: 'uk-UA', languages: ['en-US', 'uk-UA'] }),
+    { key: 'uk', locale: 'uk-UA', dir: 'ltr' });
+  assert.equal(resolveBrowserInterface({ language: 'und', languages: ['pl-PL', 'en-US'] }).key, 'pl');
+  assert.equal(resolveBrowserInterface({ language: 'ar-EG' }).dir, 'rtl');
 });
 
 test('localized copy reorders placeholders and preserves spacing and canonical country codes', () => {

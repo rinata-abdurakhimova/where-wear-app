@@ -88,8 +88,28 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
   if (loadInterface) {
     app.get('/api/interface-language/:version/:locale', async (request, response) => {
       if (request.params.version !== interfaceVersion) return response.sendStatus(404);
+      const { locale } = request.params;
       try {
-        const messages = await loadInterface(request.params.locale);
+        const cached = loadInterface.cached?.(locale);
+        if (cached) {
+          if (request.query.prepare === '1') {
+            response.set('Cache-Control', 'no-store');
+            return response.status(200).end();
+          }
+          response.set('Cache-Control', 'public, max-age=86400');
+          return response.json(cached);
+        }
+        if (request.query.cached === '1') {
+          response.set('Cache-Control', 'no-store');
+          return response.status(204).end();
+        }
+        const work = loadInterface(locale);
+        if (request.query.prepare === '1' && work) {
+          void Promise.resolve(work).catch(() => {});
+          response.set('Cache-Control', 'no-store');
+          return response.status(202).end();
+        }
+        const messages = await work;
         if (!messages) return response.sendStatus(503);
         response.set('Cache-Control', 'public, max-age=86400');
         return response.json(messages);

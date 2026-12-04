@@ -1,19 +1,23 @@
 import { createHash } from 'node:crypto';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
-import { createTranslator, languagePreferences, resolveInterface } from '../../../packages/i18n/locales.js';
+import { createTranslator, interfaceLanguageCookie, languagePreferences, resolveInterface } from '../../../packages/i18n/locales.js';
 import messages from '../../../packages/i18n/messages.json';
 
-const version = createHash('sha256').update(JSON.stringify(messages)).digest('hex').slice(0, 16);
+export const interfaceVersion = createHash('sha256').update(JSON.stringify(messages)).digest('hex').slice(0, 16);
 
 export const getInterface = cache(async () => {
-  const requested = resolveInterface(languagePreferences((await headers()).get('accept-language') ?? ''));
+  const [requestHeaders, requestCookies] = await Promise.all([headers(), cookies()]);
+  const requested = resolveInterface([
+    requestCookies.get(interfaceLanguageCookie)?.value,
+    ...languagePreferences(requestHeaders.get('accept-language') ?? ''),
+  ]);
   if (requested.key !== 'en') {
     try {
       const origin = process.env.WHERE_WEAR_API_ORIGIN ?? 'http://127.0.0.1:3000';
-      const url = new URL(`/api/interface-language/${version}/${requested.key}`, origin);
-      const response = await fetch(url, { next: { revalidate: 86_400 }, signal: AbortSignal.timeout(45_000) });
-      if (response.ok) {
+      const url = new URL(`/api/interface-language/${interfaceVersion}/${requested.key}?cached=1`, origin);
+      const response = await fetch(url, { next: { revalidate: 86_400 }, signal: AbortSignal.timeout(2500) });
+      if (response.status === 200) {
         const dictionary = await response.json();
         return { ...requested, messages: dictionary, t: createTranslator(dictionary) };
       }
