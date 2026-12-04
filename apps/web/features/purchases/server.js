@@ -35,8 +35,12 @@ export async function purchaseAction(client, owner, request) {
   if (body.owner !== owner) throw new AccountInputError('Your signed-in account has changed. Reload and try again.');
 
   if (request.method === 'DELETE') {
-    if (typeof body.id !== 'string' || !uuid.test(body.id)) throw new AccountInputError('Choose a purchase to remove.');
-    unwrap(await table().delete().eq('user_id', owner).eq('id', body.id));
+    const all = body.all === true && !Object.hasOwn(body, 'id');
+    if (!all && (typeof body.id !== 'string' || !uuid.test(body.id))) {
+      throw new AccountInputError('Choose a purchase to remove.');
+    }
+    const deletion = table().delete().eq('user_id', owner);
+    unwrap(await (all ? deletion : deletion.eq('id', body.id)));
     return { ok: true };
   }
 

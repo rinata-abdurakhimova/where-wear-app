@@ -10,6 +10,7 @@ export function PurchasesProvider({ children }) {
   const [snapshot, setSnapshot] = useState(null);
   const revision = useRef(0);
   const activeOwner = useRef(null);
+  const mutationQueue = useRef(Promise.resolve());
   const current = owner && snapshot?.owner === owner ? snapshot : null;
 
   const refresh = useCallback(async () => {
@@ -49,22 +50,33 @@ export function PurchasesProvider({ children }) {
       b.purchasedOn.localeCompare(a.purchasedOn) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)));
   }
 
-  async function markPurchased(product, details) {
-    const { item } = await accountRequest('purchases', 'PUT', { ...details, owner, product });
-    applyItem(item);
+  function changePurchases(method, body, apply) {
+    const mutation = mutationQueue.current.then(async () => {
+      const data = await accountRequest('purchases', method, { ...body, owner });
+      apply(data);
+    });
+    mutationQueue.current = mutation.catch(() => {});
+    return mutation;
   }
 
-  async function saveProductCard(product, productSnapshot) {
-    const { item } = await accountRequest('purchases', 'PATCH', { owner, product, productSnapshot });
-    applyItem(item);
+  function markPurchased(product, details) {
+    return changePurchases('PUT', { ...details, product }, ({ item }) => applyItem(item));
   }
 
-  async function removePurchase(id) {
-    await accountRequest('purchases', 'DELETE', { owner, id });
-    updateItems((items) => items.filter((item) => item.id !== id));
+  function saveProductCard(product, productSnapshot) {
+    return changePurchases('PATCH', { product, productSnapshot }, ({ item }) => applyItem(item));
   }
 
-  return <Context.Provider value={{ items: current?.items, error: current?.error, refresh, markPurchased, saveProductCard, removePurchase }}>
+  function removePurchase(id) {
+    return changePurchases('DELETE', { id }, () => updateItems((items) => items.filter((item) => item.id !== id)));
+  }
+
+  function clearPurchases() {
+    return changePurchases('DELETE', { all: true }, () => updateItems(() => []));
+  }
+
+  return <Context.Provider value={{ items: current?.items, error: current?.error, refresh,
+    markPurchased, saveProductCard, removePurchase, clearPurchases }}>
     {children}
   </Context.Provider>;
 }

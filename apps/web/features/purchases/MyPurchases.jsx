@@ -12,10 +12,12 @@ import { usePurchases } from './PurchasesProvider';
 import styles from './Purchases.module.scss';
 
 export default function MyPurchases() {
-  const { items, error, refresh, removePurchase } = usePurchases();
+  const { items, error, refresh, removePurchase, clearPurchases } = usePurchases();
   const [busy, setBusy] = useState(null);
   const [failure, setFailure] = useState('');
   const section = useRef(null);
+  const heading = useRef(null);
+  const clearDialog = useRef(null);
   const cardColumns = useCardColumns(section);
   const { columns } = cardColumns;
 
@@ -27,7 +29,12 @@ export default function MyPurchases() {
     setFailure('');
     setBusy(id);
     try {
-      await removePurchase(id);
+      if (id === 'all') {
+        await clearPurchases();
+        heading.current?.focus({ preventScroll: true });
+      } else {
+        await removePurchase(id);
+      }
     } catch (error) {
       setFailure(error.message);
     } finally {
@@ -39,9 +46,27 @@ export default function MyPurchases() {
     <section ref={section} id="my-purchases" className={`${accountStyles.panel} ${resultsStyles.results}`}
       aria-labelledby="my-purchases-title" data-columns={columns} style={{ '--cards-per-row': columns }}>
       <div className={styles.heading}>
-        <h2 id="my-purchases-title"><ShoppingBag size={20} aria-hidden />My Purchases</h2>
-        {items?.length > 0 && <CardsPerRow {...cardColumns} />}
+        <h2 id="my-purchases-title" ref={heading} tabIndex={-1}><ShoppingBag size={20} aria-hidden />My Purchases</h2>
+        {items?.length > 0 && <div className={styles.controls}>
+          <CardsPerRow {...cardColumns} />
+          <button type="button" className={styles.clearAll} disabled={Boolean(busy)}
+            onClick={() => clearDialog.current.showModal()}>{busy === 'all' ? 'Clearing…' : 'Clear all'}</button>
+        </div>}
       </div>
+      <dialog ref={clearDialog} className={accountStyles.dialog}
+        aria-labelledby="clear-purchases-title" aria-describedby="clear-purchases-description">
+        <div className={styles.clearDialog}>
+          <h3 id="clear-purchases-title">Clear all purchases?</h3>
+          <p id="clear-purchases-description">This permanently removes your purchase history and updates your monthly spending total.</p>
+          <div className={styles.formActions}>
+            <button type="button" className={accountStyles.secondary} autoFocus onClick={() => clearDialog.current.close()}>Cancel</button>
+            <button type="button" className={accountStyles.primary} onClick={() => {
+              clearDialog.current.close();
+              void remove('all');
+            }}>Clear all</button>
+          </div>
+        </div>
+      </dialog>
       {error && <p role="alert">{error} <button type="button" className={accountStyles.secondary} onClick={refresh}>Retry</button></p>}
       {failure && <p role="alert">{failure}</p>}
       {!items ? !error && <p role="status">Loading your purchases…</p>

@@ -52,6 +52,28 @@
   gap: t.$space-4;
 }
 
+.controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: t.$space-2;
+}
+
+.clearAll {
+  @include t.button;
+  padding: t.$space-1 t.$space-2;
+  background: transparent;
+  color: t.$accent-hover;
+  font-size: 0.78rem;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) { background: t.$bg-subtle; }
+  &:disabled { opacity: 0.55; }
+}
+
+.clearDialog { display: grid; gap: t.$space-3; }
+.clearDialog .formActions { justify-content: flex-end; }
+
 ul.list {
   align-items: start;
   margin: 0;
