@@ -229,6 +229,7 @@
   gap: t.$space-2;
 
   svg { flex-shrink: 0; }
+  .favorite { margin-top: 0; }
 }
 
 .evidence {
@@ -295,13 +296,12 @@
   .cardTop { grid-template-columns: minmax(0, 1fr); }
 }
 
-.favorite, .compare {
+.favorite, .compare, .refineButton {
   display: inline-flex;
   width: fit-content;
   align-items: center;
   gap: t.$space-2;
   min-height: 44px;
-  margin-top: t.$space-3;
   padding: t.$space-2 t.$space-3;
   border: 1px solid t.$border-color;
   border-radius: t.$button-radius;
@@ -313,9 +313,9 @@
   &:hover, &[aria-pressed='true'] { background: t.$bg-subtle; }
 }
 
-.compare {
-  margin-top: 0;
+.favorite { margin-top: t.$space-3; }
 
+.compare {
   &:disabled { color: t.$text-secondary; background: t.$bg-subtle; }
 }
 
@@ -348,17 +348,4 @@
   }
 }
 
-.refineButton {
-  padding: 0.4rem 0.7rem;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.6;
-  }
-}
+.refineButton:disabled { opacity: 0.6; }
