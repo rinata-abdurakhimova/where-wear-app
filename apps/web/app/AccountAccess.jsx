@@ -42,7 +42,7 @@ export function AuthForm({ onSignedIn = () => {} }) {
         onSignedIn(next.user);
         return;
       }
-      setFeedback({ message: result.message });
+      setFeedback({ message: result.message, confirmation: mode === 'sign-up' });
     } catch (error) {
       setFeedback({ message: error.message, error: true });
     } finally {
@@ -66,7 +66,8 @@ export function AuthForm({ onSignedIn = () => {} }) {
         </label>}
         <button className={styles.primary} disabled={busy}>{buttons[mode]}</button>
       </form>
-      {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+      {feedback && <p className={feedback.confirmation ? styles.confirmation : undefined}
+        role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
       <div className={styles.actions}>
         {mode !== 'sign-in' && <button className={styles.secondary} type="button" disabled={busy}
           onClick={() => changeMode('sign-in')}>Back to sign in</button>}

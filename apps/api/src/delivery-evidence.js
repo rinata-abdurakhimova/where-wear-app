@@ -1,4 +1,5 @@
 import { load } from 'cheerio/slim';
+import { isCountryCode } from '../../../packages/geo/countries.js';
 import { retailerAddress, retailerDomain, retailerWebsite, readRetailerDocument } from './retailer-source.js';
 
 const countryNames = {
@@ -8,6 +9,7 @@ const countryNames = {
   GB: 'united kingdom|uk|great britain|велик[ауі] британі[яюї]',
   US: 'united states(?: of america)?|usa|сша'
 };
+const regionNames = new Intl.DisplayNames('en', { type: 'region' });
 const shippingWords = 'ship(?:s|ping)?|deliver(?:s|y)?|достав(?:ка|к[уиє]|ляємо|ляє|ляється)|відправляємо|versand|lieferung|liefern|dostaw[ayę]|wysyłk[aię]';
 const conditional = /\b(?:may|might|contact|quote|exceptions?|excluding|if)\b|(?:^|\s)(?:уточнюйте|можливо|крім|якщо)(?:\s|$)/iu;
 export const isShippingLabel = (label) => /\b(?:shipping|delivery|versand|lieferung|dostaw[ayę]|wysyłk[aię])\b|доставк[ауиі]/iu.test(label);
@@ -21,8 +23,11 @@ export function documentText(selection) {
 }
 
 function matchesCountry(value, country) {
-  return typeof value === 'string' && (value.trim().toUpperCase() === country ||
-    new RegExp(`^(?:${countryNames[country]})$`, 'iu').test(value.trim()));
+  if (typeof value !== 'string') return false;
+  const name = value.trim();
+  return name.toUpperCase() === country ||
+    (isCountryCode(country) && name.toLowerCase() === regionNames.of(country).toLowerCase()) ||
+    (Object.hasOwn(countryNames, country) && new RegExp(`^(?:${countryNames[country]})$`, 'iu').test(name));
 }
 
 const asArray = (value) => Array.isArray(value) ? value : value == null ? [] : [value];

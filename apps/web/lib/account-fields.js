@@ -1,6 +1,22 @@
-export const countries = [
-  ['UA', 'Ukraine'], ['DE', 'Germany'], ['PL', 'Poland'], ['GB', 'United Kingdom'], ['US', 'United States'],
-];
+import { countryCodes } from '../../../packages/geo/countries.js';
+
+const regionNames = new Intl.DisplayNames('en', { type: 'region' });
+export const countryName = (code) => regionNames.of(code);
+export const countries = countryCodes.map((code) => [code, countryName(code)])
+  .sort(([, a], [, b]) => a.localeCompare(b, 'en'));
+export const countryInputMessage = 'Enter a country name or two-letter country code.';
+
+const normalizeCountry = (value) => value.trim().toLowerCase().normalize('NFD')
+  .replace(/\p{M}/gu, '').replace(/[.’']/gu, '').replace(/\s+/gu, ' ');
+const countryInputs = new Map(countries.flatMap(([code, name]) => [[code.toLowerCase(), code], [normalizeCountry(name), code]]));
+for (const [name, code] of [
+  ['UK', 'GB'], ['Great Britain', 'GB'], ['USA', 'US'], ['United States of America', 'US'],
+  ['Czech Republic', 'CZ'], ['Ivory Coast', 'CI'], ['Turkey', 'TR'],
+]) countryInputs.set(normalizeCountry(name), code);
+
+export function countryCode(value) {
+  return typeof value === 'string' ? countryInputs.get(normalizeCountry(value)) : undefined;
+}
 
 export const currencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
 
@@ -44,7 +60,6 @@ export function storeDomain(value) {
 }
 
 export function nearbyUrl(city, country) {
-  const countryName = countries.find(([code]) => code === country)?.[1] ?? country;
-  const query = new URLSearchParams({ api: '1', query: 'clothing stores near ' + city + ', ' + countryName });
+  const query = new URLSearchParams({ api: '1', query: 'clothing stores near ' + city + ', ' + countryName(country) });
   return 'https://www.google.com/maps/search/?' + query;
 }
