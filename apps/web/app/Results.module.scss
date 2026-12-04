@@ -9,7 +9,7 @@
   gap: t.$space-3;
   margin-bottom: t.$space-2;
 
-  h2 { font-size: 1.35rem; }
+  h2 { font-size: 1.35rem; scroll-margin-top: t.$space-4; }
 }
 
 .sectionIcon { @include t.section-icon; }
@@ -24,7 +24,7 @@
   font-size: 0.84rem;
 }
 
-.cardsToShow, .cardsPerRow {
+.cardsToShow {
   display: inline-flex;
   align-items: center;
   gap: t.$space-2;
@@ -39,29 +39,6 @@
     background: t.$bg-base;
     color: t.$text-primary;
     font: inherit;
-  }
-}
-
-.rowOptions {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid t.$border-color;
-  border-radius: t.$button-radius;
-  background: t.$bg-surface;
-
-  button {
-    min-width: 36px;
-    min-height: 34px;
-    padding: 0 t.$space-2;
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: t.$text-secondary;
-    font-weight: 700;
-
-    &:hover { background: t.$bg-subtle; }
-    &[aria-pressed='true'] { background: t.$accent-glow; color: t.$accent-hover; }
   }
 }
 
@@ -87,6 +64,29 @@
   min-height: 24px;
   font-size: 0.94rem;
   font-weight: 680;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: t.$space-2;
+  margin-block: t.$space-5;
+
+  button {
+    @include t.button;
+    min-width: 44px;
+    padding-inline: t.$space-2;
+    border-color: t.$border-color;
+    background: t.$bg-surface;
+    color: t.$accent-hover;
+    font-variant-numeric: tabular-nums;
+
+    &:hover:not(:disabled) { border-color: t.$accent-primary; background: t.$accent-glow; }
+    &[aria-current='page'] { border-color: t.$accent-hover; background: t.$accent-hover; color: t.$bg-surface; }
+    &[aria-current='page']:hover:not(:disabled) { background: t.$accent-primary; }
+    &:disabled:not([aria-current='page']) { opacity: 0.55; }
+  }
 }
 
 .filtersShortcut {
@@ -134,7 +134,7 @@
   gap: t.$space-4;
   margin-block: t.$space-3 t.$space-4;
 
-  > .card {
+  > .card, > li > .card {
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -252,6 +252,7 @@
   gap: t.$space-2;
 
   svg { flex-shrink: 0; }
+  .favorite { margin-top: 0; }
 }
 
 .evidence {
@@ -318,13 +319,12 @@
   .cardTop { grid-template-columns: minmax(0, 1fr); }
 }
 
-.favorite, .compare {
+.favorite, .compare, .refineButton {
   display: inline-flex;
   width: fit-content;
   align-items: center;
   gap: t.$space-2;
   min-height: 44px;
-  margin-top: t.$space-3;
   padding: t.$space-2 t.$space-3;
   border: 1px solid t.$border-color;
   border-radius: t.$button-radius;
@@ -336,9 +336,9 @@
   &:hover, &[aria-pressed='true'] { background: t.$bg-subtle; }
 }
 
-.compare {
-  margin-top: 0;
+.favorite { margin-top: t.$space-3; }
 
+.compare {
   &:disabled { color: t.$text-secondary; background: t.$bg-subtle; }
 }
 
@@ -371,17 +371,4 @@
   }
 }
 
-.refineButton {
-  padding: 0.4rem 0.7rem;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.6;
-  }
-}
+.refineButton:disabled { opacity: 0.6; }

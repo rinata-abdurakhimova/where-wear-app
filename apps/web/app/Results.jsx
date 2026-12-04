@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, LoaderCircle, Search, Shirt } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, LoaderCircle, Search, Shirt } from 'lucide-react';
 import PurchaseButton from '../features/purchases/PurchaseButton';
 import catalog from '../fixtures/catalog.json';
 import { favoriteSnapshot } from '../lib/favorites';
 import { describeAlternatives } from '../lib/search-filters';
 import { formatDate, formatPrice } from '../lib/format';
+import CardsPerRow, { useCardColumns } from './CardsPerRow';
 import FavoriteButton from './FavoriteButton';
 import PriceComparison from './PriceComparison';
 import styles from './Results.module.scss';
@@ -273,7 +274,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
   );
 }
 
-export function liveCards(response, cardLimit) {
+export function liveCards(response, cardLimit = Infinity) {
   const discovery = response.discovery.slice(0, cardLimit);
   const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
   const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
@@ -289,7 +290,6 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
     publicSearchChecked, publicSearchIssue, fallbackSearchUrl, currency, country, unverifiedShoppingCount = 0, excludedForDelivery = 0,
     excludedIndexed = 0,
     appliedRequirements = {} } = response;
-  const confirmed = cards.some(({ match }) => match === 'confirmed');
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
   const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = appliedRequirements;
@@ -337,7 +337,7 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
         </details>
       )}
       {retailers.length > 0 && (
-        <details className={styles.catalogStatus} open={!confirmed || undefined}>
+        <details className={styles.catalogStatus} open={!response.discovery.length || undefined}>
           <summary>{source === 'favorites' ? 'Favorite stores checked' : 'Suggested stores checked'}</summary>
           <p>{retailers.map(({ name }) => name).join(', ')}</p>
           {storeDetails.length > 0 && (
@@ -361,45 +361,61 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
   );
 }
 
+function Pagination({ page, pageCount, onChange, busy }) {
+  if (pageCount <= 1) return null;
+  return (
+    <nav className={styles.pagination} aria-label="Search result pages">
+      <button type="button" aria-label="Previous page" disabled={busy || page === 1} onClick={() => onChange(page - 1)}>
+        <ChevronLeft size={19} aria-hidden />
+      </button>
+      {Array.from({ length: pageCount }, (_, index) => {
+        const number = index + 1;
+        return (
+          <button type="button" key={number} aria-label={`Page ${number}`} aria-current={number === page ? 'page' : undefined}
+            disabled={busy} onClick={() => onChange(number)}>{number}</button>
+        );
+      })}
+      <button type="button" aria-label="Next page" disabled={busy || page === pageCount} onClick={() => onChange(page + 1)}>
+        <ChevronRight size={19} aria-hidden />
+      </button>
+    </nav>
+  );
+}
+
 export default function Results({
-  headingRef, response, sample, loading, loadingMore, busy, unavailableMessage, live, cardLimit, onCardLimitChange,
+  headingRef, response, sample, loading, busy, unavailableMessage, live, cardLimit, onCardLimitChange, page, onPageChange,
   currency, filtersHeadingRef, onRefine, refining, search, previousSearches = [], refinementResult,
 }) {
   const [selections, setSelections] = useState(() => new Map());
-  const [preferredColumns, setPreferredColumns] = useState(2);
-  const [maxColumns, setMaxColumns] = useState(1);
   const [filtersShortcutVisible, setFiltersShortcutVisible] = useState(false);
   const resultsRef = useRef(null);
-  const columns = Math.min(preferredColumns, maxColumns);
+  const cardColumns = useCardColumns(resultsRef);
+  const { columns } = cardColumns;
   const liveResponse = response?.mode === 'live';
-  const count = response?.results?.length;
-  const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) + (response.similar?.length ?? 0) : 0;
+  const listings = liveResponse ? liveCards(response) : null;
+  const demoCards = response?.results ?? [];
+  const cardIds = listings ? listings.map(({ listing }) => liveCardId(listing)) : demoCards.map(demoCardId);
+  const count = cardIds.length;
+  const pageCount = Math.ceil(count / cardLimit);
+  const currentPage = Math.min(page, Math.max(1, pageCount));
+  const start = (currentPage - 1) * cardLimit;
+  const end = Math.min(start + cardLimit, count);
   const exclusions = Object.entries(response?.excludedCounts ?? {}).filter(([, count]) => count > 0);
-  const listings = liveResponse ? liveCards(response, cardLimit) : null;
   const seen = new Set((listings ?? []).map(({ listing }) => listing.url || listing.id));
-  const earlierCards = liveResponse ? previousSearches.flatMap((previous) =>
-    liveCards(previous.response, previous.cardLimit).flatMap((card) => {
+  const earlierCards = liveResponse ? previousSearches.flatMap((previous) => {
+    const end = previous.page * previous.cardLimit;
+    return liveCards(previous.response, end).slice(end - previous.cardLimit).flatMap((card) => {
       const key = card.listing.url || card.listing.id;
       if (seen.has(key)) return [];
       seen.add(key);
       return [{ ...card, search: previous.search, response: previous.response }];
-    })
-  ) : [];
-  const visibleCardIds = new Set(listings
-    ? [...listings, ...earlierCards].map(({ listing }) => liveCardId(listing))
-    : (response?.results ?? []).map(demoCardId));
+    });
+  }) : [];
+  const resultCardPages = new Map(cardIds.map((id, index) => [id, Math.floor(index / cardLimit) + 1]));
+  for (const { listing } of earlierCards) resultCardPages.set(liveCardId(listing), currentPage);
   const products = Array.from(selections.values()).filter((item) => item.currency === currency);
   const savedCurrencies = [...new Set(Array.from(selections.values(), (item) => item.currency))];
   const selectedIds = new Set(products.map(({ id }) => id));
-
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      const { width } = entry.contentRect;
-      setMaxColumns(width >= 960 ? 3 : width >= 580 ? 2 : 1);
-    });
-    observer.observe(resultsRef.current);
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => {
@@ -424,7 +440,15 @@ export default function Results({
     filtersHeadingRef.current?.scrollIntoView({ block: 'start' });
   }
 
+  function goToPage(number) {
+    if (number === currentPage) return;
+    onPageChange(number);
+    headingRef.current?.focus({ preventScroll: true });
+    headingRef.current?.scrollIntoView({ block: 'start' });
+  }
+
   const comparison = { currency, selectedIds, setSelected };
+  const pagination = <Pagination page={currentPage} pageCount={pageCount} onChange={goToPage} busy={busy} />;
   return (
     <section className={styles.results} aria-labelledby="result-title" ref={resultsRef}
       style={{ '--cards-per-row': columns }} data-columns={columns}>
@@ -432,9 +456,9 @@ export default function Results({
         <span className={styles.sectionIcon}><Search size={20} strokeWidth={1.5} aria-hidden /></span>
         <h2 id="result-title" tabIndex={-1} ref={headingRef}>{sample ? 'Example results' : 'Search results'}</h2>
         {response && !liveResponse && <span className={styles.demoBadge}>Demo data</span>}
-        {(live || visibleCardIds.size > 0) && (
+        {(live || resultCardPages.size > 0) && (
           <div className={styles.viewOptions}>
-            {live && (
+            {(live || count > 5) && (
               <label className={styles.cardsToShow}>
                 Cards to show
                 <select value={cardLimit} disabled={busy} onChange={(event) => onCardLimitChange(Number(event.target.value))}>
@@ -442,39 +466,27 @@ export default function Results({
                 </select>
               </label>
             )}
-            {visibleCardIds.size > 0 && (maxColumns === 1 ? (
-              <span>1 card per row</span>
-            ) : (
-              <div className={styles.cardsPerRow} role="group" aria-label="Cards per row">
-                <span aria-hidden="true">Cards per row</span>
-                <div className={styles.rowOptions}>
-                  {[1, 2, 3].slice(0, maxColumns).map((value) => (
-                    <button type="button" key={value} aria-pressed={columns === value}
-                      aria-label={`${value} ${value === 1 ? 'card' : 'cards'} per row`} onClick={() => setPreferredColumns(value)}>
-                      {value}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+            {resultCardPages.size > 0 && <CardsPerRow {...cardColumns} />}
           </div>
         )}
       </div>
       <div className={styles.resultStatus} role="status" aria-atomic="true">
         {loading && <><LoaderCircle className={styles.spinner} size={17} strokeWidth={1.5} aria-hidden />
-          {' '}{loadingMore ? 'Looking for more products…' : live ? 'Looking for products…' : 'Checking the selected stores…'}</>}
-        {response && !liveResponse && <span>{count} {count === 1 ? 'match' : 'matches'}</span>}
+          {' '}{live ? 'Looking for products…' : 'Checking the selected stores…'}</>}
         {refining && <span>Looking for similar items… </span>}
-        {liveCount > 0 && <span>Showing {Math.min(cardLimit, liveCount)} of {liveCount} cards</span>}
+        {count > 0 && <span>Showing {start + 1}–{end} of {count} cards</span>}
+        {response && !liveResponse && count === 0 && <span>0 matches</span>}
         {!response && !loading && <span>{unavailableMessage || 'Run a search to see matching items.'}</span>}
       </div>
       <PriceComparison key={currency} currency={currency} products={products} savedCurrencies={savedCurrencies}
-        visibleCardIds={visibleCardIds} onRemove={(item) => setSelected(item, false)} resultsHeading={headingRef} />
+        resultCardPages={resultCardPages} onPageChange={onPageChange} onRemove={(item) => setSelected(item, false)}
+        resultsHeading={headingRef} />
       {liveResponse && (
         <>
           {refinementResult && <h3>Results for “{refinementResult}”</h3>}
-          <LiveResults response={response} cards={listings} comparison={comparison} busy={busy}
+          <LiveResults response={response} cards={listings.slice(start, end)} comparison={comparison} busy={busy}
             onRefine={onRefine && search && ((listing, comment) => onRefine(listing, comment, search))} />
+          {pagination}
           {earlierCards.length > 0 && (
             <section className={styles.liveSection} aria-labelledby="previous-search-results">
               <h3 id="previous-search-results">Previous results</h3>
@@ -504,11 +516,12 @@ export default function Results({
             </div>
           ) : (
             <div className={styles.productGrid}>
-              {response.results.map((result) => (
+              {demoCards.slice(start, end).map((result) => (
                 <ProductCard key={result.variantId} result={displayListing(result)} comparison={comparison} />
               ))}
             </div>
           )}
+          {pagination}
           {exclusions.length > 0 && (
             <section className={styles.exclusions} aria-labelledby="exclusion-title">
               <h3 id="exclusion-title">Why other variants were excluded</h3>
