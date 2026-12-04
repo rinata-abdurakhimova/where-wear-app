@@ -421,6 +421,8 @@ function collectIndexedListings(products, terms, country, currency, requirements
       price, sizes, colors: listingColors, material, audience, inStock, indexedSource: product.indexedSource,
       ...styleEvidence(product.title, details.description),
       googleShopping: product.googleShopping, stockSource: product.stockSource, texture,
+      ...(product.retailerUrl && { retailerUrl: product.retailerUrl }),
+      ...(product.merchant && { shippingMerchant: product.merchant }),
       ...(delivery && { delivery }), deliveryCountry: delivery?.status === 'confirmed' ? country : null,
       ...(incompleteDetails && { incompleteDetails }), ...match
     }];

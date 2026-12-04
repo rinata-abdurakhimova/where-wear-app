@@ -97,7 +97,7 @@ export async function retailerAddress(hostname) {
   return result.address;
 }
 
-export function readRetailerDocument(url, address, signal, { body, accept, types, binary = false, maxBytes = 5_000_000 }) {
+export function readRetailerDocument(url, address, signal, { body, accept, types, binary = false, maxBytes = 5_000_000, fresh = false }) {
   return new Promise((resolve, reject) => {
     // Pin the request to the validated address, retaining HTTPS hostname verification.
     const connection = request(url, {
@@ -110,6 +110,7 @@ export function readRetailerDocument(url, address, signal, { body, accept, types
       headers: {
         accept,
         'user-agent': 'WhereWear/1.0',
+        ...(fresh && { 'cache-control': 'no-cache', pragma: 'no-cache' }),
         ...(body && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
       }
     }, async (response) => {

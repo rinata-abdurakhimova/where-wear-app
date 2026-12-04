@@ -58,7 +58,7 @@ function interpretationInput({ body, file }) {
 }
 
 export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, refineLive, wardrobeReview, wardrobeReviewSecret,
-  detectLook, searchLook, loadInterface }) {
+  detectLook, searchLook, loadInterface, deliveryJobs }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -124,7 +124,8 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
       const search = validateSearch(request.body, [], { live: true });
       response.set('Cache-Control', 'no-store');
       try {
-        return response.json(await searchLive(search));
+        const result = await searchLive(search);
+        return response.json(deliveryJobs ? deliveryJobs.start(result) : result);
       } catch {
         const message = 'Live retailer search is unavailable. Try again shortly.';
         console.warn('Live retailer search failed:', message);
@@ -140,6 +141,14 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
     const query = validateSearch(request.body, catalog.stores);
     response.json(searchCatalog(catalog, query));
   });
+
+  if (deliveryJobs) {
+    app.get('/api/delivery-checks/:id', (request, response) => {
+      response.set('Cache-Control', 'no-store');
+      const result = deliveryJobs.read(request.params.id);
+      return result ? response.json(result) : response.sendStatus(404);
+    });
+  }
 
   if (searchLive) {
     app.post('/api/refine', express.json(), async (request, response) => {
@@ -185,7 +194,8 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
       const input = lookSearchInput(request.body);
       response.set('Cache-Control', 'no-store');
       try {
-        return response.json(await searchLook(input));
+        const result = await searchLook(input);
+        return response.json(deliveryJobs ? deliveryJobs.start(result) : result);
       } catch {
         return response.status(503).json({ error: {
           code: 'LIVE_SEARCH_UNAVAILABLE', message: 'Live retailer search is unavailable. Try again shortly.'

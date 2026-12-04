@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sampleReference } from '../fixtures/reference-1px.js';
 import { interpretQuery } from '../src/index.js';
-import { geminiProvider } from '../src/providers/gemini.js';
+import { extractGeminiUrl, geminiProvider } from '../src/providers/gemini.js';
 
 const options = { provider: 'gemini' };
 const unavailable = { code: 'INTERPRETATION_UNAVAILABLE' };
@@ -22,6 +22,31 @@ function setEnv(t, variables) {
 function candidate(text, finishReason = 'STOP') {
   return Response.json({ candidates: [{ finishReason, content: { parts: [{ text }] } }] });
 }
+
+test('URL Context requires a successful retrieval of the exact requested URL', async (t) => {
+  setEnv(t, { GEMINI_API_KEY: 'test-only-key' });
+  const url = 'https://www.zalando.pl/legal';
+  const excerpt = { quote: 'Zamówienia realizujemy na terenie Polski.' };
+  let metadata;
+  t.mock.method(globalThis, 'fetch', async (_url, request) => {
+    assert.deepEqual(JSON.parse(request.body).tools, [{ urlContext: {} }]);
+    return Response.json({ candidates: [{
+      finishReason: 'STOP',
+      content: { parts: [{ text: JSON.stringify(excerpt) }] },
+      urlContextMetadata: { urlMetadata: metadata }
+    }] });
+  });
+  const request = () => extractGeminiUrl({
+    url, instructions: 'Quote the delivery policy.', parts: [{ text: url }], incompleteMessage: 'No delivery quote.'
+  });
+  assert.equal(await request(), null);
+  metadata = [{ retrievedUrl: url, urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_ERROR' }];
+  assert.equal(await request(), null);
+  metadata = [{ retrievedUrl: 'https://www.zalando.de/legal', urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS' }];
+  assert.equal(await request(), null);
+  metadata = [{ retrievedUrl: url, urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS' }];
+  assert.deepEqual(await request(), excerpt);
+});
 
 test('Gemini sends the text and inline photo in separate requests with different schemas', async (t) => {
   setEnv(t, { GEMINI_API_KEY: 'test-only-key', GEMINI_MODEL: 'test-configured-model' });

@@ -171,6 +171,7 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
   const visibleStock = summary.find('.stock').first();
   const stock = [structuredOffer.inStock, htmlOffer.inStock, stockStatus(metadata.availability), stockStatus(visibleStock.text()),
     visibleStock.hasClass('out-of-stock') || (unavailableSizes.length > 0 && !availableSizes.length) ? false : undefined];
+  const structuredDelivery = country && offerDelivery(offers, country, url.href, resolve);
   const priceBlock = $('.summary.entry-summary .price').first();
   const currentPrice = priceBlock.find('ins').first();
   const displayPrice = (currentPrice.length ? currentPrice : priceBlock).clone();
@@ -188,9 +189,9 @@ export function readProductMarkup(html, url, country, $ = load(html)) {
       clean(node.audience?.suggestedGender ?? node.audience), clean(node.category), clean(node.name)
     ])),
     description: productText,
-    deliveryText, carrier,
+    deliveryText, deliveryPanels: panels.delivery, structuredDelivery, carrier,
     imageUrl: imageUrls[0], imageUrls,
-    delivery: (country && offerDelivery(offers, country, url.href, resolve)) || productDelivery,
+    delivery: structuredDelivery || productDelivery,
     price: structuredOffer.price ?? htmlOffer.price ?? visiblePrice ?? undefined,
     inStock: stock.includes(false) ? false : stock.includes(true) ? true : undefined
   };

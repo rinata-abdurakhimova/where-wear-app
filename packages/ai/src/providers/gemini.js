@@ -10,7 +10,7 @@ const photoOnlySchema = {
   }
 };
 
-export async function generateGeminiJson({ instructions, parts, responseJsonSchema, incompleteMessage }) {
+async function generateGeminiText({ instructions, parts, responseJsonSchema, incompleteMessage, signal, tools, verifyCandidate }) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new InterpretationUnavailableError('Set GEMINI_API_KEY to use Gemini.');
 
@@ -24,11 +24,12 @@ export async function generateGeminiJson({ instructions, parts, responseJsonSche
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [{ role: 'user', parts }],
-      generationConfig: { responseMimeType: 'application/json', responseJsonSchema }
+      ...(tools && { tools }),
+      ...(responseJsonSchema && { generationConfig: { responseMimeType: 'application/json', responseJsonSchema } })
     })
   });
   if (response.status === 404) {
@@ -49,9 +50,29 @@ export async function generateGeminiJson({ instructions, parts, responseJsonSche
     throw new InterpretationUnavailableError(incompleteMessage);
   }
 
-  const text = candidate.content.parts.filter((part) => !part.thought && typeof part.text === 'string')
+  if (verifyCandidate && !verifyCandidate(candidate)) return '';
+  return candidate.content.parts.filter((part) => !part.thought && typeof part.text === 'string')
     .map((part) => part.text).join('');
-  return JSON.parse(text);
+}
+
+export async function generateGeminiJson(options) {
+  return JSON.parse(await generateGeminiText(options));
+}
+
+export function searchGeminiWeb(options) {
+  return generateGeminiText({
+    ...options, tools: [{ googleSearch: {} }],
+    verifyCandidate: (candidate) => Boolean(candidate.groundingMetadata?.groundingChunks?.length)
+  });
+}
+
+export async function extractGeminiUrl({ url, ...options }) {
+  const text = await generateGeminiText({
+    ...options, tools: [{ urlContext: {} }],
+    verifyCandidate: (candidate) => candidate.urlContextMetadata?.urlMetadata?.some((page) =>
+      page.retrievedUrl === url && page.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS')
+  });
+  return text ? JSON.parse(text) : null;
 }
 
 export const geminiProvider = {
