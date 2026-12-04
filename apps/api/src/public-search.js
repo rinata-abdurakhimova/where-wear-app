@@ -12,6 +12,16 @@ const detailTerms = { UA: 'розмір ціна', DE: 'Größe Preis', PL: 'roz
 const genericProductPath = /\/(?:products?|product-page|items?|p|goods|offers?)\/[^/]+/i;
 const nonRetailers = new Set(['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'pinterest.com', 'x.com']);
 const merchantKey = (name) => productTitleKey(name).replace(/\s+/g, '');
+const sizeToken = /(?:^| )(?:x{0,3}s|m|x{0,4}l|\d?xl|\d{2,3}|\d{2} \d{2}|one size|(?:extra )?(?:small|large)|medium|розмір|size)(?= |$)/gu;
+
+/** Identifies one product across its size variants, which shops often list as separate offers. */
+function variantKey(product) {
+  const name = indexedTitleKey(product.title, product.merchant);
+  const store = product.retailerId ?? merchantKey(product.merchant || product.storeName);
+  // The full title decides identity, since the shortened name drops text after separators such as "|".
+  return { title: productTitleKey(product.title), key: JSON.stringify([store, name.replace(sizeToken, ' ').replace(/\s+/gu, ' ').trim()]) };
+}
+
 function indexedTitleKey(title, merchant = '') {
   const name = title.split(/\s*(?:[|│▻【]|,\s*артикул(?=[\s:-])|\s[-–—]\s*(?:купити|купить|buy)\s)/iu, 1)[0]
     .split(/\s+(?:купити|купить|buy online)(?:\s|$)/iu, 1)[0];
@@ -223,6 +233,22 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       addProducts(outcome.value, provider);
     }
     if (extraShopping) addProducts(await extraShopping, 'shopping');
+    // Keep one Shopping offer per product and store so size variants neither repeat cards nor cost a lookup each.
+    // Retailer pages keep their own size evidence. Short identical titles stay apart, because a shop can sell
+    // different products under one generic name.
+    const variants = new Map();
+    for (const [url, product] of listings) {
+      if (!product.googleShopping) continue;
+      const { title, key } = variantKey(product);
+      const kept = variants.get(key);
+      if (!kept) { variants.set(key, { url, titles: new Set([title]) }); continue; }
+      // A specific title repeated at one price is the same product listed once per size.
+      const repeated = kept.titles.has(title);
+      if (repeated && (title.split(' ').length < 5 || JSON.stringify(listings.get(kept.url).price ?? null) !== JSON.stringify(product.price ?? null))) continue;
+      kept.titles.add(title);
+      listings.set(kept.url, mergeIndexedProducts(listings.get(kept.url), product));
+      listings.delete(url);
+    }
     const directCount = [...listings.values()].filter((product) => !product.googleShopping && !product.needsProductVerification).length;
     if (page === 1 && readProductPage && listings.size && directCount < 4 &&
         outcomes[providers.indexOf('organic')]?.status === 'fulfilled') {
@@ -304,13 +330,14 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
         return [];
       }
       const retailerStock = page?.inStock === true || catalogStock === true;
-      if (!retailerStock && product.indexedStock !== true) return [];
+      // Google Shopping rarely states stock. Without contrary evidence the offer stays a possible match.
+      const confirmed = retailerStock || product.indexedStock === true;
       // Only link to the retailer if its product page was reachable. Catalog stock can still confirm the offer.
       const useGoogle = product.googleShopping || (page?.pageStatus !== undefined
         ? page.pageStatus !== 200 || !page.isProduct : Boolean(product.shoppingUrl && !page?.isProduct && !page?.inStock));
       if (useGoogle && !product.shoppingUrl) return [];
       return [{
-        ...product, verifiedStock: true, stockSource: retailerStock ? 'retailer' : 'google',
+        ...product, ...(confirmed && { verifiedStock: true, stockSource: retailerStock ? 'retailer' : 'google' }),
         ...(useGoogle && { retailerUrl: product.googleShopping ? null : product.url, url: product.shoppingUrl, googleShopping: true })
       }];
     });

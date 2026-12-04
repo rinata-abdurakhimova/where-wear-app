@@ -1,15 +1,29 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { currencies, defaultProfile } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { formatPrice } from '../../lib/format';
 import FrogOriginTooltip from '../../app/FrogOriginTooltip';
-import { budgetSummary, formatBudgetDifference, readAmount } from './budget';
+import { usePurchases } from '../purchases/PurchasesProvider';
+import { localPurchaseDay } from '../purchases/purchases';
+import { budgetSummary, readAmount } from './budget';
 import MonthlyFrogArt from './MonthlyFrogArt';
 import styles from './MonthlyBudget.module.scss';
 
 const Context = createContext(null);
+const currentMonth = () => localPurchaseDay().slice(0, 7);
+const serverMonth = () => '';
+
+function subscribeToMonth(update) {
+  const timer = window.setInterval(update, 30_000);
+  window.addEventListener('focus', update);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener('focus', update);
+  };
+}
 
 async function request(owner, method = 'GET', body) {
   const headers = { 'X-Budget-Account': owner };
@@ -24,14 +38,14 @@ async function request(owner, method = 'GET', body) {
 
 export function MonthlyBudgetProvider({ children }) {
   const account = useAccount();
+  const { items } = usePurchases();
+  const month = useSyncExternalStore(subscribeToMonth, currentMonth, serverMonth);
   const owner = account?.user?.id;
   const defaultCurrency = account?.profile?.currency ?? defaultProfile.currency;
   const [snapshot, setSnapshot] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [selected, setSelected] = useState(null);
   const data = owner && snapshot?.owner === owner ? snapshot : null;
   const error = owner && failure?.owner === owner ? failure.message : '';
-  const preview = owner && selected?.owner === owner ? selected.item : null;
   const revision = useRef(0);
   const activeOwner = useRef(null);
 
@@ -69,24 +83,16 @@ export function MonthlyBudgetProvider({ children }) {
     setFailure(null);
   }
 
-  function checkPrice(item) {
-    setSelected({ item, owner });
-  }
-
-  const clearPrice = useCallback((id) => {
-    setSelected((current) => current?.item.id === id ? null : current);
-  }, []);
-
-  const budget = budgetSummary(data?.settings, preview);
+  const budget = budgetSummary(data?.settings, items, month);
   return (
-    <Context.Provider value={{ data, budget, error, refresh, defaultCurrency, saveLimit, preview, checkPrice, clearPrice }}>
+    <Context.Provider value={{ data, error, refresh, defaultCurrency, saveLimit }}>
       {children}
-      {budget && <MonthlyFrogCorner key={owner} budget={budget} />}
+      {budget && <MonthlyFrogCorner key={`${owner}:${month}:${budget.currency}`} budget={budget} />}
     </Context.Provider>
   );
 }
 
-export function useMonthlyBudget() {
+function useMonthlyBudget() {
   return useContext(Context);
 }
 
@@ -133,7 +139,7 @@ function LimitForm({ settings, defaultCurrency }) {
           {currencies.map((value) => <option key={value}>{value}</option>)}
         </select></label>
       </div>
-      <p className={styles.hint}>The frog compares listed prices with this limit. Leave it blank to hide the frog.</p>
+      <p className={styles.hint}>The frog counts this month’s purchases in the selected currency. Leave the limit blank to hide the frog.</p>
       <button type="submit" className={styles.button} disabled={busy}>Save monthly budget</button>
       {status && <p role={status.error ? 'alert' : 'status'}>{status.message}</p>}
     </form>
@@ -142,8 +148,16 @@ function LimitForm({ settings, defaultCurrency }) {
 
 function MonthlyFrogCorner({ budget }) {
   const dialog = useRef(null);
-  const { currency, limitMinor, comparison, tone } = budget;
-  const label = comparison ? formatBudgetDifference(comparison) : `${formatPrice(limitMinor, currency)} budget`;
+  const { currency, limitMinor, spent, remaining, tone } = budget;
+  const previousTone = useRef(tone);
+  const [animation, setAnimation] = useState(0);
+  const playing = tone === 'limit' && animation > 0;
+  const label = `${formatPrice(Math.abs(remaining), currency)} ${remaining < 0 ? 'over budget' : 'left'}`;
+
+  useEffect(() => {
+    if (tone === 'limit' && previousTone.current !== 'limit') setAnimation((count) => count + 1);
+    previousTone.current = tone;
+  }, [tone]);
 
   return (
     <>
@@ -156,9 +170,9 @@ function MonthlyFrogCorner({ budget }) {
                 dismiss();
                 dialog.current.showModal();
               }}>
-              <span className={styles.frogStage} key={comparison?.id ?? 'idle'} data-puff={tone === 'limit'}>
+              <span className={styles.frogStage} key={animation} data-puff={playing}>
                 <MonthlyFrogArt />
-                {tone === 'limit' && <span className={styles.puff} aria-hidden="true" />}
+                {playing && <span className={styles.puff} aria-hidden="true" />}
               </span>
               <span aria-live="polite">{label}</span>
             </button>
@@ -173,11 +187,10 @@ function MonthlyFrogCorner({ budget }) {
         <div className={styles.budgetDetails}>
           <dl className={styles.totals}>
             <div><dt>Monthly limit</dt><dd>{formatPrice(limitMinor, currency)}</dd></div>
-            {comparison && <div><dt>{comparison.startingAt ? 'Starting price' : 'Listed price'}</dt>
-              <dd>{formatPrice(comparison.priceMinor, currency)}</dd></div>}
+            <div><dt>Spent</dt><dd>{formatPrice(spent, currency)}</dd></div>
+            <div><dt>{remaining < 0 ? 'Over budget' : 'Remaining'}</dt><dd>{formatPrice(Math.abs(remaining), currency)}</dd></div>
           </dl>
-          {comparison ? <p><strong>{comparison.title}</strong> · {label}</p>
-            : <p>Choose <strong>Check my budget</strong> on a product card to compare its price.</p>}
+          <Link href="/account#my-purchases" onClick={() => dialog.current.close()}>My Purchases</Link>
         </div>
       </dialog>
     </>

@@ -42,6 +42,9 @@ const pluralGarments = new Set(['jeans', 'trousers', 'shorts', 'sneakers', 'boot
   'gloves', 'sunglasses', 'tights']);
 const feminineGarments = new Set(['t-shirt', 'shirt', 'blouse', 'dress', 'skirt', 'jacket', 'bag', 'hat']);
 
+const garmentGender = (garment) => pluralGarments.has(garment) ? 'plural' : feminineGarments.has(garment) ? 'feminine'
+  : garment === 'coat' ? 'neuter' : 'masculine';
+
 function ukrainianColor(color, garment) {
   if (!Object.hasOwn(ukrainianColors, color)) return color;
   const plural = ukrainianColors[color];
@@ -445,7 +448,7 @@ function broaderPublicSearch(terms, country, requirements, original, { useFallba
   const { color, audience, appearance, features = [] } = requirements;
   const garment = retailerTerms(terms, { id: '' }, country)[0];
   const localizedColor = country === 'UA' ? ukrainianColor(color, terms.en) : color;
-  return [audienceKeyword(audience, country), localizedColor, garment, appearanceKeyword(appearance, country), ...features.map((feature) => country === 'UA'
+  return [audienceKeyword(audience, country, garmentGender(terms.en)), localizedColor, garment, appearanceKeyword(appearance, country), ...features.map((feature) => country === 'UA'
     ? ({ sleeveless: 'без рукавів', 'short sleeves': 'короткий рукав', 'long sleeves': 'довгий рукав' })[feature] ?? feature : feature)].filter(Boolean).join(' ');
 }
 

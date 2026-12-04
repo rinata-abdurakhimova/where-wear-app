@@ -53,3 +53,34 @@ test('broad jeans search queries multiple retailers and ranks common denim ahead
   const results = await find({ query: 'Jeans', preferences: [], country: 'UA', requirements });
   assert.deepEqual(results.unconfirmed.map(({ id }) => id), ['plain', 'pink', 'pattern']);
 });
+
+test('an English description searches Ukrainian shops in Ukrainian and keeps its own traits', async () => {
+  const requests = [];
+  const pieces = [];
+  const find = createCatalogSearch(async (request) => { requests.push(request); return { discovery: [], unconfirmed: [], similar: [] }; }, {
+    localize: async ({ piece }) => { pieces.push(piece); return { queries: ['жіноча біла лляна сорочка'], simpler: 'біла лляна сорочка', traits: [], avoid: [] }; }
+  });
+  await find({ query: 'white linen shirt for women', country: 'UA', requirements: { color: 'white', audience: 'women' }, preferences: [] });
+  assert.equal(pieces[0].name, 'white linen shirt for women');
+  assert.equal(requests[0].searchText, 'жіноча біла лляна сорочка');
+  await find({ query: 'біла лляна сорочка', country: 'UA', requirements: { color: 'white' }, preferences: [] });
+  assert.equal(requests[1].searchText, undefined);
+});
+
+test('a fiber named without a percentage becomes a preference rather than a filter', async () => {
+  const { interpretCatalogText } = await import('../src/interpret-catalog.js');
+  for (const query of ['white linen shirt for women', 'біла лляна сорочка']) {
+    const { requirements, preferences } = interpretCatalogText(query);
+    assert.equal(requirements.fabric, undefined);
+    assert.deepEqual(preferences, ['linen']);
+  }
+  assert.deepEqual(interpretCatalogText('сорочка 100% льон').requirements.fabric, { fiber: 'linen', minPercent: 100 });
+  assert.deepEqual(interpretCatalogText('сорочка 100% льон').preferences, []);
+  assert.deepEqual(interpretCatalogText('сині джинси').preferences, []);
+});
+
+test('shirt listings named in surzhyk or as embroidered shirts count as shirts', async () => {
+  const { garmentTerms } = await import('../../../packages/ai/src/garment-terms.js');
+  const shirt = garmentTerms.find(({ en }) => en === 'shirt').pattern;
+  for (const title of ['Жіноча біла лляна рубашка', 'Біла лляна вишиванка']) assert.ok(shirt.test(title.toLowerCase()), title);
+});

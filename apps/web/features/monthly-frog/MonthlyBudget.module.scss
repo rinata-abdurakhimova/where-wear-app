@@ -9,7 +9,7 @@
   background: t.$bg-surface;
 }
 
-.limitForm, .budgetDetails, .productBody, .alternatives {
+.limitForm, .budgetDetails {
   display: grid;
   gap: t.$space-2;
   justify-items: start;
@@ -141,13 +141,3 @@
   dt { font-size: 0.8rem; }
   dd { font-weight: 750; overflow-wrap: anywhere; }
 }
-
-.product {
-  margin-block: t.$space-2;
-  color: t.$text-primary;
-  font-size: 0.875rem;
-
-  ul { padding-inline-start: 1.15em; }
-}
-
-.productBody { padding-block-start: t.$space-2; overflow-wrap: anywhere; }

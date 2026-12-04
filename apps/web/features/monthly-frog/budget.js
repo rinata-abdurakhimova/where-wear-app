@@ -1,5 +1,4 @@
 import { currencies, readBudget } from '../../lib/account-fields.js';
-import { formatPrice } from '../../lib/format.js';
 
 const maxAmountMinor = 999_999_999_999;
 
@@ -17,19 +16,17 @@ export function validCurrency(value) {
   return currencies.includes(value);
 }
 
-export function budgetSummary(settings, preview) {
-  if (!settings || settings.limitMinor === null) return null;
+export function budgetSummary(settings, purchases, month) {
+  if (!settings || settings.limitMinor === null || !purchases || !month) return null;
   const { currency, limitMinor } = settings;
-  if (!preview || preview.currency !== currency || !validAmount(preview.priceMinor)) {
-    return { currency, limitMinor, comparison: null, tone: 'comfortable' };
+  const monthPrefix = month + '-';
+  let spent = 0;
+  for (const purchase of purchases) {
+    if (purchase.currency === currency && purchase.purchasedOn.startsWith(monthPrefix)) {
+      spent += purchase.amountMinor;
+    }
   }
-  const difference = limitMinor - preview.priceMinor;
-  const tone = difference <= 0 ? 'limit' : difference <= limitMinor / 5 ? 'near' : 'comfortable';
-  return { currency, limitMinor, comparison: { ...preview, difference }, tone };
-}
-
-export function formatBudgetDifference({ currency, difference, startingAt }) {
-  if (difference === 0) return startingAt ? 'Starting price at the limit' : 'At the limit';
-  const result = `${formatPrice(Math.abs(difference), currency)} ${difference < 0 ? 'over' : 'under'} budget`;
-  return startingAt ? `${result} at the starting price` : result;
+  const remaining = limitMinor - spent;
+  const tone = remaining <= 0 ? 'limit' : remaining <= limitMinor / 5 ? 'near' : 'comfortable';
+  return { currency, limitMinor, spent, remaining, tone };
 }

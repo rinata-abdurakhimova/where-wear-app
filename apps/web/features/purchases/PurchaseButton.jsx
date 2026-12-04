@@ -7,11 +7,12 @@ import accountStyles from '../../app/account/AccountWorkspace.module.scss';
 import { currencies, defaultProfile } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { validatedFavorite } from '../../lib/favorites';
+import { normalizePurchaseCard, purchaseCardFromFavorite } from './purchase-card';
 import { localPurchaseDay, purchaseId, purchaseIdentity, purchaseProduct, readPurchaseAmount, validPurchaseAmount } from './purchases';
 import { usePurchases } from './PurchasesProvider';
 import styles from './Purchases.module.scss';
 
-export default function PurchaseButton({ snapshot }) {
+export default function PurchaseButton({ snapshot, card }) {
   let listing;
   try {
     listing = snapshot?.key ? snapshot : validatedFavorite(snapshot);
@@ -19,12 +20,12 @@ export default function PurchaseButton({ snapshot }) {
     return null;
   }
   const product = purchaseProduct(listing);
-  return product && <PurchaseAction key={product.key} product={product} listing={listing} />;
+  return product && <PurchaseAction key={product.key} product={product} listing={listing} card={card} />;
 }
 
-function PurchaseAction({ product, listing }) {
+function PurchaseAction({ product, listing, card }) {
   const account = useAccount();
-  const { items, error: loadError, markPurchased, removePurchase, refresh } = usePurchases();
+  const { items, error: loadError, markPurchased, saveProductCard, removePurchase, refresh } = usePurchases();
   const [id, setId] = useState(null);
   const [idError, setIdError] = useState(false);
   const [formOwner, setFormOwner] = useState(null);
@@ -34,7 +35,8 @@ function PurchaseAction({ product, listing }) {
   const formId = useId();
   const dialog = useRef(null);
   const owner = account?.user?.id;
-  const saved = Boolean(id && items?.some((item) => item.id === id));
+  const purchase = id && items?.find((item) => item.id === id);
+  const saved = Boolean(purchase);
 
   useEffect(() => {
     let active = true;
@@ -87,8 +89,23 @@ function PurchaseAction({ product, listing }) {
     try {
       const amountMinor = readPurchaseAmount(form.get('paid'));
       setBusy(true);
-      await markPurchased(product, { amountMinor, currency: form.get('currency'), purchasedOn: localPurchaseDay() });
+      const productSnapshot = normalizePurchaseCard(card) ?? purchaseCardFromFavorite(listing);
+      await markPurchased(product, { amountMinor, currency: form.get('currency'), purchasedOn: localPurchaseDay(), productSnapshot });
       setFormOwner(null);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCard() {
+    setError('');
+    setBusy(true);
+    try {
+      const productSnapshot = normalizePurchaseCard(card) ?? purchaseCardFromFavorite(listing);
+      if (!productSnapshot) throw new Error('The product card is unavailable.');
+      await saveProductCard(product, productSnapshot);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -111,6 +128,8 @@ function PurchaseAction({ product, listing }) {
         {saved ? <Check size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}
         {label}
       </button>
+      {saved && !purchase.productSnapshot && <button type="button" className={accountStyles.secondary} disabled={busy}
+        onClick={saveCard}>Save product card</button>}
       {expanded && <form id={formId} className={styles.form} onSubmit={save}>
         <div className={styles.fields}>
           <label>Amount paid<input name="paid" inputMode="decimal" maxLength={13} required autoFocus defaultValue={initialAmount} /></label>
