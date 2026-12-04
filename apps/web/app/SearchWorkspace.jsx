@@ -15,6 +15,8 @@ import CountryInput from './CountryInput';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
 
+const searchTargetCount = 40;
+
 function readRequirements(filters, interpreted = {}, overrides = new Set()) {
   const size = filters.size.trim();
   const color = filters.color.trim().toLowerCase();
@@ -110,6 +112,7 @@ function SearchForm({ account }) {
   const [previousSearches, setPreviousSearches] = useState([]);
   const [refinementResult, setRefinementResult] = useState(null);
   const [cardLimit, setCardLimit] = useState(20);
+  const [page, setPage] = useState(1);
   const [exampleResponse, setExampleResponse] = useState(null);
   const [sample, setSample] = useState(false);
   const [operation, setOperation] = useState('');
@@ -297,6 +300,7 @@ function SearchForm({ account }) {
       setOperation('search');
       setPreviousSearches([]);
       setRefinementResult(null);
+      setPage(1);
       setResponse(null);
       setSample(false);
       if (reviewText || reviewPhoto) {
@@ -334,7 +338,7 @@ function SearchForm({ account }) {
           favoriteWebsites: onlyFavoriteStores ? account.websites : []
         } : { storeIds })
       };
-      const request = live ? { ...payload, targetCount: cardLimit } : payload;
+      const request = live ? { ...payload, targetCount: searchTargetCount } : payload;
       const next = await searchMatches(request);
       lastFrogSearch.current = { request, response: next };
       setResponse(next);
@@ -358,15 +362,16 @@ function SearchForm({ account }) {
       const refinedSearch = await refineSearch({
         search, originalSearch: originalSearch.current, listing, comment,
       });
-      const request = { ...refinedSearch, targetCount: cardLimit };
+      const request = { ...refinedSearch, targetCount: searchTargetCount };
       const next = await searchMatches(request);
       if (!next.discovery.length && !next.unconfirmed.length) {
         throw new Error(next.publicSearchIssue || 'No similar items found. Try changing your description.');
       }
-      const previousSearch = { response: orderedResponse, search: lastLiveSearch.current, cardLimit };
+      const previousSearch = { response: orderedResponse, search: lastLiveSearch.current, cardLimit, page };
       setPreviousSearches((previous) => [previousSearch, ...previous]);
       lastLiveSearch.current = refinedSearch;
       lastFrogSearch.current = { request, response: next };
+      setPage(1);
       setResponse(next);
       setRefinementResult(comment);
       return true;
@@ -376,22 +381,9 @@ function SearchForm({ account }) {
     }
   }
 
-  async function changeCardLimit(limit) {
+  function changeCardLimit(limit) {
     setCardLimit(limit);
-    if (operation || !response?.canSearchMore || !lastLiveSearch.current ||
-        limit <= response.discovery.length + response.unconfirmed.length + (response.similar?.length ?? 0)) return;
-    setOperation('more');
-    setError('');
-    try {
-      const request = { ...lastLiveSearch.current, targetCount: limit };
-      const next = await searchMatches(request);
-      lastFrogSearch.current = { request, response: next };
-      setResponse(next);
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setOperation('');
-    }
+    setPage(1);
   }
 
   function changeFilter(key, value) {
@@ -602,8 +594,8 @@ function SearchForm({ account }) {
         <p className={styles.srOnly} role="status">{operation === 'interpret' ? 'Reviewing request.' : ''}</p>
       </section>
       <Results headingRef={resultsHeading} response={sample ? exampleResponse : orderedResponse} sample={sample}
-        loading={operation === 'search' || operation === 'more'} loadingMore={operation === 'more'}
-        cardLimit={cardLimit} onCardLimitChange={changeCardLimit} busy={Boolean(operation)}
+        loading={operation === 'search'} cardLimit={cardLimit} onCardLimitChange={changeCardLimit}
+        page={page} onPageChange={setPage} busy={Boolean(operation)}
         live={live} unavailableMessage={demoDestinationUnavailable
           ? 'Choose a supported destination to see matches.'
           : mode === 'demo' && currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
