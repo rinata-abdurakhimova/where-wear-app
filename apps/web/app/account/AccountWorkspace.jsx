@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, SlidersHorizontal, Store } from 'lucide-react';
 import Link from 'next/link';
+import { MonthlyBudgetSettings } from '../../features/monthly-frog/MonthlyBudget';
 import {
   countries, currencies, defaultProfile, departments, nearbyUrl, readBudget, readStoreUrl, splitList,
   storeDomain,
@@ -251,6 +252,7 @@ export default function AccountWorkspace() {
         <Profile key={account.user.id} profile={account.profile ?? defaultProfile} />
         <FavoriteStores account={account} />
       </div>
+      <MonthlyBudgetSettings />
     </div>
   );
 }

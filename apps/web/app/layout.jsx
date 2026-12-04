@@ -2,6 +2,7 @@ import '@fontsource-variable/inter';
 import Header from './Header';
 import { LocalAccountImport } from './AccountAccess';
 import { AccountProvider } from '../lib/account-provider';
+import { MonthlyBudgetProvider } from '../features/monthly-frog/MonthlyBudget';
 import './globals.scss';
 
 export const metadata = {
@@ -14,9 +15,11 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <body>
         <AccountProvider>
-          <Header />
-          <LocalAccountImport />
-          {children}
+          <MonthlyBudgetProvider>
+            <Header />
+            <LocalAccountImport />
+            {children}
+          </MonthlyBudgetProvider>
         </AccountProvider>
       </body>
     </html>
