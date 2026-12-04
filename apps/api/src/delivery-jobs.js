@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describeCard } from './card-details.js';
-import { createDeliveryVerifier, knownDeliveryPolicy } from './delivery-verification.js';
+import { createDeliveryVerifier, knownDeliveryPolicy, matchesLocalStorefront } from './delivery-verification.js';
 
 const jobLifetime = 5 * 60_000;
 const checkTimeout = 60_000;
@@ -35,7 +35,8 @@ export function createDeliveryJobs({ forSearch = createDeliveryVerifier(), readP
       [name, (result[name] ?? []).map((listing) => {
         const policy = knownDeliveryPolicy(listing, result.country);
         const card = describeCard(listing);
-        return policy ? { ...card, deliveryPolicyUrl: policy } : card;
+        return { ...card, ...(policy && { deliveryPolicyUrl: policy }),
+          ...(matchesLocalStorefront(listing, result.country) && { localStorefront: true }) };
       })]));
     const candidates = new Map();
     for (const listing of Object.values(groups).flat()) {
@@ -101,8 +102,10 @@ export function createDeliveryJobs({ forSearch = createDeliveryVerifier(), readP
       };
       const groups = [...stores.values()];
       const known = groups.filter(({ target }) => target.known).sort((a, b) => a.target.priority - b.target.priority);
-      const policies = checkInParallel(known, 3, checkStore, signal)
-        .then(() => checkInParallel(groups.filter(({ target }) => !target.known), workersPerSearch, checkStore, signal));
+      const policies = Promise.all([
+        checkInParallel(known, 4, checkStore, signal),
+        checkInParallel(groups.filter(({ target }) => !target.known), workersPerSearch, checkStore, signal)
+      ]);
       const offers = checkInParallel(products, workersPerSearch, async ({ key, target, listing }) => {
         const evidence = await verify.checkProduct(listing, (facts) => publishFacts(key, facts));
         if (evidence || !target) publishEvidence(key, evidence);

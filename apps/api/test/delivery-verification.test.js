@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
 import { createDeliveryJobs } from '../src/delivery-jobs.js';
-import { createDeliveryVerifier } from '../src/delivery-verification.js';
+import { createDeliveryVerifier, matchesLocalStorefront } from '../src/delivery-verification.js';
 
 const hmPolicy = 'https://www2.hm.com/pl_pl/customer-service/legal-and-privacy/terms-and-conditions.html';
 const hmShopCard = (id) => ({
@@ -137,6 +137,44 @@ test('Polish policies can be verified anew without Gemini when the retailer bloc
   assert.equal(attempts, 2);
 });
 
+test('localized storefronts verify several countries without applying a policy to a different market', async () => {
+  const pages = new Map([
+    ['https://www2.hm.com/de_de/customer-service/shipping-and-delivery.html',
+      'H&M bearbeitet alle Bestellungen mit größter Sorgfalt und liefert – abhängig von der gewählten Lieferoption – an eine Privatadresse, einen Paketshop oder eine DHL-Packstation innerhalb Deutschlands.'],
+    ['https://www2.hm.com/en_gb/customer-service/legal-and-privacy/terms-and-conditions.html',
+      'You must also have a valid email address and a delivery address in the UK, Jersey and Guernsey.'],
+    ['https://www.zalando.fr/legal', 'Nous livrons exclusivement en France Métropolitaine, en Corse et à Monaco.'],
+    ['https://www.zalando.nl/zalando-terms', 'Wij leveren alleen binnen Nederland.'],
+    ['https://www.cropp.com/pl/pl/terms', 'Dostawy towaru realizowane są jedynie na terenie Polski.'],
+    ['https://www.housebrand.com/pl/pl/terms', 'Dostawy realizowane są jedynie na terenie Polski.']
+  ]);
+  const verify = createDeliveryVerifier({ readPage: async () => null, readPolicyText: async (url) => pages.get(url.href) });
+  const card = (storeName) => ({ storeName, googleShopping: true, url: 'https://www.google.com/search' });
+  for (const [country, store] of [['DE', 'H&M Germany'], ['GB', 'H&M UK'], ['FR', 'Zalando.fr'],
+    ['NL', 'Zalando'], ['PL', 'Cropp'], ['PL', 'House Poland']]) {
+    const proof = await verify(country, AbortSignal.timeout(1000))(card(store));
+    assert.equal(proof?.status, 'confirmed', country + ' ' + store);
+    if (country === 'FR') assert.equal(proof.limitedArea, true);
+  }
+  assert.equal(await verify('GB', AbortSignal.timeout(1000))(card('H&M Germany')), null);
+  assert.equal(await verify('DE', AbortSignal.timeout(1000))(card('Cropp Poland')), null);
+  assert.equal(matchesLocalStorefront(card('example.pl'), 'PL'), true);
+  assert.equal(matchesLocalStorefront(card('example.pl'), 'DE'), false);
+  assert.equal(matchesLocalStorefront(card('eBay.pl'), 'PL'), false);
+  assert.equal(await verify('PL', AbortSignal.timeout(1000))(card('example.pl')), null);
+});
+
+test('direct official text can verify a country outside the named retailer markets', async () => {
+  const product = 'https://www.shopname.com/products/jeans';
+  const source = 'https://www.shopname.com/delivery';
+  const verify = createDeliveryVerifier({
+    readPage: async (url) => url.href === source ? page(url, '<h1>Shipping</h1><p>We ship orders to New Zealand.</p>', 'en') :
+      page(url, `<a href="${source}">Delivery</a>`, 'en')
+  });
+  assert.equal((await verify('NZ', AbortSignal.timeout(1000))({ url: product, storeName: 'ShopName' }))?.status, 'confirmed');
+  assert.equal(await verify('JP', AbortSignal.timeout(1000))({ url: product, storeName: 'ShopName' }), null);
+});
+
 test('the search route returns the original order before delivery finishes, and each request gets a new job', async (t) => {
   const source = Object.freeze({
     mode: 'live', country: 'PL', discovery: Object.freeze([hmShopCard('2'), hmShopCard('1')]),
@@ -156,8 +194,9 @@ test('the search route returns the original order before delivery finishes, and 
   }).then((response) => response.json());
 
   const first = await search();
-  assert.deepEqual(first.discovery.map(({ deliveryPolicyUrl, ...listing }) => {
+  assert.deepEqual(first.discovery.map(({ deliveryPolicyUrl, localStorefront, ...listing }) => {
     assert.equal(deliveryPolicyUrl, hmPolicy);
+    assert.equal(localStorefront, true);
     return listing;
   }), source.discovery);
   assert.ok(first.deliveryCheckId);

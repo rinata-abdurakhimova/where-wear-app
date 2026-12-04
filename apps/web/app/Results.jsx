@@ -198,16 +198,18 @@ function RefineListing({ onRefine, busy, title }) {
   );
 }
 
-function deliveryLabel({ delivery, deliveryCountry, deliveryPending }) {
+function deliveryLabel({ delivery, deliveryCountry, deliveryPending, localStorefront }) {
   if (deliveryPending) return 'Checking delivery…';
   if (delivery?.status === 'address_required') return 'Enter your address at checkout to check delivery to {region}';
   if (delivery?.status === 'unavailable') {
     return delivery.scope === 'retailer' ? 'Store does not ship to {region}' : 'Does not ship to {region}';
   }
   if (delivery?.status === 'confirmed' || deliveryCountry) {
+    if (delivery?.limitedArea) return 'Store ships to parts of {region}';
     if (delivery?.scope === 'retailer') return 'Store ships to {region}';
     return delivery?.scope === 'feed' ? 'Catalog lists delivery to {region}' : 'Ships to {region}';
   }
+  if (localStorefront) return 'Local storefront · check delivery at checkout';
   return 'Delivery to {region} unverified';
 }
 
@@ -223,7 +225,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
     ? t(delivery.businessDays === '1' ? '{carrier}, 1 business day' : '{carrier}, {days} business days',
       { carrier: delivery.carrier, days: delivery.businessDays }) : delivery.carrier);
   const checks = [...new Set((unconfirmedFields ?? []).flatMap((field) => {
-    if (field === 'delivery' && (deliveryPending || delivery?.status === 'address_required')) return [];
+    if (field === 'delivery' && (deliveryPending || listing.localStorefront || delivery?.status === 'address_required')) return [];
     if (field === 'features') return (listing.requestedFeatures ?? requestedFeatures).filter((feature) => !features.includes(feature));
     if (field === 'size' && sizes.includes('One size')) return ['one-size fit'];
     return unconfirmedLabels[field] ?? [];

@@ -409,6 +409,8 @@
   "Checking delivery…",
   "Enter your address at checkout to check delivery to {region}",
   "Store ships to {region}",
+  "Store ships to parts of {region}",
+  "Local storefront · check delivery at checkout",
   "Store does not ship to {region}",
   "Original delivery statement",
   "Catalog lists delivery to {region}",
