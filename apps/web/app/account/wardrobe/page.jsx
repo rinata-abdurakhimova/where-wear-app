@@ -1,14 +1,19 @@
+import { getInterface } from '../../../lib/interface-server';
 import Link from 'next/link';
 import styles from '../../section.module.scss';
 import WardrobeWorkspace from './WardrobeWorkspace';
 
-export const metadata = { title: 'Wardrobe — WhereWear' };
+export async function generateMetadata() {
+  const { t } = await getInterface();
+  return { title: t('Wardrobe — WhereWear') };
+}
 
-export default function WardrobePage() {
+export default async function WardrobePage() {
+  const { t } = await getInterface();
   return (
     <main className={styles.page}>
-      <Link href="/account">Account</Link>
-      <h1>Wardrobe</h1>
+      <Link href="/account">{t('Account')}</Link>
+      <h1>{t('Wardrobe')}</h1>
       <WardrobeWorkspace />
     </main>
   );

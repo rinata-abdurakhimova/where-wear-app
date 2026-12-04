@@ -1,11 +1,16 @@
+import { getInterface } from '../../../lib/interface-server';
 import styles from '../../section.module.scss';
 import ResetPassword from './ResetPassword';
 
-export const metadata = { title: 'Reset password — WhereWear' };
+export async function generateMetadata() {
+  const { t } = await getInterface();
+  return { title: t('Reset password — WhereWear') };
+}
 
-export default function ResetPasswordPage() {
+export default async function ResetPasswordPage() {
+  const { t } = await getInterface();
   return <main className={styles.page}>
-    <h1>Reset password</h1>
+    <h1>{t('Reset password')}</h1>
     <ResetPassword />
   </main>;
 }

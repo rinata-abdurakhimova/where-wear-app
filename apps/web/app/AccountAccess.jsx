@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../lib/interface-provider';
 import { useEffect, useState } from 'react';
 import { accountRequest, useAccount, useAccountActions } from '../lib/account-provider';
 import styles from './account/AccountWorkspace.module.scss';
@@ -14,10 +15,12 @@ const buttons = {
 };
 
 export function AccountLoading() {
-  return <p className={styles.hint} role="status">Loading your account…</p>;
+  const { t } = useInterface();
+  return <p className={styles.hint} role="status">{t('Loading your account…')}</p>;
 }
 
 export function AuthForm({ initialMode = 'sign-in', onSignedIn = () => {} }) {
+  const { t } = useInterface();
   const { account, refresh } = useAccountActions();
   const [mode, setMode] = useState(initialMode);
   const [busy, setBusy] = useState(false);
@@ -50,33 +53,33 @@ export function AuthForm({ initialMode = 'sign-in', onSignedIn = () => {} }) {
     }
   }
 
-  if (account?.configured === false) return <p role="status">Accounts are unavailable on this site.</p>;
+  if (account?.configured === false) return <p role="status">{t('Accounts are unavailable on this site.')}</p>;
   return (
     <div className={styles.auth}>
       <h2>{titles[mode]}</h2>
-      {account?.error && <p role="alert">{account.error}</p>}
+      {account?.error && <p role="alert">{t(account.error)}</p>}
       <form onSubmit={submit}>
-        <label>Email
+        <label>{t('Email')}
           <input name="email" type="email" autoComplete="email" required maxLength={254} value={email}
             onChange={(event) => setEmail(event.target.value)} />
         </label>
-        {['sign-in', 'sign-up'].includes(mode) && <label key={mode}>Password
+        {['sign-in', 'sign-up'].includes(mode) && <label key={mode}>{t('Password')}
           <input name="password" type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
             required minLength={mode === 'sign-up' ? 8 : undefined} maxLength={128} />
         </label>}
         <button className={styles.primary} disabled={busy}>{buttons[mode]}</button>
       </form>
       {feedback && <p className={feedback.confirmation ? styles.confirmation : undefined}
-        role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+        role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}
       <div className={styles.actions}>
         {mode !== 'sign-in' && <button className={styles.secondary} type="button" disabled={busy}
-          onClick={() => changeMode('sign-in')}>Back to sign in</button>}
+          onClick={() => changeMode('sign-in')}>{t('Back to sign in')}</button>}
         {mode === 'sign-in' && <>
-          <button className={styles.secondary} type="button" disabled={busy} onClick={() => changeMode('sign-up')}>Create an account</button>
-          <button className={styles.secondary} type="button" disabled={busy} onClick={() => changeMode('forgot')}>Forgot your password?</button>
+          <button className={styles.secondary} type="button" disabled={busy} onClick={() => changeMode('sign-up')}>{t('Create an account')}</button>
+          <button className={styles.secondary} type="button" disabled={busy} onClick={() => changeMode('forgot')}>{t('Forgot your password?')}</button>
         </>}
         {['sign-in', 'sign-up'].includes(mode) && <button className={styles.secondary} type="button" disabled={busy}
-          onClick={() => changeMode('resend-confirmation')}>Resend confirmation email</button>}
+          onClick={() => changeMode('resend-confirmation')}>{t('Resend confirmation email')}</button>}
       </div>
     </div>
   );
@@ -85,6 +88,7 @@ export function AuthForm({ initialMode = 'sign-in', onSignedIn = () => {} }) {
 const legacyKey = 'wherewear.account.v1';
 
 export function LocalAccountImport() {
+  const { t } = useInterface();
   const userId = useAccount()?.user?.id;
   const { importLocal } = useAccountActions();
   const [snapshot, setSnapshot] = useState(null);
@@ -135,16 +139,16 @@ export function LocalAccountImport() {
   }
 
   if (!snapshot || snapshot.userId !== userId) {
-    return state.done && state.done === userId ? <p className={styles.importBanner} role="status">Browser data imported.</p> : null;
+    return state.done && state.done === userId ? <p className={styles.importBanner} role="status">{t('Browser data imported.')}</p> : null;
   }
   return (
-    <section className={styles.importBanner} aria-label="Import browser data">
-      <p>Import this browser’s saved profile, favorite stores, and products into your account?</p>
+    <section className={styles.importBanner} aria-label={t('Import browser data')}>
+      <p>{t('Import this browser’s saved profile, favorite stores, and products into your account?')}</p>
       <div className={styles.actions}>
-        <button className={styles.primary} disabled={state.busy} onClick={transfer}>Import</button>
-        <button className={styles.secondary} disabled={state.busy} onClick={dismiss}>Skip for now</button>
+        <button className={styles.primary} disabled={state.busy} onClick={transfer}>{t('Import')}</button>
+        <button className={styles.secondary} disabled={state.busy} onClick={dismiss}>{t('Skip for now')}</button>
       </div>
-      {state.error && <p role="alert">{state.error}</p>}
+      {state.error && <p role="alert">{t(state.error)}</p>}
     </section>
   );
 }

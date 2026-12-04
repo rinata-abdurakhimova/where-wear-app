@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../../../lib/interface-provider';
 import { useEffect, useRef, useState } from 'react';
 import {
   categories, colorOptions, cutsFor, label, measurementFields, measurementLabels, patternOptions,
@@ -13,15 +14,17 @@ const empty = { category: '', name: '', color: '', cut: '', pattern: '', sizeOnL
 const flatWidth = new Set(['underarmWidth', 'shoulderWidth', 'waistWidth', 'hipWidth']);
 
 function Options({ field, value, options, onChange, required = false }) {
-  return <label>{label(field)}{required ? '' : ' (optional)'}
+  const { t } = useInterface();
+  return <label>{t(label(field))}{required ? '' : t(' (optional)')}
     <select name={field} value={value} required={required} onChange={(event) => onChange(field, event.target.value)}>
-      <option value="">{required ? 'Choose a category' : 'Leave blank'}</option>
-      {options.map((option) => <option key={option} value={option}>{label(option)}</option>)}
+      <option value="">{required ? t('Choose a category') : t('Leave blank')}</option>
+      {options.map((option) => <option key={option} value={option}>{t(label(option))}</option>)}
     </select>
   </label>;
 }
 
 function WardrobeForm({ item, onClose }) {
+  const { t } = useInterface();
   const { saveWardrobe } = useAccountActions();
   const [draft, setDraft] = useState(() => item ? { ...item, sizeOnLabel: item.size_on_label } : empty);
   const [photo, setPhoto] = useState(null);
@@ -103,20 +106,20 @@ function WardrobeForm({ item, onClose }) {
 
   return (
     <section className={styles.panel} aria-labelledby="wardrobe-form">
-      <h2 id="wardrobe-form">{item ? 'Edit wardrobe item' : 'Add a wardrobe item'}</h2>
+      <h2 id="wardrobe-form">{item ? t('Edit wardrobe item') : t('Add a wardrobe item')}</h2>
       <form onSubmit={submit}>
         <fieldset className={styles.editorFields} disabled={save.busy}>
-          {!item && <label>Photo
+          {!item && <label>{t('Photo')}
             <input name="photo" type="file" required accept={photoTypes.join(',')} onChange={choosePhoto} />
-            <small>JPEG, PNG, or WebP up to 5 MiB. Show one item clearly.</small>
+            <small>{t('JPEG, PNG, or WebP up to 5 MiB. Show one item clearly.')}</small>
           </label>}
-          {photoUrl && <img className={styles.editorPhoto} src={photoUrl} alt={item?.name || 'Wardrobe item preview'} />}
-          {review.loading && <p role="status">Analyzing photo…</p>}
-          {review.message && <p role="status">{review.message}</p>}
-          {review.error && <p role="alert">{review.error}</p>}
+          {photoUrl && <img className={styles.editorPhoto} src={photoUrl} alt={item?.name || t('Wardrobe item preview')} />}
+          {review.loading && <p role="status">{t('Analyzing photo…')}</p>}
+          {review.message && <p role="status">{t(review.message)}</p>}
+          {review.error && <p role="alert">{t(review.error)}</p>}
           <div className={styles.fields}>
             <Options field="category" value={draft.category} options={categories} onChange={change} required />
-            <label>Name (optional)
+            <label>{t('Name (optional)')}
               <input name="name" value={draft.name} maxLength={100} onChange={(event) => change('name', event.target.value)} />
             </label>
             <Options field="color" value={draft.color} options={colorOptions} onChange={change} />
@@ -124,18 +127,18 @@ function WardrobeForm({ item, onClose }) {
             <Options field="pattern" value={draft.pattern} options={patternOptions} onChange={change} />
           </div>
           <fieldset className={styles.measurements}>
-            <legend>Size &amp; measurements (optional)</legend>
-            <label>Size on label
-              <input name="sizeOnLabel" value={draft.sizeOnLabel} maxLength={40} placeholder="M, W28/L30, or EU 39"
+            <legend>{t('Size & measurements (optional)')}</legend>
+            <label>{t('Size on label')}
+              <input name="sizeOnLabel" value={draft.sizeOnLabel} maxLength={40} placeholder={t('M, W28/L30, or EU 39')}
                 onChange={(event) => change('sizeOnLabel', event.target.value)} />
             </label>
             {measurements.length > 0 && <details open={item && Object.keys(item.measurements).length > 0 ? true : undefined}>
-              <summary>{item ? 'Measurements' : 'Add measurements'}</summary>
-              <p className={styles.hint}>Enter any measurements you know in centimeters.
-                {measurements.some((key) => flatWidth.has(key)) && ' Lay the garment flat when measuring width.'}</p>
+              <summary>{item ? t('Measurements') : t('Add measurements')}</summary>
+              <p className={styles.hint}>{t('Enter any measurements you know in centimeters.')}
+                {measurements.some((key) => flatWidth.has(key)) && t(' Lay the garment flat when measuring width.')}</p>
               <div className={styles.fields}>
                 {measurements.map((key) => (
-                  <label key={key}>{measurementLabels[key]} (cm)
+                  <label key={key}>{t(measurementLabels[key])} {' ' + t('(cm)')}
                     <input name={key} inputMode="decimal" maxLength={16} value={draft.measurements[key] ?? ''}
                       onChange={(event) => {
                         const value = event.target.value;
@@ -147,23 +150,25 @@ function WardrobeForm({ item, onClose }) {
             </details>}
           </fieldset>
           <div className={styles.actions}>
-            <button className={styles.primary} disabled={!draft.category || (!item && !photo)}>{item ? 'Save changes' : 'Save to wardrobe'}</button>
-            <button className={styles.secondary} type="button" onClick={onClose}>Cancel</button>
+            <button className={styles.primary} disabled={!draft.category || (!item && !photo)}>{item ? t('Save changes') : t('Save to wardrobe')}</button>
+            <button className={styles.secondary} type="button" onClick={onClose}>{t('Cancel')}</button>
           </div>
         </fieldset>
-        {save.error && <p role="alert">{save.error}</p>}
+        {save.error && <p role="alert">{t(save.error)}</p>}
       </form>
     </section>
   );
 }
 
 function WardrobeCard({ item, onEdit }) {
+  const { t } = useInterface();
   const { removeWardrobe } = useAccountActions();
   const [confirm, setConfirm] = useState(false);
   const [status, setStatus] = useState({});
-  const name = item.name || label(item.category);
+  const name = item.name || t(label(item.category));
   const measurements = Object.entries(item.measurements);
-  const traits = [item.name && label(item.category), label(item.color), label(item.cut), label(item.pattern)].filter(Boolean);
+  const traits = [item.name && label(item.category), label(item.color), label(item.cut), label(item.pattern)]
+    .filter(Boolean).map((trait) => t(trait));
 
   async function remove() {
     setStatus({ busy: true });
@@ -181,28 +186,29 @@ function WardrobeCard({ item, onEdit }) {
       </div>
       <h2>{name}</h2>
       {traits.length > 0 && <p>{traits.join(' · ')}</p>}
-      {item.size_on_label && <p>Size on label: {item.size_on_label}</p>}
-      {measurements.length > 0 && <details><summary>Measurements</summary>
+      {item.size_on_label && <p>{t('Size on label:') + ' '} {item.size_on_label}</p>}
+      {measurements.length > 0 && <details><summary>{t('Measurements')}</summary>
         <dl className={styles.measurementList}>
-          {measurements.map(([key, value]) => <div key={key}><dt>{measurementLabels[key]}</dt><dd>{value} cm</dd></div>)}
+          {measurements.map(([key, value]) => <div key={key}><dt>{measurementLabels[key]}</dt><dd>{value} {' ' + t('cm')}</dd></div>)}
         </dl>
       </details>}
       {confirm ? <>
-        <p>Delete this item and its photo?</p>
+        <p>{t('Delete this item and its photo?')}</p>
         <div className={styles.actions}>
-          <button className={styles.secondary} disabled={status.busy} onClick={remove}>Delete item</button>
-          <button className={styles.secondary} disabled={status.busy} onClick={() => setConfirm(false)}>Keep item</button>
+          <button className={styles.secondary} disabled={status.busy} onClick={remove}>{t('Delete item')}</button>
+          <button className={styles.secondary} disabled={status.busy} onClick={() => setConfirm(false)}>{t('Keep item')}</button>
         </div>
       </> : <div className={styles.actions}>
-        <button className={styles.secondary} onClick={onEdit}>Edit</button>
-        <button className={styles.secondary} onClick={() => setConfirm(true)}>Delete</button>
+        <button className={styles.secondary} onClick={onEdit}>{t('Edit')}</button>
+        <button className={styles.secondary} onClick={() => setConfirm(true)}>{t('Delete')}</button>
       </div>}
-      {status.error && <p role="alert">{status.error}</p>}
+      {status.error && <p role="alert">{t(status.error)}</p>}
     </article>
   );
 }
 
 export default function WardrobeWorkspace() {
+  const { t } = useInterface();
   const account = useAccount();
   const [editing, setEditing] = useState(null);
   if (!account) return <AccountLoading />;
@@ -212,8 +218,8 @@ export default function WardrobeWorkspace() {
     <div className={styles.workspace} key={account.user.id}>
       {editing && (editing === 'add' || item)
         ? <WardrobeForm key={editing} item={item} onClose={() => setEditing(null)} />
-        : <div className={styles.actions}><button className={styles.primary} onClick={() => setEditing('add')}>Add an item</button></div>}
-      {!account.wardrobe.length && !editing && <p>Add clothes, shoes, and accessories you already own.</p>}
+        : <div className={styles.actions}><button className={styles.primary} onClick={() => setEditing('add')}>{t('Add an item')}</button></div>}
+      {!account.wardrobe.length && !editing && <p>{t('Add clothes, shoes, and accessories you already own.')}</p>}
       <div className={styles.savedGrid}>
         {account.wardrobe.map((entry) => <WardrobeCard key={entry.id} item={entry} onEdit={() => setEditing(entry.id)} />)}
       </div>

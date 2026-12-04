@@ -1,13 +1,14 @@
+import { useInterface } from '../lib/interface-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowUpRight, ChevronDown, Trash2, X } from 'lucide-react';
 import { comparisonPrices, loadComparisonRates } from '../lib/comparison-currency';
 import styles from './PriceComparison.module.scss';
 
-function listedPrice({ amount, currency, startingAt }) {
-  const formatted = new Intl.NumberFormat('en-GB', {
+function listedPrice({ amount, currency, startingAt }, locale, t) {
+  const price = new Intl.NumberFormat(locale, {
     style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: 0,
   }).format(amount);
-  return `${startingAt ? 'From ' : ''}${formatted}`;
+  return startingAt ? t('From {price}', { price }) : price;
 }
 
 const detailsTimeout = 3000;
@@ -88,6 +89,7 @@ export default function PriceComparison({ currency, products, resultCardPages, o
 }
 
 function ComparisonPanel({ currency, products, resultCardPages, onPageChange, onRemove, onClear, resultsHeading }) {
+  const { t } = useInterface();
   const [expanded, setExpanded] = useState(false);
   const toggleRef = useRef(null);
 
@@ -117,8 +119,8 @@ function ComparisonPanel({ currency, products, resultCardPages, onPageChange, on
         <h3 className={styles.heading}>
           <button className={styles.toggle} type="button" ref={toggleRef} aria-expanded={expanded}
             aria-controls="price-comparison-content" onClick={() => setExpanded((open) => !open)}>
-            <span id="price-comparison-title">Price comparison</span>
-            <span className={styles.count}>{products.length} {products.length === 1 ? 'product' : 'products'}</span>
+            <span id="price-comparison-title">{t('Price comparison')}</span>
+            <span className={styles.count}>{products.length} {products.length === 1 ? t('product') : t('products')}</span>
             <ChevronDown size={18} aria-hidden />
           </button>
         </h3>
@@ -126,7 +128,7 @@ function ComparisonPanel({ currency, products, resultCardPages, onPageChange, on
           if (event.detail === 0) resultsHeading.current?.focus();
           onClear();
         }}>
-          Clear all
+          {t('Clear all')}
         </button>
       </div>
       <div className={styles.content} id="price-comparison-content" hidden={!expanded}>
@@ -138,6 +140,7 @@ function ComparisonPanel({ currency, products, resultCardPages, onPageChange, on
 }
 
 function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onRemove }) {
+  const { locale, t } = useInterface();
   const [selection, setSelection] = useState(null);
   const [hoveredPoint, setHoveredPoint] = useState(null);
   const [hoveredDetails, setHoveredDetails] = useState(null);
@@ -146,9 +149,9 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
   const [rateAttempt, setRateAttempt] = useState(0);
   const detailsRef = useRef(null);
   const { scale, formatAmount } = useMemo(() => {
-    const digits = new Intl.NumberFormat('en-GB', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
-    return { scale: 10 ** digits, formatAmount: new Intl.NumberFormat('en-GB', { maximumFractionDigits: digits }).format };
-  }, [currency]);
+    const digits = new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
+    return { scale: 10 ** digits, formatAmount: new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format };
+  }, [currency, locale]);
   const { unavailable, points, ticks } = useMemo(() => {
     const { plotted, unavailable } = comparisonPrices(products, currency, rateResult.rates, scale);
     return { unavailable, ...plotPrices(plotted) };
@@ -218,7 +221,7 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
       }
     }}>
       {points.length > 0 && <div className={styles.graph}>
-        <span className={styles.priceAxisLabel}>Price ({currency})</span>
+        <span className={styles.priceAxisLabel}>{t('Price (')}{currency})</span>
         <div className={styles.priceTicks} aria-hidden="true">
           {ticks.map(({ price, y }) => (
             <span key={price} style={{ top: `${y * 100}%` }}>{formatAmount(price / scale)}</span>
@@ -250,26 +253,26 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
             </div>
           </div>
         </div>
-        <span className={styles.orderAxisLabel}>Order added</span>
+        <span className={styles.orderAxisLabel}>{t('Order added')}</span>
       </div>}
       {hasConvertedPrices && <p className={styles.rateNote}>
-        Estimated conversions · <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter rates</a>
+        {t('Estimated conversions ·') + ' '} <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">{t('Frankfurter rates')}</a>
       </p>}
       {unavailable.length > 0 && (
         <div className={styles.missingRates}>
-          <p role="status">{rateResult.failed ? 'Could not load exchange rates.' : rateResult.rates
-            ? `An exchange rate to ${currency} is unavailable for these products.` : 'Getting exchange rates…'}</p>
+          <p role="status">{rateResult.failed ? t('Could not load exchange rates.') : rateResult.rates
+            ? t('An exchange rate to {currency} is unavailable for these products.', { currency }) : t('Getting exchange rates…')}</p>
           {rateResult.failed && <button type="button" onClick={() => {
             setRateResult({});
             setRateAttempt((attempt) => attempt + 1);
-          }}>Retry exchange rates</button>}
+          }}>{t('Retry exchange rates')}</button>}
           <ul>
             {unavailable.map((product) => (
               <li key={product.id}>
-                <span><strong>{product.title}</strong> · {listedPrice(product)}</span>
-                <button type="button" aria-label={`Remove from comparison: ${product.title}`} onClick={(event) => {
+                <span><strong>{product.title}</strong> · {listedPrice(product, locale, t)}</span>
+                <button type="button" aria-label={t('Remove from comparison: {title}', { title: product.title })} onClick={(event) => {
                   onRemove(product, event.detail === 0);
-                }}><Trash2 size={15} aria-hidden /> Remove</button>
+                }}><Trash2 size={15} aria-hidden /> {' ' + t('Remove')}</button>
               </li>
             ))}
           </ul>
@@ -285,21 +288,21 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
           <div className={styles.product}>
             <strong id="comparison-product-title">{active.title}</strong>
             <p>{[active.storeName, active.variant, priceLabel(activePoint)].filter(Boolean).join(' · ')}</p>
-            {active.currency !== currency && <p>Listed price {listedPrice(active)}</p>}
+            {active.currency !== currency && <p>{t('Listed price') + ' '} {listedPrice(active, locale, t)}</p>}
           </div>
           <div className={styles.actions}>
             {hasCard ? (
-              <button type="button" onClick={() => onJumpToCard(active)}>Go to card<ArrowDownToLine size={15} aria-hidden /></button>
+              <button type="button" onClick={() => onJumpToCard(active)}>{t('Go to card')}<ArrowDownToLine size={15} aria-hidden /></button>
             ) : (
               <a href={active.url} target="_blank" rel="noopener noreferrer">
-                View at store<ArrowUpRight size={15} aria-hidden />
+                {t('View at store')}<ArrowUpRight size={15} aria-hidden />
               </a>
             )}
             <button type="button" onClick={removeProduct}>
-              <Trash2 size={15} aria-hidden />Remove from comparison
+              <Trash2 size={15} aria-hidden />{t('Remove from comparison')}
             </button>
           </div>
-          <button className={styles.close} type="button" aria-label="Close product details" onClick={closeDetails}>
+          <button className={styles.close} type="button" aria-label={t('Close product details')} onClick={closeDetails}>
             <X size={18} aria-hidden />
           </button>
         </div>

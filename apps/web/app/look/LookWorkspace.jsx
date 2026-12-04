@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../../lib/interface-provider';
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Check, ImagePlus, Plus, Shirt, X } from 'lucide-react';
 import { lookCategories, lookColors } from '../../../../packages/ai/src/look-terms';
@@ -26,17 +27,19 @@ function Feedback({ children, error = false }) {
 }
 
 export default function LookWorkspace() {
+  const { t } = useInterface();
   const account = useAccount();
-  if (!account) return <p role="status">Loading…</p>;
+  if (!account) return <p role="status">{t('Loading…')}</p>;
   return <LookForm account={account} />;
 }
 
 function LookForm({ account }) {
+  const { locale, t } = useInterface();
   const profile = account.profile ?? defaultProfile;
   const [mode, setMode] = useState(null);
   const [modeError, setModeError] = useState('');
-  const [destination, setDestination] = useState(() => countryName(profile.country));
-  const country = countryCode(destination);
+  const [destination, setDestination] = useState(null);
+  const country = destination === null ? profile.country : countryCode(destination, locale);
   const [currency, setCurrency] = useState(profile.currency);
   const [audience, setAudience] = useState(profile.audience ?? '');
   const [onlyFavorites, setOnlyFavorites] = useState(account.websites.length > 0);
@@ -196,8 +199,8 @@ function LookForm({ account }) {
   function textField(piece, key, title, options = {}) {
     return (
       <label className={form.field}>
-        <span>{title}</span>
-        <input maxLength={60} {...options} value={piece[key]}
+        <span>{t(title)}</span>
+        <input maxLength={60} {...options} placeholder={t(options.placeholder)} value={piece[key]}
           onChange={(event) => changePiece(piece.id, { [key]: event.target.value })} />
       </label>
     );
@@ -206,10 +209,10 @@ function LookForm({ account }) {
   function choice(piece, key, title, values, { none, disabled } = {}) {
     return (
       <label className={form.field}>
-        <span>{title}</span>
+        <span>{t(title)}</span>
         <select value={disabled ? '' : piece[key]} disabled={disabled} onChange={(event) => changePiece(piece.id, { [key]: event.target.value })}>
-          {none && <option value="">{none}</option>}
-          {values.map((value) => <option key={value} value={value}>{label(value)}</option>)}
+          {none && <option value="">{t(none)}</option>}
+          {values.map((value) => <option key={value} value={value}>{t(label(value))}</option>)}
         </select>
       </label>
     );
@@ -220,14 +223,14 @@ function LookForm({ account }) {
       <section className={form.panel} aria-labelledby="outfit-title">
         <div className={form.heading}>
           <span className={form.sectionIcon}><ImagePlus size={20} strokeWidth={1.5} aria-hidden /></span>
-          <h2 id="outfit-title">Outfit photo</h2>
+          <h2 id="outfit-title">{t('Outfit photo')}</h2>
         </div>
-        {modeError && <Feedback error>{modeError}</Feedback>}
-        {mode === 'demo' && <Feedback>Shop the Look needs live search. Start the app with npm run dev from the project root.</Feedback>}
+        {modeError && <Feedback error>{t(modeError)}</Feedback>}
+        {mode === 'demo' && <Feedback>{t('Shop the Look needs live search. Start the app with npm run dev from the project root.')}</Feedback>}
         <div className={styles.outfit}>
           {preview && photo && (
             <div className={styles.photo}>
-              <img src={preview} alt="Your outfit" onError={() => {
+              <img src={preview} alt={t('Your outfit')} onError={() => {
                 changePhoto(null);
                 setPhotoError('This image could not be previewed. Choose a different file.');
               }} />
@@ -247,24 +250,23 @@ function LookForm({ account }) {
                 event.target.value = '';
               }} />
               <ImagePlus size={19} strokeWidth={1.5} aria-hidden />
-              <span>{photo ? 'Replace outfit photo' : 'Choose an outfit photo'}</span>
+              <span>{photo ? t('Replace outfit photo') : t('Choose an outfit photo')}</span>
             </label>
             <p id="outfit-limit" className={form.hint}>
-              JPEG, PNG or WebP · up to 5 MiB. The photo is sent to Google Gemini for detection. WhereWear does not store it.
-              A new photo starts a new look.
+              {t('JPEG, PNG or WebP · up to 5 MiB. The photo is sent to Google Gemini for detection. WhereWear does not store it. A new photo starts a new look.')}
             </p>
-            {photoError && <Feedback error>{photoError}</Feedback>}
+            {photoError && <Feedback error>{t(photoError)}</Feedback>}
             <div className={styles.buttonRow}>
               <button type="button" className={form.primaryButton} disabled={!live || !photo || detecting || searching} onClick={detect}>
-                {detecting ? 'Finding pieces…' : pieces.length ? 'Detect again' : 'Find pieces'}
+                {detecting ? t('Finding pieces…') : pieces.length ? t('Detect again') : t('Find pieces')}
                 <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
               </button>
-              {photo && <button type="button" className={form.secondaryButton} onClick={() => changePhoto(null)}>Remove photo</button>}
+              {photo && <button type="button" className={form.secondaryButton} onClick={() => changePhoto(null)}>{t('Remove photo')}</button>}
             </div>
-            <p className={form.srOnly} role="status">{detecting ? 'Finding pieces in the photo.' : ''}</p>
-            {detectionError && <Feedback error>{detectionError}</Feedback>}
+            <p className={form.srOnly} role="status">{detecting ? t('Finding pieces in the photo.') : ''}</p>
+            {detectionError && <Feedback error>{t(detectionError)}</Feedback>}
             {!pieces.length && !detecting && (
-              <button type="button" className={form.textButton} disabled={!live} onClick={addPiece}>Add pieces without a photo</button>
+              <button type="button" className={form.textButton} disabled={!live} onClick={addPiece}>{t('Add pieces without a photo')}</button>
             )}
           </div>
         </div>
@@ -274,12 +276,11 @@ function LookForm({ account }) {
         <section className={form.panel} aria-labelledby="pieces-title">
           <div className={form.heading}>
             <span className={form.sectionIcon}><Shirt size={20} strokeWidth={1.5} aria-hidden /></span>
-            <h2 id="pieces-title" tabIndex={-1} ref={piecesHeading}>Review the pieces</h2>
+            <h2 id="pieces-title" tabIndex={-1} ref={piecesHeading}>{t('Review the pieces')}</h2>
           </div>
           <form onSubmit={searchAll}>
-            <fieldset className={form.formFields} disabled={searching} aria-label="Pieces to search">
-              <p className={form.hint}>Untick anything you already own and correct any description before searching.
-                Where the photo leaves two readings, both are filled in and the search accepts either.</p>
+            <fieldset className={form.formFields} disabled={searching} aria-label={t('Pieces to search')}>
+              <p className={form.hint}>{t('Untick anything you already own and correct any description before searching. Where the photo leaves two readings, both are filled in and the search accepts either.')}</p>
               <ol className={styles.pieces}>
                 {pieces.map((piece, index) => (
                   <li key={piece.id} className={styles.piece} data-included={piece.included}>
@@ -287,9 +288,9 @@ function LookForm({ account }) {
                       <label className={styles.include}>
                         <input type="checkbox" checked={piece.included}
                           onChange={(event) => changePiece(piece.id, { included: event.target.checked })} />
-                        <span>{index + 1}. {piece.name || 'New piece'}</span>
+                        <span>{index + 1}. {piece.name || t('New piece')}</span>
                       </label>
-                      {!piece.included && <span className={form.hint}>Skipped</span>}
+                      {!piece.included && <span className={form.hint}>{t('Skipped')}</span>}
                     </div>
                     {piece.included && (
                       <div className={styles.pieceFields}>
@@ -303,7 +304,7 @@ function LookForm({ account }) {
                         {textField(piece, 'cut', 'Cut', { maxLength: 125, placeholder: 'Any, or baggy or straight' })}
                         {textField(piece, 'pattern', 'Pattern', { maxLength: 125, placeholder: 'Any pattern' })}
                         {textField(piece, 'size', 'Size', { placeholder: 'Any size' })}
-                        {textField(piece, 'budget', `Max. price (${currency})`, { inputMode: 'decimal', placeholder: 'No limit' })}
+                        {textField(piece, 'budget', t('Max. price ({currency})', { currency }), { inputMode: 'decimal', placeholder: 'No limit' })}
                         <div className={styles.details}>
                           {textField(piece, 'details', 'Details, separated by commas', { placeholder: 'For example, bow collar', maxLength: 300 })}
                         </div>
@@ -313,35 +314,35 @@ function LookForm({ account }) {
                 ))}
               </ol>
               <button type="button" className={form.secondaryButton} disabled={pieces.length >= 12} onClick={addPiece}>
-                <Plus size={17} strokeWidth={1.5} aria-hidden />Add a piece
+                <Plus size={17} strokeWidth={1.5} aria-hidden />{t('Add a piece')}
               </button>
               <div className={styles.settings}>
                 <label className={form.field}>
-                  <span>Deliver to</span>
-                  <CountryInput value={destination} onChange={(event) => setDestination(event.target.value)} />
+                  <span>{t('Deliver to')}</span>
+                  <CountryInput value={destination ?? countryName(profile.country, locale)} onChange={(event) => setDestination(event.target.value)} />
                 </label>
                 <label className={form.field}>
-                  <span>Currency</span>
+                  <span>{t('Currency')}</span>
                   <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
                     {currencies.map((code) => <option key={code}>{code}</option>)}
                   </select>
                 </label>
                 <label className={form.field}>
-                  <span>Department</span>
+                  <span>{t('Department')}</span>
                   <select value={audience} onChange={(event) => setAudience(event.target.value)}>
-                    <option value="">Any</option>
-                    {departments.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                    <option value="">{t('Any')}</option>
+                    {departments.map(([value, title]) => <option key={value} value={value}>{t(title)}</option>)}
                   </select>
                 </label>
               </div>
               {account.websites.length > 0 && (
                 <label className={form.storeOption}>
                   <input type="checkbox" checked={onlyFavorites} onChange={(event) => setOnlyFavorites(event.target.checked)} />
-                  Search only favorite stores
+                  {t('Search only favorite stores')}
                 </label>
               )}
               <button type="submit" className={form.primaryButton} disabled={!live || !included.length}>
-                {searching ? 'Searching…' : 'Search pieces'}
+                {searching ? t('Searching…') : t('Search pieces')}
                 <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
               </button>
             </fieldset>
@@ -351,7 +352,7 @@ function LookForm({ account }) {
 
       {shown.length > 0 && (
         <section aria-labelledby="look-results-title">
-          <h2 id="look-results-title" className={styles.resultsTitle}>Your look</h2>
+          <h2 id="look-results-title" className={styles.resultsTitle}>{t('Your look')}</h2>
           {picked.length > 0 && (
             <div className={styles.summary}>
               <ul>
@@ -360,14 +361,14 @@ function LookForm({ account }) {
                     <Check size={16} aria-hidden />
                     <span><strong>{name}</strong> · <a href={picks[id].listing.url} target="_blank" rel="noopener noreferrer">
                       {picks[id].listing.title}</a></span>
-                    <button type="button" className={form.iconButton} aria-label={`Remove pick for ${name}`}
+                    <button type="button" className={form.iconButton} aria-label={t('Remove pick for {name}', { name })}
                       onClick={() => togglePick(id, picks[id].listing)}><X size={17} aria-hidden /></button>
                   </li>
                 ))}
               </ul>
-              <p>{totals.length > 0 && <strong>{startingAt ? 'From ' : ''}{totals.map(([code, minor]) => formatPrice(minor, code)).join(' + ')}</strong>}
-                {unpriced > 0 && ` ${unpriced} ${unpriced === 1 ? 'pick has' : 'picks have'} no listed price.`}
-                {totals.length > 0 && ' Shipping is not included.'}</p>
+              <p>{totals.length > 0 && <strong>{startingAt ? t('From ') : ''}{totals.map(([code, minor]) => formatPrice(minor, code, locale)).join(' + ')}</strong>}
+                {unpriced > 0 && t(unpriced === 1 ? ' 1 pick has no listed price.' : ' {count} picks have no listed price.', { count: unpriced })}
+                {totals.length > 0 && t(' Shipping is not included.')}</p>
             </div>
           )}
           {shown.map((piece) => (

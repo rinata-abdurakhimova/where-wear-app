@@ -2,11 +2,13 @@ export function alternativeValues(requirements, key) {
   return [...new Set((requirements.alternatives ?? []).map((option) => option[key]).filter(Boolean))];
 }
 
-export function describeAlternatives(alternatives, formatBudget = (price) => String(price / 100)) {
+export function describeAlternatives(alternatives, formatBudget, t) {
   return alternatives?.map(({ color, size, sleeve, garment, audience, maxPriceMinor, fabric, appearance, features }) =>
-    [garment, audience, color, size && `Size ${size}`, sleeve, maxPriceMinor !== undefined && `Up to ${formatBudget(maxPriceMinor)}`,
-      fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, appearance, ...(features ?? [])].filter(Boolean).join(' + ')
-  ).join(' or ');
+    [t(garment), t(audience), t(color), size && t('Size {size}', { size }), t(sleeve),
+      maxPriceMinor !== undefined && t('Up to {price}', { price: formatBudget(maxPriceMinor) }),
+      fabric && t('At least {percent}% {fiber}', { percent: fabric.minPercent, fiber: t(fabric.fiber) }),
+      t(appearance), ...(features ?? []).map((feature) => t(feature))].filter(Boolean).join(' + ')
+  ).join(` ${t('or')} `);
 }
 
 export function editableFilters(requirements = {}) {

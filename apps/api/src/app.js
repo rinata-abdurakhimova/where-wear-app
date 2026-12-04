@@ -5,6 +5,7 @@ import { interpretFixture } from './interpret-fixture.js';
 import { searchCatalog } from './search.js';
 import { lookSearchInput } from './look-search.js';
 import { refinementInput } from './refine-search.js';
+import { interfaceVersion } from './interface-language.js';
 import { InputError, isNonblank, shoppingCurrencies, validateCountry, validateSearch } from './validation.js';
 
 const maxPhotoBytes = 5 * 1024 * 1024;
@@ -45,6 +46,7 @@ function interpretationInput({ body, file }) {
   const { currency } = body;
   if (currency !== undefined && !shoppingCurrencies.includes(currency)) throw new InputError('Choose a supported currency.');
   if (!isNonblank(query) && !file) throw new InputError('Enter a query or attach a reference image.');
+  if (query?.length > 2000) throw new InputError('Use a shorter clothing description.');
   if (file && (file.size > maxPhotoBytes || !signatures[file.mimetype](file.buffer))) {
     throw new InputError(photoError);
   }
@@ -56,7 +58,7 @@ function interpretationInput({ body, file }) {
 }
 
 export function createApp({ loadCatalog, interpretQuery = interpretFixture, searchLive, refineLive, wardrobeReview, wardrobeReviewSecret,
-  detectLook, searchLook }) {
+  detectLook, searchLook, loadInterface }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -82,6 +84,20 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
     const { stores } = await loadCatalog();
     response.json({ stores: stores.map(({ id, name, homepageUrl }) => ({ id, name, homepageUrl })) });
   });
+
+  if (loadInterface) {
+    app.get('/api/interface-language/:version/:locale', async (request, response) => {
+      if (request.params.version !== interfaceVersion) return response.sendStatus(404);
+      try {
+        const messages = await loadInterface(request.params.locale);
+        if (!messages) return response.sendStatus(503);
+        response.set('Cache-Control', 'public, max-age=86400');
+        return response.json(messages);
+      } catch {
+        return response.sendStatus(503);
+      }
+    });
+  }
 
   app.post('/api/search', express.json(), async (request, response) => {
     if (searchLive) {
