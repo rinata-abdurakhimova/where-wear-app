@@ -9,16 +9,16 @@
   background: t.$bg-surface;
 }
 
-.limitForm, .purchaseForm, .monthDetails, .productBody, .alternatives {
+.limitForm, .budgetDetails, .productBody, .alternatives {
   display: grid;
   gap: t.$space-2;
   justify-items: start;
 }
 
-.fields, .actions, .dialogHeading { display: flex; flex-wrap: wrap; align-items: center; gap: t.$space-2; }
+.fields, .dialogHeading { display: flex; flex-wrap: wrap; align-items: center; gap: t.$space-2; }
 .hint { font-size: 0.85rem; color: t.$text-secondary; }
 
-.fields label, .purchaseForm label {
+.fields label {
   display: grid;
   min-width: 0;
   gap: t.$space-1;
@@ -120,7 +120,7 @@
 }
 
 .dialogHeading { justify-content: space-between; margin-block-end: t.$space-3; }
-.monthDetails { justify-items: stretch; }
+.budgetDetails { justify-items: stretch; overflow-wrap: anywhere; }
 
 .totals {
   display: grid;
@@ -133,21 +133,11 @@
   dd { font-weight: 750; overflow-wrap: anywhere; }
 }
 
-.purchases {
-  padding: 0;
-  list-style: none;
-
-  li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: t.$space-2; padding: t.$space-2 0; border-top: 1px solid t.$border-color; }
-  li > span:first-child { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
-  time { display: block; color: t.$text-secondary; font-size: 0.78rem; }
-}
-
 .product {
   margin-block: t.$space-2;
   color: t.$text-primary;
   font-size: 0.875rem;
 
-  summary { color: t.$accent-hover; font-weight: 680; }
   ul { padding-inline-start: 1.15em; }
 }
 

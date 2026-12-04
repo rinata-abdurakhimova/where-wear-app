@@ -69,10 +69,8 @@ The refined matches appear at the top of the results. Your previous selections a
 
 ### Budget Frog
 
-Set a monthly budget for clothing, shoes, and accessories in your WhereWear account. A small animated frog stays in the corner while you browse and shows how much you have left to spend. Select the frog to see your monthly spending and recorded purchases.
+Set a monthly shopping limit in your WhereWear account. The frog in the corner shows your limit. Use **Check my budget** on a product card to compare the retailer’s listed price with that limit.
 
-The frog changes color as you approach your limit. When your spending reaches or exceeds the limit, it briefly disappears in a puff and hops back into view. The amount next to the frog shows your remaining budget or how far you have gone over.
+The frog turns yellow when the price is below the limit with 20% or less to spare. At or above the limit, it turns red, disappears in a puff, and hops back. Click the frog to see the price and limit together, or close the check on the product card to clear the comparison.
 
-Use **What if I buy this?** on a product card to preview how the listed price would affect your budget. For example, if you have UAH 900 left and a bag costs UAH 1,200, WhereWear shows that the purchase would put you UAH 300 over your limit. You can then search for similar bags within your remaining budget.
-
-When you buy something, mark it as purchased and confirm what you paid. The frog updates your monthly total using the amount you enter.
+For a bag listed at UAH 1,200 and a limit of UAH 900, the frog shows that the price is UAH 300 over budget. You can search for similar bags within your limit. Checkout takes place on the retailer’s site.
