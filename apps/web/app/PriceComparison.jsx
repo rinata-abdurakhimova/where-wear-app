@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowUpRight, ChevronDown, Trash2, X } from 'lucide-react';
-import { formatPrice, formatPriceAmount } from '../lib/format';
+import { comparisonPrices, loadComparisonRates } from '../lib/comparison-currency';
 import styles from './PriceComparison.module.scss';
 
-function priceLabel({ priceMinor, currency, startingAt }) {
-  return `${startingAt ? 'From ' : ''}${formatPrice(priceMinor, currency)}`;
+function listedPrice({ amount, currency, startingAt }) {
+  const formatted = new Intl.NumberFormat('en-GB', {
+    style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: 0,
+  }).format(amount);
+  return `${startingAt ? 'From ' : ''}${formatted}`;
 }
 
 const detailsTimeout = 3000;
 
-function plotPrices(products) {
-  if (!products.length) return { points: [], ticks: [] };
-  const prices = products.map(({ priceMinor }) => priceMinor);
+function plotPrices(plotted) {
+  if (!plotted.length) return { points: [], ticks: [] };
+  const prices = plotted.map(({ priceMinor }) => priceMinor);
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const padding = min === max ? Math.max(2, Math.round(max / 10)) : 0;
@@ -24,8 +27,8 @@ function plotPrices(products) {
   const top = Math.ceil(upperPrice / step) * step;
   const y = (price) => 1 - (price - bottom) / (top - bottom);
   return {
-    points: products.map((product, index) => ({
-      product, x: products.length === 1 ? 0.5 : index / (products.length - 1), y: y(product.priceMinor),
+    points: plotted.map(({ product, priceMinor }, index) => ({
+      product, priceMinor, x: plotted.length === 1 ? 0.5 : index / (plotted.length - 1), y: y(priceMinor),
     })),
     ticks: Array.from({ length: (top - bottom) / step + 1 }, (_, index) => {
       const price = bottom + index * step;
@@ -77,14 +80,8 @@ function PriceLine({ points }) {
   return <canvas className={styles.line} ref={canvasRef} aria-hidden="true" />;
 }
 
-export default function PriceComparison({ currency, products, savedCurrencies, resultCardPages, onPageChange, onRemove, resultsHeading }) {
-  if (!products.length) {
-    return savedCurrencies.length > 0 && (
-      <p className={styles.currencyNotice} role="status">
-        Switch the search currency to {savedCurrencies.join(' or ')} to see your comparison.
-      </p>
-    );
-  }
+export default function PriceComparison({ currency, products, resultCardPages, onPageChange, onRemove, resultsHeading }) {
+  if (!products.length) return null;
 
   return <ComparisonPanel currency={currency} products={products} resultCardPages={resultCardPages}
     onPageChange={onPageChange} onRemove={onRemove} resultsHeading={resultsHeading} />;
@@ -137,11 +134,33 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
   const [hoveredPoint, setHoveredPoint] = useState(null);
   const [hoveredDetails, setHoveredDetails] = useState(null);
   const [focusedDetails, setFocusedDetails] = useState(null);
+  const [rateResult, setRateResult] = useState({});
+  const [rateAttempt, setRateAttempt] = useState(0);
   const detailsRef = useRef(null);
-  const { points, ticks } = useMemo(() => plotPrices(products), [products]);
-  const active = products.includes(selection?.product) ? selection.product : null;
+  const { scale, formatAmount } = useMemo(() => {
+    const digits = new Intl.NumberFormat('en-GB', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
+    return { scale: 10 ** digits, formatAmount: new Intl.NumberFormat('en-GB', { maximumFractionDigits: digits }).format };
+  }, [currency]);
+  const { unavailable, points, ticks } = useMemo(() => {
+    const { plotted, unavailable } = comparisonPrices(products, currency, rateResult.rates, scale);
+    return { unavailable, ...plotPrices(plotted) };
+  }, [products, currency, rateResult.rates, scale]);
+  const needsRates = products.some((product) => product.currency !== currency);
+  const hasConvertedPrices = points.some(({ product }) => product.currency !== currency);
+  const activePoint = points.find(({ product }) => product === selection?.product);
+  const active = activePoint?.product ?? null;
   const hasKeyboardFocus = active !== null && selection.keyboard && active === focusedDetails;
   const keepDetailsOpen = active && (active === hoveredPoint || active === hoveredDetails || hasKeyboardFocus);
+
+  useEffect(() => {
+    if (!needsRates) return;
+    let watching = true;
+    loadComparisonRates(currency).then(
+      (rates) => { if (watching) setRateResult({ rates }); },
+      () => { if (watching) setRateResult({ failed: true }); },
+    );
+    return () => { watching = false; };
+  }, [currency, needsRates, rateAttempt]);
 
   useEffect(() => {
     if (active && selection.keyboard) detailsRef.current?.focus({ preventScroll: true });
@@ -156,6 +175,10 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
   }, [active, keepDetailsOpen, selection]);
 
   const hasCard = active && resultCardPages.has(active.id);
+
+  function priceLabel({ product, priceMinor }) {
+    return `${product.startingAt ? 'From ' : ''}${product.currency === currency ? '' : '≈ '}${formatAmount(priceMinor / scale)} ${currency}`;
+  }
 
   function previewPoint(event, product) {
     if (event.pointerType === 'touch') return;
@@ -186,25 +209,25 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
         closeDetails();
       }
     }}>
-      <div className={styles.graph}>
+      {points.length > 0 && <div className={styles.graph}>
         <span className={styles.priceAxisLabel}>Price ({currency})</span>
         <div className={styles.priceTicks} aria-hidden="true">
           {ticks.map(({ price, y }) => (
-            <span key={price} style={{ top: `${y * 100}%` }}>{formatPriceAmount(price)}</span>
+            <span key={price} style={{ top: `${y * 100}%` }}>{formatAmount(price / scale)}</span>
           ))}
         </div>
         <div className={styles.viewport}>
-          <div className={styles.plot} style={{ minWidth: Math.max(100, 40 * products.length) }}>
+          <div className={styles.plot} style={{ minWidth: Math.max(100, 40 * points.length) }}>
             <div className={styles.series}>
               {ticks.map(({ price, y }) => (
                 <span className={styles.gridline} key={price} style={{ top: `${y * 100}%` }} aria-hidden="true" />
               ))}
               <PriceLine points={points} />
-              {points.map(({ product, x, y }) => (
+              {points.map(({ product, priceMinor, x, y }) => (
                 <button key={product.id} id={`comparison-point-${product.id}`} className={styles.point} type="button"
                   style={{ left: `${x * 100}%`, top: `${y * 100}%` }} aria-expanded={active?.id === product.id}
                   aria-controls={active?.id === product.id ? 'price-comparison-details' : undefined}
-                  aria-label={[product.title, product.storeName, product.variant, priceLabel(product)].filter(Boolean).join(', ')}
+                  aria-label={[product.title, product.storeName, product.variant, priceLabel({ product, priceMinor })].filter(Boolean).join(', ')}
                   onPointerEnter={(event) => previewPoint(event, product)}
                   onPointerLeave={(event) => { if (event.pointerType !== 'touch') setHoveredPoint(null); }}
                   onClick={(event) => setSelection({ product, keyboard: event.detail === 0 })}>
@@ -220,7 +243,30 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
           </div>
         </div>
         <span className={styles.orderAxisLabel}>Order added</span>
-      </div>
+      </div>}
+      {hasConvertedPrices && <p className={styles.rateNote}>
+        Estimated conversions · <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter rates</a>
+      </p>}
+      {unavailable.length > 0 && (
+        <div className={styles.missingRates}>
+          <p role="status">{rateResult.failed ? 'Could not load exchange rates.' : rateResult.rates
+            ? `An exchange rate to ${currency} is unavailable for these products.` : 'Getting exchange rates…'}</p>
+          {rateResult.failed && <button type="button" onClick={() => {
+            setRateResult({});
+            setRateAttempt((attempt) => attempt + 1);
+          }}>Retry exchange rates</button>}
+          <ul>
+            {unavailable.map((product) => (
+              <li key={product.id}>
+                <span><strong>{product.title}</strong> · {listedPrice(product)}</span>
+                <button type="button" aria-label={`Remove from comparison: ${product.title}`} onClick={(event) => {
+                  onRemove(product, event.detail === 0);
+                }}><Trash2 size={15} aria-hidden /> Remove</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {active && (
         <div className={styles.details} id="price-comparison-details" aria-labelledby="comparison-product-title"
           role="group" tabIndex={-1} ref={detailsRef}
@@ -230,7 +276,8 @@ function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onR
           onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedDetails(null); }}>
           <div className={styles.product}>
             <strong id="comparison-product-title">{active.title}</strong>
-            <p>{[active.storeName, active.variant, priceLabel(active)].filter(Boolean).join(' · ')}</p>
+            <p>{[active.storeName, active.variant, priceLabel(activePoint)].filter(Boolean).join(' · ')}</p>
+            {active.currency !== currency && <p>Listed price {listedPrice(active)}</p>}
           </div>
           <div className={styles.actions}>
             {hasCard ? (
