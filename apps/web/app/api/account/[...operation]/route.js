@@ -167,11 +167,12 @@ async function accountRequest(request, { params }) {
         : json({ message: 'Password updated.' });
     }
     if (area === 'wardrobe') return await wardrobeAction(client, user, request, action, target);
-    if (area === 'purchases' && !action && ['GET', 'PUT', 'DELETE'].includes(method)) {
+    if (area === 'purchases' && !action && ['GET', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
       try {
         return json(await purchaseAction(client, user.id, request));
       } catch (error) {
         if (['PGRST205', '42P01'].includes(error.code)) return failure('My Purchases needs the budget database migration.', 503);
+        if (['PGRST204', '42703'].includes(error.code)) return failure('Saving product cards requires the purchase cards database migration.', 503);
         throw error;
       }
     }

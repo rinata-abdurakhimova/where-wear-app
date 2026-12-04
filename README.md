@@ -73,4 +73,4 @@ Set a monthly shopping limit in your WhereWear account. The frog in the corner s
 
 The frog turns yellow when 20% or less of the limit is left. When purchases reach or cross the limit, it turns red, disappears in a puff, and hops back. Click the frog to see the limit, spending, and remaining budget.
 
-After buying from a retailer, use **Mark as purchased** on the product card and enter the amount you paid. **Account → My Purchases** lists the items you recorded. **Remove** there or **Purchased · Undo** on the card removes the entry and recalculates the frog’s total.
+After buying from a retailer, use **Mark as purchased** on the product card and enter the amount you paid. **Account → My Purchases** keeps the product card with its photos, details, and original store or Google Shopping link alongside the amount paid. **Remove** there or **Purchased · Undo** on the card removes the entry and recalculates the frog’s total.

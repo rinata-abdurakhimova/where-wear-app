@@ -1,4 +1,4 @@
-function publicUrl(value, { local = false, optional = false } = {}) {
+export function publicUrl(value, { local = false, optional = false } = {}) {
   if (optional && !value) return null;
   if (typeof value !== 'string' || !value || value.length > 4096) throw new Error('This item has an invalid link.');
   if (local && /^\/(?:demo\/catalog#[\w-]+|[\w-]+\.(?:jpg|png|webp))$/iu.test(value)) return value;

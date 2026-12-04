@@ -44,10 +44,19 @@ export function PurchasesProvider({ children }) {
       ? { owner, items: update(previous.items), error: '' } : previous);
   }
 
-  async function markPurchased(product, details) {
-    const { item } = await accountRequest('purchases', 'PUT', { ...details, owner, product });
+  function applyItem(item) {
     updateItems((items) => [item, ...items.filter(({ id }) => id !== item.id)].sort((a, b) =>
       b.purchasedOn.localeCompare(a.purchasedOn) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)));
+  }
+
+  async function markPurchased(product, details) {
+    const { item } = await accountRequest('purchases', 'PUT', { ...details, owner, product });
+    applyItem(item);
+  }
+
+  async function saveProductCard(product, productSnapshot) {
+    const { item } = await accountRequest('purchases', 'PATCH', { owner, product, productSnapshot });
+    applyItem(item);
   }
 
   async function removePurchase(id) {
@@ -55,7 +64,7 @@ export function PurchasesProvider({ children }) {
     updateItems((items) => items.filter((item) => item.id !== id));
   }
 
-  return <Context.Provider value={{ items: current?.items, error: current?.error, refresh, markPurchased, removePurchase }}>
+  return <Context.Provider value={{ items: current?.items, error: current?.error, refresh, markPurchased, saveProductCard, removePurchase }}>
     {children}
   </Context.Provider>;
 }

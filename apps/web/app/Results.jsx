@@ -76,7 +76,7 @@ function ComparisonToggle({ item, comparison }) {
   );
 }
 
-function ProductCard({ result, comparison }) {
+export function ProductCard({ result, comparison, purchaseReceipt }) {
   const composition = result.composition?.map(({ fiber, percent }) => `${percent}% ${fiber}`).join(', ');
   const cardId = comparison ? demoCardId(result) : undefined;
   const snapshot = favoriteSnapshot(result, 'demo');
@@ -92,23 +92,27 @@ function ProductCard({ result, comparison }) {
           <span className={styles.shipBadge}><BadgeCheck size={16} strokeWidth={1.5} aria-hidden /> Ships to Ukraine</span>
           <p className={styles.storeName}>{result.storeName}</p>
           <h3>{result.title}</h3>
-          <p className={styles.price}>{formatPrice(result.priceMinor, result.currency)}</p>
-          <PurchaseButton snapshot={snapshot} />
+          <p className={styles.price}>{Number.isSafeInteger(result.priceMinor) && result.currency
+            ? formatPrice(result.priceMinor, result.currency) : 'Price unavailable'}</p>
+          {purchaseReceipt ?? <PurchaseButton snapshot={snapshot} card={{ mode: 'demo', listing: result }} />}
+          {result.detail && <p className={styles.matchNote}>{result.detail}</p>}
           <dl className={styles.specs}>
-            <div><dt>Size</dt><dd>{result.size}</dd></div>
-            <div><dt>Color</dt><dd className={styles.color}>{result.color}</dd></div>
-            <div><dt>Material</dt><dd>{composition ?? 'Undocumented'}</dd></div>
+            {result.size && <div><dt>Size</dt><dd>{result.size}</dd></div>}
+            {result.color && <div><dt>Color</dt><dd className={styles.color}>{result.color}</dd></div>}
+            <div><dt>Material</dt><dd>{composition || 'Undocumented'}</dd></div>
           </dl>
           {result.sizeChartUrl && <a href={result.sizeChartUrl}>Size chart</a>}
         </div>
       </div>
       <div className={styles.cardBottom}>
-        <h4>Listing evidence</h4>
-        <ul className={styles.evidence}>
-          <Evidence label="Size and stock" evidence={result.sizeEvidence} />
-          <Evidence label="Composition" evidence={result.compositionEvidence} />
-          <Evidence label="Delivery policy" evidence={result.deliveryEvidence} />
-        </ul>
+        {(result.sizeEvidence || result.compositionEvidence || result.deliveryEvidence) && <>
+          <h4>Listing evidence</h4>
+          <ul className={styles.evidence}>
+            <Evidence label="Size and stock" evidence={result.sizeEvidence} />
+            <Evidence label="Composition" evidence={result.compositionEvidence} />
+            <Evidence label="Delivery policy" evidence={result.deliveryEvidence} />
+          </ul>
+        </>}
         <a className={styles.retailer} href={result.productUrl} target="_blank" rel="noopener noreferrer"
           aria-label="View demo retailer listing (opens in a new tab)">
           View demo retailer listing<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
@@ -186,7 +190,7 @@ function RefineListing({ onRefine, busy, title }) {
   );
 }
 
-export function LiveListing({ listing, match, destination, requestedFeatures = [], comparison, onRefine, busy, action }) {
+export function LiveListing({ listing, match, destination, requestedFeatures = [], comparison, onRefine, busy, action, purchaseReceipt }) {
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
     delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
@@ -204,6 +208,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
     : checkedAt ? 'Offer listed in stock' : 'Product listed in stock';
   const cardId = liveCardId(listing);
   const snapshot = favoriteSnapshot(listing, 'live');
+  const Title = purchaseReceipt ? 'h3' : 'h4';
   return (
     <article className={styles.card} id={cardId} tabIndex={-1} aria-label={title}>
       <div className={styles.cardTop}>
@@ -211,15 +216,15 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
         </div>
         <div className={styles.productInfo}>
-          <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{matchLabels[match]}</span>
+          {matchLabels[match] && <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{matchLabels[match]}</span>}
           <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}</p>
-          <h4>{title}</h4>
+          <Title>{title}</Title>
           <p className={styles.price}>{price ? (
             <>{price.startingAt ? 'From ' : ''}{new Intl.NumberFormat('en', {
               style: 'currency', currency: price.currency, currencyDisplay: 'code',
             }).format(price.amount)}</>
           ) : stale ? 'Price needs verification' : 'Price unavailable'}</p>
-          <PurchaseButton snapshot={snapshot} />
+          {purchaseReceipt ?? <PurchaseButton snapshot={snapshot} card={{ mode: 'live', listing, match, destination, requestedFeatures }} />}
           {(similarReason || checks.length > 0) && (
             <div className={styles.matchNote}>
               {similarReason && <span>{similarReason}</span>}

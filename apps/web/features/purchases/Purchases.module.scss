@@ -44,17 +44,42 @@
 }
 
 .formActions { display: flex; flex-wrap: wrap; gap: t.$space-2; }
-.list { display: grid; padding: 0; list-style: none; }
-
-.list li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: t.$space-2;
-  padding-block: t.$space-2;
-  border-block-start: 1px solid t.$border-color;
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: t.$space-4;
+  padding: 0;
+  list-style: none;
 }
 
-.listItem { min-width: 0; overflow-wrap: anywhere; }
-.listItem > div { font-size: 0.875rem; color: t.$text-secondary; }
+.list > li { min-width: 0; }
+.list > li > article { margin: 0; overflow-wrap: anywhere; }
+
+.receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: t.$space-2;
+  width: 100%;
+  margin-block-end: t.$space-3;
+  padding: t.$space-2;
+  border-radius: t.$button-radius;
+  background: t.$bg-subtle;
+
+  p { flex: 1; min-width: 120px; font-size: 0.85rem; }
+  time { display: block; color: t.$text-secondary; }
+}
+
+.legacyCard {
+  display: grid;
+  grid-template-columns: minmax(64px, 26%) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid t.$border-color;
+  border-radius: t.$card-radius;
+  background: t.$bg-surface;
+}
+
+.legacyPhoto { display: grid; place-items: center; color: t.$accent-hover; background: t.$bg-subtle; }
+.legacyDetail { display: grid; justify-items: start; gap: t.$space-3; min-width: 0; padding: t.$space-4; }
+.legacyDetail .receipt { margin: 0; }
