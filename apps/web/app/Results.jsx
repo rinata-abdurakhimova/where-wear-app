@@ -125,7 +125,7 @@ function ProductCard({ result, comparison }) {
 const unconfirmedLabels = {
   stock: 'stock', size: 'size', color: 'color', variant: 'size and color on the same variant',
   fabric: 'fabric composition', budget: 'price', price: 'price', photo: 'product photo',
-  features: 'requested details', delivery: 'delivery', audience: 'department'
+  features: 'requested details', delivery: 'delivery', audience: 'department', referenceCut: 'reference cut'
 };
 
 const audienceLabels = { women: 'Women', men: 'Men', kids: 'Kids', unisex: 'Unisex' };

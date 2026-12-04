@@ -16,7 +16,7 @@ export const colorOptions = [...new Set(colors.values())];
 export const patternOptions = ['solid', 'striped', 'checked', 'floral', 'polka dot', 'animal print', 'geometric', 'graphic print'];
 export const categoryGroup = (category) => Object.keys(groupCategories).find((group) => groupCategories[group].includes(category));
 
-const legCuts = ['straight leg', 'wide leg', 'skinny', 'slim fit', 'relaxed fit', 'regular fit', 'cropped', 'flared', 'tapered'];
+const legCuts = ['straight leg', 'wide leg', 'baggy', 'skinny', 'slim fit', 'relaxed fit', 'regular fit', 'cropped', 'flared', 'tapered'];
 const upperCuts = ['fitted', 'relaxed fit', 'oversized', 'regular fit', 'cropped'];
 const skirtCuts = ['A-line', 'straight cut', 'fitted', 'flared'];
 const allCuts = [...new Set([...legCuts, ...upperCuts, ...skirtCuts])];
@@ -65,8 +65,9 @@ const otherCategories = {
   belt: ['belt', 'ремінь', 'пояс'], jewelry: ['jewelry', 'jewellery', 'прикраси'],
 };
 const aliases = {
-  'straight leg': ['прямого крою', 'прямий крій', 'прямі', 'прямі джинси', 'straight fit'],
-  'wide leg': ['широкі', 'широкий крій', 'широкі джинси', 'wide fit', 'palazzo'],
+  'straight leg': ['прямого крою', 'прямий крій', 'прямі', 'прямі джинси', 'straight fit', 'straight jeans'],
+  'wide leg': ['широкі', 'широкий крій', 'широкого крою', 'широкі джинси', 'wide fit', 'palazzo'],
+  baggy: ['багі', 'баггі', 'мішкуваті'],
   skinny: ['скінні', 'обтислі', 'skinny fit'], 'slim fit': ['slim leg', 'звужені'],
   'relaxed fit': ['loose fit', 'вільний крій'], oversized: ['oversize', 'оверсайз'],
   cropped: ['укорочений', 'укорочені'], flared: ['flare', 'кльош'],

@@ -1,5 +1,5 @@
 import { catalogRetailers } from './catalog-retailers.js';
-import { retailerDomain, retailerWebsite } from './retailer-source.js';
+import { isPreferredFashionRetailer, retailerDomain, retailerWebsite } from './retailer-source.js';
 import { productTitleKey, publishedPrice } from './retailer-product.js';
 import { enrichProductPages } from './indexed-product-details.js';
 import { indexedStock } from './listing-availability.js';
@@ -97,7 +97,8 @@ function indexedProducts(entries, { provider, country, allowedStores, merchantId
       description: [...new Set([entry.snippet, entry.description].filter((value) => typeof value === 'string'))]
         .join(' · ').slice(0, 2_000),
       price: publishedPrice(entry.price, country),
-      imageUrl: typeof entry.imageUrl === 'string' ? entry.imageUrl : null,
+      imageUrl: [entry.imageUrl, entry.image, entry.thumbnailUrl, entry.thumbnail].find((value) =>
+        typeof value === 'string' && retailerWebsite(value)) ?? null,
       indexedSource: provider, indexedStock: indexedStock(entry), shoppingUrl,
       shoppingKey: shoppingUrl && entry.productId
         ? JSON.stringify([String(entry.productId), retailerId ?? merchantKey(merchant), indexedTitleKey(title, merchant)]) : undefined
@@ -141,13 +142,13 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
       headers: { 'content-type': 'application/json', 'X-API-KEY': apiKey },
       body: JSON.stringify({
-        q: query, gl: country.toLowerCase(), hl: languages[country] ?? 'en', num: provider === 'shopping' ? 40 : 20,
+        q: query, gl: country.toLowerCase(), hl: languages[country] ?? 'en',
         ...(page > 1 && { page })
       })
     });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      throw new Error('Could not search the public index.');
+      throw Object.assign(new Error('Could not search the public index.'), { providerStatus: response.status });
     }
     const body = await response.json();
     if (!body || typeof body !== 'object' || Array.isArray(body) || body.error ||
@@ -302,7 +303,9 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       ![404, 410].includes(product.pageDetails?.pageStatus) &&
       (product.googleShopping || !product.needsProductVerification || product.pageDetails?.isProduct));
     if (page === 1 && resolveProductLink) {
-      const missingFacts = prioritized(verified.filter((product) => !hasPhotoOrPrice(product))).slice(0, 3);
+      const missingFacts = prioritized(verified.filter((product) => !product.pageDetails?.imageUrl &&
+        !product.pageDetails?.imageUrls?.length && !product.imageUrl))
+        .sort((a, b) => Number(isPreferredFashionRetailer(b)) - Number(isPreferredFashionRetailer(a))).slice(0, 5);
       await Promise.allSettled(missingFacts.map(async (product) => {
         const entries = await request('shopping', `${product.title.slice(0, 240)} ${product.storeName.slice(0, 80)}`, country, { timeout: 3_000 });
         const candidates = indexedProducts(entries, { ...context, provider: 'shopping' })
@@ -314,14 +317,25 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
           product.price ??= match.price;
           product.imageUrl ??= match.imageUrl;
         }
+        if (!product.imageUrl && isPreferredFashionRetailer(product)) {
+          const offers = await exactRetailerOffers(product).catch(() => []);
+          product.imageUrl = offers.find((offer) => offer.imageUrl)?.imageUrl ?? product.imageUrl;
+        }
       }));
     }
     const unverifiedShoppingCount = products.filter(isShopping).length - stocked.filter(isShopping).length;
     const withDetails = verified.map((product) => resolveProductLink && !product.verifiedStock &&
       !hasPhotoOrPrice(product) && !hasRetailerDetails(product) && product.pageDetails?.delivery?.status !== 'unavailable'
       ? { ...product, incompleteDetails: true } : product);
+    const checked = outcomes.some(({ status }) => status === 'fulfilled');
+    const failures = outcomes.map(({ reason }) => reason);
+    const statuses = failures.map((error) => error?.providerStatus);
+    const failure = statuses.find((status) => [401, 403, 402, 429].includes(status)) ??
+      statuses.find(Number.isInteger) ?? (failures.some((error) => error?.name === 'TimeoutError') ? 'timeout'
+        : failures.some((error) => error?.cause?.code) ? 'connection' : 'unavailable');
     return {
-      checked: outcomes.some(({ status }) => status === 'fulfilled'),
+      checked,
+      ...(!checked && { failure }),
       ...(continuingProviders.length && { nextPage: { page: page + 1, providers: continuingProviders } }),
       products: withDetails,
       unavailableShopping: [...unavailableShopping],
