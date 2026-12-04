@@ -1,20 +1,10 @@
 # WhereWear
 
+**[Visit the live WhereWear website](https://wherewear-web.onrender.com/).**
+
 Finding a sweater online shouldn’t take all evening. Describe what you want or upload a look you love. WhereWear searches the stores you choose and brings back a shortlist based on what matters to you, from fabric and size to price.
 
 The SLAY HACKS prototype includes a synthetic sweater catalog with variant evidence and a live retailer search backed by Serper. The interface and project documentation use English. Live search accepts Ukrainian and English descriptions. Read the [Devpost project description](docs/project-description.md) and [video pitch script](docs/pitch-script.md).
-
-## Run WhereWear
-
-Use Node.js 22.12 or newer. In the repository root, run:
-
-```sh
-npm run dev
-```
-
-The command starts the web app and live API together and installs missing dependencies. Open [WhereWear](http://localhost:3001) once the terminal reports that it is ready. The API reads `SERPER_API_KEY` from `apps/api/.env`. The local photo model downloads on the first photo review if it is missing. Press Ctrl+C to stop the processes started by this terminal.
-
-For a hosted demo, follow the [Render Free deployment guide](docs/deploy-render.md).
 
 ## Start here
 
@@ -33,7 +23,7 @@ The [evidence demo](apps/web/README.md#demo-walkthrough) uses the synthetic snap
 
 ## Account, My favorites, and Wardrobe
 
-Set up [Supabase for the web app](apps/web/README.md#configure-accounts) to enable email sign-in, favorite products, and the wardrobe. **My favorites** is available from the header. Open **Wardrobe** from **Account** to upload photos of clothes, shoes, and accessories, confirm the suggested traits, and optionally record the labeled size and measurements.
+**My favorites** is available from the header. Open **Wardrobe** from **Account** to upload photos of clothes, shoes, and accessories, confirm the suggested traits, and optionally record the labeled size and measurements.
 
 In search, enable **Use my wardrobe and style preferences** to bring style matches and pieces that pair with your wardrobe higher in the results. Each result keeps its original match group. You can turn the option on and off for the current search.
 
@@ -47,7 +37,7 @@ Before searching, you can review the detected pieces, remove anything you alread
 
 Each section is independent. You can browse several alternatives for the coat while keeping the blouse or skirt you already picked.
 
-Open **Shop the Look** from the header. Put `GEMINI_API_KEY` in `packages/ai/.env` to detect pieces in a photo and `SERPER_API_KEY` in `apps/api/.env` to search the web, then run `npm run dev`. Without a Gemini key you can add pieces yourself. The outfit photo goes to Google Gemini for detection and WhereWear does not store it.
+Open **Shop the Look** from the header. You can also add pieces yourself. The outfit photo goes to Google Gemini for detection and WhereWear does not store it.
 
 ## Search and shopping tools
 
@@ -74,3 +64,19 @@ Set a monthly shopping limit in your WhereWear account. The frog in the corner s
 The frog turns yellow when 20% or less of the limit is left. When purchases reach or cross the limit, it turns red, disappears in a puff, and hops back. Click the frog to see the limit, spending, and remaining budget.
 
 After buying from a retailer, use **Mark as purchased** on the product card and enter the amount you paid. **Account → My Purchases** keeps the product card with its photos, details, and original store or Google Shopping link alongside the amount paid. **Remove** there or **Purchased · Undo** on the card removes the entry and recalculates the frog’s total.
+
+## Run locally
+
+Use Node.js 22.12 or newer. In the repository root, run:
+
+```sh
+npm run dev
+```
+
+The command installs missing dependencies and starts the web app and API. Open [WhereWear on localhost](http://localhost:3001) when the terminal reports that it is ready. Press Ctrl+C to stop the processes started by this terminal.
+
+- Add `SERPER_API_KEY` to `apps/api/.env` for live web search.
+- Add `GEMINI_API_KEY` to `packages/ai/.env` for automatic outfit detection. The local photo model downloads on the first local photo review if it is missing.
+- Follow the [Supabase setup instructions](apps/web/README.md#configure-accounts) to enable email sign-in, favorites, and the wardrobe.
+
+For deployment, see the [Render deployment guide](docs/deploy-render.md).
