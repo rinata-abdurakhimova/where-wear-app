@@ -7,8 +7,8 @@ import { PurchasesProvider } from '../features/purchases/PurchasesProvider';
 import './globals.scss';
 
 export const metadata = {
-  title: 'WhereWear — Find clothing you can actually order',
-  description: 'Find clothing that fits your requirements and ships to your destination.',
+  title: 'WhereWear — Finding clothes shouldn’t take all evening',
+  description: 'Describe what you want or upload an outfit photo. Search your favorite stores and shortlist clothes by size, fabric, and budget.',
 };
 
 export default function RootLayout({ children }) {

@@ -51,7 +51,7 @@ Confirmed matches appear first. Cards below them indicate which details need ver
 
 For the synthetic demo, run `npm run dev` from `apps/api` and `npm run dev -- --port 3001` from `apps/web` in separate terminals.
 
-1. From the homepage, select **Go to the search catalog**. Leave Ukraine and both demo stores selected. The query “Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.” is prefilled. The example result loads from the API.
+1. From the homepage, select **Find clothes**. Leave Ukraine and both demo stores selected. The query “Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.” is prefilled. The example result loads from the API.
 2. Optionally add a JPEG, PNG or WebP up to 5 MiB. Preview it or remove it. Choose **Review request** to fill the required filters from the demo query. Photo preferences are sample values.
 3. Choose **Find matches**. One 2,500 UAH sweater is eligible. Open the size, composition, and delivery links to see the synthetic evidence. The exclusion summary counts one fabric mismatch, one unavailable delivery, and one unverified delivery.
 4. Change **Max. price (UAH)** to 2000 and choose **Find matches** directly. The empty state reports four variants over budget.

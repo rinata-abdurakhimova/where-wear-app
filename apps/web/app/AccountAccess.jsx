@@ -17,9 +17,9 @@ export function AccountLoading() {
   return <p className={styles.hint} role="status">Loading your account…</p>;
 }
 
-export function AuthForm({ onSignedIn = () => {} }) {
+export function AuthForm({ initialMode = 'sign-in', onSignedIn = () => {} }) {
   const { account, refresh } = useAccountActions();
-  const [mode, setMode] = useState('sign-in');
+  const [mode, setMode] = useState(initialMode);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [email, setEmail] = useState('');

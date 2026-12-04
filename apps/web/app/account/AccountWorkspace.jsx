@@ -225,11 +225,11 @@ function FavoriteStores({ account }) {
   );
 }
 
-export default function AccountWorkspace() {
+export default function AccountWorkspace({ initialAuthMode }) {
   const { account, signOut } = useAccountActions();
   const [state, setState] = useState({});
   if (!account) return <AccountLoading />;
-  if (!account.user) return <section className={styles.panel}><AuthForm /></section>;
+  if (!account.user) return <section className={styles.panel}><AuthForm key={initialAuthMode} initialMode={initialAuthMode} /></section>;
 
   async function leave() {
     setState({ busy: true });

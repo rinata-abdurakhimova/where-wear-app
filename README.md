@@ -1,8 +1,8 @@
 # WhereWear
 
-Find clothing you can actually order. WhereWear searches the stores you choose and shows which items meet your requirements and can be delivered to your selected country, with links to the evidence behind each match.
+Finding a sweater online shouldn’t take all evening. Describe what you want or upload a look you love. WhereWear searches the stores you choose and brings back a shortlist based on what matters to you, from fabric and size to price.
 
-The SLAY HACKS prototype includes a synthetic sweater catalog with variant evidence and a live retailer search backed by Serper. The interface and project documentation use English. Live search accepts Ukrainian and English descriptions.
+The SLAY HACKS prototype includes a synthetic sweater catalog with variant evidence and a live retailer search backed by Serper. The interface and project documentation use English. Live search accepts Ukrainian and English descriptions. Read the [Devpost project description](docs/project-description.md) and [video pitch script](docs/pitch-script.md).
 
 ## Run WhereWear
 
@@ -49,7 +49,7 @@ Each section is independent. You can browse several alternatives for the coat wh
 
 Open **Shop the Look** from the header. Put `GEMINI_API_KEY` in `packages/ai/.env` to detect pieces in a photo and `SERPER_API_KEY` in `apps/api/.env` to search the web, then run `npm run dev`. Without a Gemini key you can add pieces yourself. The outfit photo goes to Google Gemini for detection and WhereWear does not store it.
 
-## Planned features
+## Search and shopping tools
 
 ### Price Comparison While Browsing
 
@@ -59,7 +59,7 @@ Select a point to see which product it represents and jump back to its card. Thi
 
 Products stay on the chart until you remove them. You can remove a product from the chart or toggle it off from its card. Comparison selections are separate from Favorites.
 
-### Find Similar Items with Changes
+### Find Similar with Changes
 
 When a product is close to what you want, open the refinement action on its result card and describe what you would change. For example, on a yellow printed top, enter “Something like this, but without the print.”
 
