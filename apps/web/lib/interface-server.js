@@ -3,6 +3,7 @@ import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
 import { createTranslator, interfaceLanguageCookie, languagePreferences, resolveInterface } from '../../../packages/i18n/locales.js';
 import messages from '../../../packages/i18n/messages.json';
+import { readPreparedInterface } from '../../../packages/i18n/dictionaries/index.js';
 
 export const interfaceVersion = createHash('sha256').update(JSON.stringify(messages)).digest('hex').slice(0, 16);
 
@@ -13,6 +14,8 @@ export const getInterface = cache(async () => {
     ...languagePreferences(requestHeaders.get('accept-language') ?? ''),
   ]);
   if (requested.key !== 'en') {
+    const prepared = await readPreparedInterface(requested.key);
+    if (prepared) return { ...requested, messages: prepared, t: createTranslator(prepared) };
     try {
       const origin = process.env.WHERE_WEAR_API_ORIGIN ?? 'http://127.0.0.1:3000';
       const url = new URL(`/api/interface-language/${interfaceVersion}/${requested.key}?cached=1`, origin);

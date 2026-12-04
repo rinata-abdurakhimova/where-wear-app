@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { createTranslator, interfaceLanguageCookie, resolveBrowserInterface } from '../../../packages/i18n/locales.js';
+import preparedLocales from '../../../packages/i18n/dictionaries/available.json';
 
 const InterfaceContext = createContext({ locale: 'en', t: createTranslator() });
 
@@ -20,7 +21,7 @@ export function InterfaceProvider({ locale, messages, version, children }) {
       const secure = window.location.protocol === 'https:' ? '; Secure' : '';
       document.cookie = `${interfaceLanguageCookie}=${wanted.locale}; Path=/; SameSite=Lax${secure}`;
       if (wanted.locale === locale) return;
-      if (wanted.key === 'en') {
+      if (wanted.key === 'en' || preparedLocales.includes(wanted.key)) {
         router.refresh();
         return;
       }
