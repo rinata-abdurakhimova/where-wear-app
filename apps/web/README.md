@@ -43,6 +43,11 @@ Save a delivery country, currency, and any favorite websites in **Account**. On 
 
 Describe any garment in **What are you looking for?**. For a photo-only search, add a clear photo of one garment and click **Find matches**. The app uses the recognized garment as a search term. The first photo review downloads the local model if needed. **Review request** previews the editable filters before you search.
 
+The interface follows the browser’s preferred language. The locale list combines [Google Search](https://www.google.com/preferences?hl=en-US&lang=1), [Chrome](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/build/config/locales.gni), [Apple](https://www.apple.com/iphone-17/specs/#languages), and [Android](https://developer.android.com/guide/topics/resources/app-languages#sample-config).
+The API uses its existing `GEMINI_API_KEY` to translate the public interface catalog in `packages/i18n/messages.json` and reuse dictionaries by language and catalog version. If it cannot load a dictionary, the site displays English. Add new interface phrases to the catalog when adding visible copy. Retailer listings keep their source text.
+
+Gemini also interprets multilingual text in **Your search** independently of the browser language. The catalog uses the normalized description and keeps any changes the shopper made to the reviewed filters.
+
 Turn off **Search only favorite stores** to include shops outside your saved list. Results start with a mix of stores when matches are available. For an attached photo, **Estimated fabric appearance** shows the visible fabric type when the model can distinguish it. The percentage filter uses composition data from product sources.
 
 Use **Cards to show** next to the results heading to choose 5, 10, 20, 30 or 40 cards per page. The default is 20. Use the numbered controls below the results to browse the cards from your search. WhereWear can check up to two additional Google result pages to find up to 40 cards.

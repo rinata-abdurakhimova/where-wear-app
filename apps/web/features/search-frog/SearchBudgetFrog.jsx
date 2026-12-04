@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../../lib/interface-provider';
 import { useEffect, useRef, useState } from 'react';
 import { readBudget } from '../../lib/account-fields';
 import { formatPrice } from '../../lib/format';
@@ -12,6 +13,7 @@ import styles from './SearchBudgetFrog.module.scss';
 const preferenceKey = 'wherewear.search-budget-frog';
 
 export default function SearchBudgetFrog({ children, response, request, budget, currency }) {
+  const { t } = useInterface();
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     try {
@@ -42,7 +44,7 @@ export default function SearchBudgetFrog({ children, response, request, budget, 
   return (
     <div className={styles.field}>
       {children}
-      <label className={styles.toggle}><input type="checkbox" checked={enabled} onChange={toggle} /> Search budget frog</label>
+      <label className={styles.toggle}><input type="checkbox" checked={enabled} onChange={toggle} /> {' ' + t('Search budget frog')}</label>
       {enabled && <Reaction response={matchesCurrentBudget ? response : null}
         request={matchesCurrentBudget ? request : null} currency={currency} />}
     </div>
@@ -50,6 +52,7 @@ export default function SearchBudgetFrog({ children, response, request, budget, 
 }
 
 function Reaction({ response, request, currency }) {
+  const { locale, t } = useInterface();
   const [result, setResult] = useState(null);
   const controller = useRef(null);
   const probe = result && result.response === response && !result.signal?.aborted ? result : null;
@@ -91,17 +94,18 @@ function Reaction({ response, request, currency }) {
       </FrogOriginTooltip>
       <div>
         <p className={styles.message} role="status">
-          {probe?.busy ? 'Checking what another 100 UAH would find…'
-            : probe?.count > 0 ? `One hundred hryvnias. I’ll remember that. ${probe.count} new ${probe.count === 1 ? 'match' : 'matches'}.`
-            : probe?.count === 0 ? probe.issue || 'No additional matches found for another 100 UAH.'
-            : savings > 0 ? `Found a match ${formatPrice(savings, currency)} under your limit!`
-            : response && cheapest !== null ? 'Found a match right at your limit.'
-            : response && maximum !== undefined ? 'Your search price limit is set.'
-            : 'Set a maximum price and run a search.'}
+          {probe?.busy ? t('Checking what another 100 UAH would find…')
+            : probe?.count > 0 ? t(probe.count === 1 ? 'One hundred hryvnias. I’ll remember that. 1 new match.'
+              : 'One hundred hryvnias. I’ll remember that. {count} new matches.', { count: probe.count })
+            : probe?.count === 0 ? t(probe.issue) || t('No additional matches found for another 100 UAH.')
+            : savings > 0 ? t('Found a match {amount} under your limit!', { amount: formatPrice(savings, currency, locale) })
+            : response && cheapest !== null ? t('Found a match right at your limit.')
+            : response && maximum !== undefined ? t('Your search price limit is set.')
+            : t('Set a maximum price and run a search.')}
         </p>
-        {probe?.error && <p role="alert">{probe.error}</p>}
+        {probe?.error && <p role="alert">{t(probe.error)}</p>}
         {response && increased && <button className={styles.probe} type="button" onClick={checkHigherLimit}
-          disabled={probe?.busy}>Check +100 UAH</button>}
+          disabled={probe?.busy}>{t('Check +100 UAH')}</button>}
       </div>
     </div>
   );

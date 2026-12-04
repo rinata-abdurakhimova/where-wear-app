@@ -1,3 +1,4 @@
+import { getInterface } from '../lib/interface-server';
 import { ArrowRight, Camera, Shirt, SlidersHorizontal, Store, Wallet } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -13,37 +14,38 @@ const features = [
   { title: 'Meet the Budget Frog', Icon: Wallet, description: 'Set a monthly limit and check a price before you buy. If it’s over, look for similar pieces within your budget.' },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const { t } = await getInterface();
   return (
     <main className={styles.main}>
       <section className={styles.hero} aria-labelledby="hero-title">
         <div className={styles.heroCopy}>
-          <h1 id="hero-title">Finding a sweater online <em>shouldn’t take all evening.</em></h1>
-          <p className={styles.intro}>Describe what you want or upload a look you love. WhereWear searches the stores you choose and brings back a shortlist based on what matters to you, from fabric and size to price.</p>
+          <h1 id="hero-title">{t('Finding a sweater online') + ' '} <em>{t('shouldn’t take all evening.')}</em></h1>
+          <p className={styles.intro}>{t('Describe what you want or upload a look you love. WhereWear searches the stores you choose and brings back a shortlist based on what matters to you, from fabric and size to price.')}</p>
           <div className={styles.actions}>
             <Link className={styles.cta} href="/search">
-              Find clothes <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
+              {t('Find clothes') + ' '} <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
             </Link>
             <Link className={styles.secondary} href="/look">
-              <Camera size={18} strokeWidth={1.5} aria-hidden /> Shop the Look
+              <Camera size={18} strokeWidth={1.5} aria-hidden /> {' ' + t('Shop the Look')}
             </Link>
           </div>
           <HomeAccountLink />
         </div>
         <figure className={styles.example}>
-          <Image src={sweater} alt="A cranberry red ribbed crewneck sweater" unoptimized />
+          <Image src={sweater} alt={t('A cranberry red ribbed crewneck sweater')} unoptimized />
           <figcaption>
-            <span>Example search</span>
-            <q>A red sweater, size M, 100% cotton, up to $60.</q>
+            <span>{t('Example search')}</span>
+            <q>{t('A red sweater, size M, 100% cotton, up to $60.')}</q>
           </figcaption>
         </figure>
       </section>
-      <section className={styles.features} aria-label="WhereWear features">
+      <section className={styles.features} aria-label={t('WhereWear features')}>
         {features.map(({ title, Icon, description }) => (
           <article key={title}>
             <Icon size={22} strokeWidth={1.5} aria-hidden />
-            <h2>{title}</h2>
-            <p>{description}</p>
+            <h2>{t(title)}</h2>
+            <p>{t(description)}</p>
           </article>
         ))}
       </section>

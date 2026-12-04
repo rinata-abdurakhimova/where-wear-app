@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../../lib/interface-provider';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ShoppingBag } from 'lucide-react';
 import { AuthForm } from '../../app/AccountAccess';
@@ -24,6 +25,7 @@ export default function PurchaseButton({ snapshot, card }) {
 }
 
 function PurchaseAction({ product, listing, card }) {
+  const { t } = useInterface();
   const account = useAccount();
   const { items, error: loadError, markPurchased, saveProductCard, removePurchase, refresh } = usePurchases();
   const [id, setId] = useState(null);
@@ -117,39 +119,39 @@ function PurchaseAction({ product, listing, card }) {
   const initialAmount = listing.startingAt || listing.currency !== currency || !validPurchaseAmount(listing.priceMinor)
     ? '' : String(listing.priceMinor / 100);
   const expanded = Boolean(owner && formOwner === owner && !saved);
-  const label = saved ? 'Purchased · Undo' : 'Mark as purchased';
+  const label = saved ? t('Purchased · Undo') : t('Mark as purchased');
 
   return (
     <div className={styles.action}>
       <button type="button" className={styles.mark} data-saved={saved}
         disabled={busy || !account || !id || Boolean(owner && !items && !loadError)}
-        aria-label={`${saved ? 'Remove purchase of' : 'Mark as purchased'} ${product.title}`}
+        aria-label={t(saved ? 'Remove purchase of {title}' : 'Mark {title} as purchased', { title: product.title })}
         aria-expanded={saved ? undefined : expanded} aria-controls={expanded ? formId : undefined} onClick={toggle}>
         {saved ? <Check size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}
         {label}
       </button>
       {saved && !purchase.productSnapshot && <button type="button" className={accountStyles.secondary} disabled={busy}
-        onClick={saveCard}>Save product card</button>}
+        onClick={saveCard}>{t('Save product card')}</button>}
       {expanded && <form id={formId} className={styles.form} onSubmit={save}>
         <div className={styles.fields}>
-          <label>Amount paid<input name="paid" inputMode="decimal" maxLength={13} required autoFocus defaultValue={initialAmount} /></label>
-          <label>Currency<select name="currency" defaultValue={currency}>
+          <label>{t('Amount paid')}<input name="paid" inputMode="decimal" maxLength={13} required autoFocus defaultValue={initialAmount} /></label>
+          <label>{t('Currency')}<select name="currency" defaultValue={currency}>
             {currencies.map((value) => <option key={value}>{value}</option>)}
           </select></label>
         </div>
         <div className={styles.formActions}>
-          <button className={accountStyles.primary} type="submit" disabled={busy || !items}>Save purchase</button>
+          <button className={accountStyles.primary} type="submit" disabled={busy || !items}>{t('Save purchase')}</button>
           <button className={accountStyles.secondary} type="button" disabled={busy} onClick={() => {
             setFormOwner(null);
             setError('');
-          }}>Cancel</button>
+          }}>{t('Cancel')}</button>
         </div>
       </form>}
-      {error && <p role="alert">{error}</p>}
-      {idError && <p role="status">Use a secure connection to mark purchases.</p>}
-      {signIn && <dialog ref={dialog} className={accountStyles.dialog} aria-label="Sign in to mark this purchase"
+      {error && <p role="alert">{t(error)}</p>}
+      {idError && <p role="status">{t('Use a secure connection to mark purchases.')}</p>}
+      {signIn && <dialog ref={dialog} className={accountStyles.dialog} aria-label={t('Sign in to mark this purchase')}
         onClose={() => setSignIn(false)}>
-        <form method="dialog"><button className={accountStyles.secondary}>Close</button></form>
+        <form method="dialog"><button className={accountStyles.secondary}>{t('Close')}</button></form>
         <AuthForm onSignedIn={(user) => {
           dialog.current?.close();
           setFormOwner(user.id);

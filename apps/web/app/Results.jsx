@@ -1,3 +1,4 @@
+import { useInterface } from '../lib/interface-provider';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, LoaderCircle, Search, Shirt } from 'lucide-react';
 import PurchaseButton from '../features/purchases/PurchaseButton';
@@ -43,14 +44,15 @@ function displayListing(result) {
 }
 
 function Evidence({ label, evidence }) {
+  const { locale, t } = useInterface();
   if (!evidence) return null;
   return (
     <li>
       <a href={evidence.sourceUrl} target="_blank" rel="noopener noreferrer"
-        aria-label={`${label} evidence (opens in a new tab)`}>
+        aria-label={t('{label} evidence (opens in a new tab)', { label })}>
         {label}<ArrowUpRight size={13} strokeWidth={1.5} aria-hidden />
       </a>
-      <span>Checked <time dateTime={evidence.checkedAt}>{formatDate(evidence.checkedAt)}</time></span>
+      <span>{t('Checked') + ' '} <time dateTime={evidence.checkedAt}>{formatDate(evidence.checkedAt, locale)}</time></span>
     </li>
   );
 }
@@ -64,9 +66,10 @@ function liveCardId({ id, url }) {
 }
 
 function ComparisonToggle({ item, comparison }) {
+  const { t } = useInterface();
   const selected = comparison.selectedIds.has(item.id);
   const unavailable = !selected && !hasComparisonPrice(item);
-  const label = selected ? 'Remove from comparison' : unavailable ? 'No price to compare' : 'Add to comparison';
+  const label = selected ? t('Remove from comparison') : unavailable ? t('No price to compare') : t('Add to comparison');
   return (
     <button className={styles.compare} type="button" aria-pressed={selected} disabled={unavailable}
       aria-label={`${label}: ${item.title}${item.variant ? `, ${item.variant}` : ''}`}
@@ -78,7 +81,8 @@ function ComparisonToggle({ item, comparison }) {
 }
 
 export function ProductCard({ result, comparison, purchaseReceipt }) {
-  const composition = result.composition?.map(({ fiber, percent }) => `${percent}% ${fiber}`).join(', ');
+  const { locale, t } = useInterface();
+  const composition = result.composition?.map(({ fiber, percent }) => t('{percent}% {fiber}', { percent, fiber: t(fiber) })).join(', ');
   const cardId = comparison ? demoCardId(result) : undefined;
   const snapshot = favoriteSnapshot(result, 'demo');
   return (
@@ -86,41 +90,41 @@ export function ProductCard({ result, comparison, purchaseReceipt }) {
       <div className={styles.cardTop}>
         <div className={styles.photo}>
           {result.imageUrl ? (
-            <img src={result.imageUrl} alt={`${result.title} in ${result.color}`} width="840" height="840" />
+            <img src={result.imageUrl} alt={t('{title} in {color}', { title: result.title, color: t(result.color) })} width="840" height="840" />
           ) : <Shirt size={38} strokeWidth={1.5} aria-hidden />}
         </div>
         <div className={styles.productInfo}>
-          <span className={styles.shipBadge}><BadgeCheck size={16} strokeWidth={1.5} aria-hidden /> Ships to Ukraine</span>
+          <span className={styles.shipBadge}><BadgeCheck size={16} strokeWidth={1.5} aria-hidden /> {' ' + t('Ships to Ukraine')}</span>
           <p className={styles.storeName}>{result.storeName}</p>
           <h3>{result.title}</h3>
           <p className={styles.price}>{Number.isSafeInteger(result.priceMinor) && result.currency
-            ? formatPrice(result.priceMinor, result.currency) : 'Price unavailable'}</p>
+            ? formatPrice(result.priceMinor, result.currency, locale) : t('Price unavailable')}</p>
           {purchaseReceipt ?? <PurchaseButton snapshot={snapshot} card={{ mode: 'demo', listing: result }} />}
           {result.detail && <p className={styles.matchNote}>{result.detail}</p>}
           <dl className={styles.specs}>
-            {result.size && <div><dt>Size</dt><dd>{result.size}</dd></div>}
-            {result.color && <div><dt>Color</dt><dd className={styles.color}>{result.color}</dd></div>}
-            <div><dt>Material</dt><dd>{composition || 'Undocumented'}</dd></div>
+            {result.size && <div><dt>{t('Size')}</dt><dd>{result.size}</dd></div>}
+            {result.color && <div><dt>{t('Color')}</dt><dd className={styles.color}>{t(result.color)}</dd></div>}
+            <div><dt>{t('Material')}</dt><dd>{composition || t('Undocumented')}</dd></div>
           </dl>
-          {result.sizeChartUrl && <a href={result.sizeChartUrl}>Size chart</a>}
+          {result.sizeChartUrl && <a href={result.sizeChartUrl}>{t('Size chart')}</a>}
         </div>
       </div>
       <div className={styles.cardBottom}>
         {(result.sizeEvidence || result.compositionEvidence || result.deliveryEvidence) && <>
-          <h4>Listing evidence</h4>
+          <h4>{t('Listing evidence')}</h4>
           <ul className={styles.evidence}>
-            <Evidence label="Size and stock" evidence={result.sizeEvidence} />
-            <Evidence label="Composition" evidence={result.compositionEvidence} />
-            <Evidence label="Delivery policy" evidence={result.deliveryEvidence} />
+            <Evidence label={t('Size and stock')} evidence={result.sizeEvidence} />
+            <Evidence label={t('Composition')} evidence={result.compositionEvidence} />
+            <Evidence label={t('Delivery policy')} evidence={result.deliveryEvidence} />
           </ul>
         </>}
         <a className={styles.retailer} href={result.productUrl} target="_blank" rel="noopener noreferrer"
-          aria-label="View demo retailer listing (opens in a new tab)">
-          View demo retailer listing<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
+          aria-label={t('View demo retailer listing (opens in a new tab)')}>
+          {t('View demo retailer listing')}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
         </a>
         <FavoriteButton snapshot={snapshot} />
         {comparison && <ComparisonToggle comparison={comparison} item={{
-          id: cardId, title: result.title, variant: `Size ${result.size}, ${result.color}`, storeName: result.storeName,
+          id: cardId, title: result.title, variant: t('Size {size}, {color}', { size: result.size, color: t(result.color) }), storeName: result.storeName,
           url: result.productUrl, amount: Number.isSafeInteger(result.priceMinor) ? result.priceMinor / 100 : undefined,
           currency: result.currency,
         }} />}
@@ -146,6 +150,7 @@ function ListingPhoto({ sources, title }) {
 }
 
 function RefineListing({ onRefine, busy, title }) {
+  const { t } = useInterface();
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState('');
   const [pending, setPending] = useState(false);
@@ -172,19 +177,19 @@ function RefineListing({ onRefine, busy, title }) {
     <div className={styles.refinement}>
       <button type="button" className={styles.refineButton} aria-expanded={open}
         onClick={() => setOpen(!open)} disabled={busy}>
-        Find similar with changes
+        {t('Find similar with changes')}
       </button>
       {open && (
-        <form onSubmit={submit} aria-label={`Find items similar to ${title}`}>
+        <form onSubmit={submit} aria-label={t('Find items similar to {title}', { title })}>
           <label>
-            What would you change?
+            {t('What would you change?')}
             <textarea autoFocus value={comment} onChange={(event) => setComment(event.target.value)}
-              placeholder="For example, all black with a smaller neckline" rows={3} maxLength={500}
+              placeholder={t('For example, all black with a smaller neckline')} rows={3} maxLength={500}
               required disabled={busy} />
           </label>
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{t(error)}</p>}
           <button type="submit" className={styles.refineButton} disabled={busy || !comment.trim()}>
-            {pending ? 'Searching…' : 'Find similar'}
+            {pending ? t('Searching…') : t('Find similar')}
           </button>
         </form>
       )}
@@ -193,21 +198,24 @@ function RefineListing({ onRefine, busy, title }) {
 }
 
 export function LiveListing({ listing, match, destination, requestedFeatures = [], comparison, onRefine, busy, action, purchaseReceipt }) {
+  const { locale, t } = useInterface();
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
     delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
   const country = deliveryCountry ?? destination;
-  const region = country ? new Intl.DisplayNames('en', { type: 'region' }).of(country) : 'your destination';
+  const region = country ? new Intl.DisplayNames(locale, { type: 'region' }).of(country) : t('your destination');
   const ships = delivery?.status === 'confirmed' || Boolean(deliveryCountry);
   const shippingMethod = delivery?.carrier && (delivery.businessDays
-    ? `${delivery.carrier}, ${delivery.businessDays} business ${delivery.businessDays === '1' ? 'day' : 'days'}` : delivery.carrier);
+    ? t(delivery.businessDays === '1' ? '{carrier}, 1 business day' : '{carrier}, {days} business days',
+      { carrier: delivery.carrier, days: delivery.businessDays }) : delivery.carrier);
   const checks = [...new Set((unconfirmedFields ?? []).flatMap((field) => {
     if (field === 'features') return (listing.requestedFeatures ?? requestedFeatures).filter((feature) => !features.includes(feature));
     if (field === 'size' && sizes.includes('One size')) return ['one-size fit'];
     return unconfirmedLabels[field] ?? [];
   }))];
-  const stockLabel = stockSource === 'google' ? 'Listed in stock on Google'
-    : checkedAt ? 'Offer listed in stock' : 'Product listed in stock';
+  const stockLabel = stockSource === 'google' ? t('Listed in stock on Google')
+    : checkedAt ? t('Offer listed in stock') : t('Product listed in stock');
+  const list = (items) => new Intl.ListFormat(locale).format(items.map((item) => t(item)));
   const cardId = liveCardId(listing);
   const snapshot = favoriteSnapshot(listing, 'live');
   const Title = purchaseReceipt ? 'h3' : 'h4';
@@ -218,31 +226,31 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
         </div>
         <div className={styles.productInfo}>
-          {matchLabels[match] && <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{matchLabels[match]}</span>}
+          {matchLabels[match] && <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{t(matchLabels[match])}</span>}
           <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}</p>
           <Title>{title}</Title>
           <p className={styles.price}>{price ? (
-            <>{price.startingAt ? 'From ' : ''}{new Intl.NumberFormat('en', {
+            <>{price.startingAt ? t('From ') : ''}{new Intl.NumberFormat(locale, {
               style: 'currency', currency: price.currency, currencyDisplay: 'code',
             }).format(price.amount)}</>
-          ) : stale ? 'Price needs verification' : 'Price unavailable'}</p>
+          ) : stale ? t('Price needs verification') : t('Price unavailable')}</p>
           {purchaseReceipt ?? <PurchaseButton snapshot={snapshot} card={{ mode: 'live', listing, match, destination, requestedFeatures }} />}
           {(similarReason || checks.length > 0) && (
             <div className={styles.matchNote}>
-              {similarReason && <span>{similarReason}</span>}
-              {checks.length > 0 && <span>Could not verify {checks.join(', ')}.</span>}
+              {similarReason && <span>{t(similarReason)}</span>}
+              {checks.length > 0 && <span>{t('Could not verify {details}.', { details: list(checks) })}</span>}
             </div>
           )}
-          {listing.matchedTraits?.length > 0 && <p className={styles.matchNote}>Listing mentions {listing.matchedTraits.join(', ')}</p>}
+          {listing.matchedTraits?.length > 0 && <p className={styles.matchNote}>{t('Listing mentions {details}', { details: list(listing.matchedTraits) })}</p>}
           <dl className={styles.specs}>
-            {audience && <div><dt>Department</dt><dd>{audienceLabels[audience]}</dd></div>}
-            <div><dt>Sizes listed</dt><dd>{sizes.join(', ') || 'Unconfirmed'}</dd></div>
-            <div><dt>Colors listed</dt><dd className={styles.color}>{colors.join(', ') || 'Unconfirmed'}</dd></div>
-            <div><dt>Material</dt><dd>{material || 'Unconfirmed'}</dd></div>
-            {features.length > 0 && <div><dt>Requested details</dt><dd>{features.join(', ')}</dd></div>}
-            <div><dt>Stock</dt><dd>{inStock ? stockLabel : 'Unconfirmed'}</dd></div>
-            <div><dt>Delivery</dt><dd>{ships ? `Ships to ${region}`
-              : delivery?.status === 'unavailable' ? `Does not ship to ${region}` : `Delivery to ${region} unverified`}
+            {audience && <div><dt>{t('Department')}</dt><dd>{t(audienceLabels[audience])}</dd></div>}
+            <div><dt>{t('Sizes listed')}</dt><dd>{list(sizes) || t('Unconfirmed')}</dd></div>
+            <div><dt>{t('Colors listed')}</dt><dd className={styles.color}>{list(colors) || t('Unconfirmed')}</dd></div>
+            <div><dt>{t('Material')}</dt><dd>{t(material) || t('Unconfirmed')}</dd></div>
+            {features.length > 0 && <div><dt>{t('Requested details')}</dt><dd>{list(features)}</dd></div>}
+            <div><dt>{t('Stock')}</dt><dd>{inStock ? stockLabel : t('Unconfirmed')}</dd></div>
+            <div><dt>{t('Delivery')}</dt><dd>{ships ? t('Ships to {region}', { region })
+              : delivery?.status === 'unavailable' ? t('Does not ship to {region}', { region }) : t('Delivery to {region} unverified', { region })}
               {shippingMethod && <><br />{shippingMethod}</>}</dd></div>
           </dl>
         </div>
@@ -250,16 +258,16 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
       <div className={styles.cardBottom}>
         {delivery?.sourceUrl && delivery.scope !== 'feed' && (
           <p><a href={delivery.sourceUrl} target="_blank" rel="noopener noreferrer">
-            {delivery.scope === 'product' ? 'Product delivery details' : 'Retailer delivery policy'}
+            {delivery.scope === 'product' ? t('Product delivery details') : t('Retailer delivery policy')}
           </a></p>
         )}
         {checkedAt && (
-          <p className={styles.snapshot}>Catalog checked <time dateTime={checkedAt}>{formatDate(checkedAt)}</time></p>
+          <p className={styles.snapshot}>{t('Catalog checked') + ' '} <time dateTime={checkedAt}>{formatDate(checkedAt, locale)}</time></p>
         )}
         <div className={styles.cardActions}>
           <a className={styles.retailer} href={url} target="_blank" rel="noopener noreferrer">
-            {googleShopping ? 'View on Google Shopping' : `View product at ${storeName}`}
-            {affiliate && ' (partner link)'}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
+            {googleShopping ? t('View on Google Shopping') : t('View product at {storeName}', { storeName })}
+            {affiliate && t(' (partner link)')}<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
           </a>
           {action}
           {comparison && <ComparisonToggle comparison={comparison} item={{
@@ -287,6 +295,7 @@ export function liveCards(response, cardLimit = Infinity) {
 }
 
 function LiveResults({ response, cards, comparison, onRefine, busy }) {
+  const { locale, t } = useInterface();
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
     publicSearchChecked, publicSearchIssue, fallbackSearchUrl, currency, country, unverifiedShoppingCount = 0, excludedForDelivery = 0,
     excludedIndexed = 0,
@@ -294,17 +303,19 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
   const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = appliedRequirements;
-  const filters = [audienceLabels[audience], appearance, size && `Size ${size}`, color,
-    maxPriceMinor !== undefined && currency && `Up to ${formatPrice(maxPriceMinor, currency)}`,
-    fabric && `At least ${fabric.minPercent}% ${fabric.fiber}`, ...features,
-    describeAlternatives(appliedRequirements.alternatives, (price) => formatPrice(price, currency))
+  const filters = [t(audienceLabels[audience]), t(appearance), size && t('Size {size}', { size }), t(color),
+    maxPriceMinor !== undefined && currency && t('Up to {price}', { price: formatPrice(maxPriceMinor, currency, locale) }),
+    fabric && t('At least {percent}% {fiber}', { percent: fabric.minPercent, fiber: t(fabric.fiber) }),
+    ...features.map((feature) => t(feature)),
+    describeAlternatives(appliedRequirements.alternatives, (price) => formatPrice(price, currency, locale), t)
   ].filter(Boolean);
   return (
-    <section className={styles.liveSection} aria-label="Product listings">
-      {cards.length === 0 && <h3>{searched ? 'No matches found' : 'Search could not check retailer listings'}</h3>}
-      {filters.length > 0 && <p className={styles.catalogStatus}><strong>Applied filters</strong> · {filters.join(' · ')}</p>}
+    <section className={styles.liveSection} aria-label={t('Product listings')}>
+      {cards.length === 0 && <h3>{searched ? t('No matches found') : t('Search could not check retailer listings')}</h3>}
+      {filters.length > 0 && <p className={styles.catalogStatus}><strong>{t('Applied filters')}</strong> · {filters.join(' · ')}</p>}
       {excludedForDelivery > 0 && <p className={styles.catalogStatus}>
-        {excludedForDelivery === 1 ? '1 listing was' : `${excludedForDelivery} listings were`} excluded because delivery is unavailable for your destination.
+        {t(excludedForDelivery === 1 ? '1 listing was excluded because delivery is unavailable for your destination.'
+          : '{count} listings were excluded because delivery is unavailable for your destination.', { count: excludedForDelivery })}
       </p>}
       {cards.length ? (
         <div className={styles.productGrid}>
@@ -316,42 +327,43 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
         </div>
       ) : (
         <p>{unverifiedShoppingCount && !indexedCandidates && !listingsChecked
-          ? 'Google Shopping returned products without confirmed stock.'
+          ? t('Google Shopping returned products without confirmed stock.')
           : missingRequiredDetailsCount
-          ? 'The listings found did not verify the requested details.'
-          : indexedCandidates || listingsChecked ? 'The listings found did not meet the garment or filter requirements.'
-            : searched ? 'No usable product listings were returned by the sources checked.'
-            : retailers.length ? 'Check the store details below for the reported errors.'
-              : 'No stores are configured for this destination.'}</p>
+          ? t('The listings found did not verify the requested details.')
+          : indexedCandidates || listingsChecked ? t('The listings found did not meet the garment or filter requirements.')
+            : searched ? t('No usable product listings were returned by the sources checked.')
+            : retailers.length ? t('Check the store details below for the reported errors.')
+              : t('No stores are configured for this destination.')}</p>
       )}
-      {publicSearchIssue && <p className={styles.catalogStatus}>{publicSearchIssue}</p>}
+      {publicSearchIssue && <p className={styles.catalogStatus}>{t(publicSearchIssue)}</p>}
       {!cards.length && fallbackSearchUrl && <p>
-        <a href={fallbackSearchUrl} target="_blank" rel="noopener noreferrer">Continue on Google Shopping</a>
+        <a href={fallbackSearchUrl} target="_blank" rel="noopener noreferrer">{t('Continue on Google Shopping')}</a>
       </p>}
       {(unverifiedShoppingCount > 0 || excludedIndexed > 0) && (
         <details className={styles.catalogStatus}>
-          <summary>Why some results are missing</summary>
+          <summary>{t('Why some results are missing')}</summary>
           <ul>
-            {unverifiedShoppingCount > 0 && <li>Some Shopping offers were unavailable or had unverified stock.</li>}
-            {excludedIndexed > 0 && <li>{excludedIndexed} retailer {excludedIndexed === 1 ? 'listing fell' : 'listings fell'} outside the search criteria.</li>}
+            {unverifiedShoppingCount > 0 && <li>{t('Some Shopping offers were unavailable or had unverified stock.')}</li>}
+            {excludedIndexed > 0 && <li>{t(excludedIndexed === 1 ? '1 retailer listing fell outside the search criteria.'
+              : '{count} retailer listings fell outside the search criteria.', { count: excludedIndexed })}</li>}
           </ul>
         </details>
       )}
       {retailers.length > 0 && (
         <details className={styles.catalogStatus} open={!response.discovery.length || undefined}>
-          <summary>{source === 'favorites' ? 'Favorite stores checked' : 'Suggested stores checked'}</summary>
+          <summary>{source === 'favorites' ? t('Favorite stores checked') : t('Suggested stores checked')}</summary>
           <p>{retailers.map(({ name }) => name).join(', ')}</p>
           {storeDetails.length > 0 && (
             <ul className={styles.evidence}>
               {storeDetails.map(({ id, name, catalogAvailable, issue, searchUrl, indexedMatches }) => (
                 <li key={id}>
                   <strong>{name}</strong>
-                  {indexedMatches ? <span>{indexedMatches} found in web search</span>
+                  {indexedMatches ? <span>{t('{count} found in web search', { count: indexedMatches })}</span>
                     : publicSearchChecked && !catalogAvailable && issue === 'Product data unavailable for this destination.'
-                      ? <span>No matching product cards from web search.</span>
-                      : (issue || !catalogAvailable) && <span>{issue ?? 'Product data unavailable.'}</span>}
+                      ? <span>{t('No matching product cards from web search.')}</span>
+                      : (issue || !catalogAvailable) && <span>{t(issue) ?? t('Product data unavailable.')}</span>}
                   {searchUrl && <a href={searchUrl} target="_blank" rel="noopener noreferrer"
-                    aria-label={`Search ${name} on Google (opens in a new tab)`}>Search on Google</a>}
+                    aria-label={t('Search {name} on Google (opens in a new tab)', { name })}>{t('Search on Google')}</a>}
                 </li>
               ))}
             </ul>
@@ -363,20 +375,21 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
 }
 
 function Pagination({ page, pageCount, onChange, busy }) {
+  const { t } = useInterface();
   if (pageCount <= 1) return null;
   return (
-    <nav className={styles.pagination} aria-label="Search result pages">
-      <button type="button" aria-label="Previous page" disabled={busy || page === 1} onClick={() => onChange(page - 1)}>
+    <nav className={styles.pagination} aria-label={t('Search result pages')}>
+      <button type="button" aria-label={t('Previous page')} disabled={busy || page === 1} onClick={() => onChange(page - 1)}>
         <ChevronLeft size={19} aria-hidden />
       </button>
       {Array.from({ length: pageCount }, (_, index) => {
         const number = index + 1;
         return (
-          <button type="button" key={number} aria-label={`Page ${number}`} aria-current={number === page ? 'page' : undefined}
+          <button type="button" key={number} aria-label={t('Page {number}', { number })} aria-current={number === page ? 'page' : undefined}
             disabled={busy} onClick={() => onChange(number)}>{number}</button>
         );
       })}
-      <button type="button" aria-label="Next page" disabled={busy || page === pageCount} onClick={() => onChange(page + 1)}>
+      <button type="button" aria-label={t('Next page')} disabled={busy || page === pageCount} onClick={() => onChange(page + 1)}>
         <ChevronRight size={19} aria-hidden />
       </button>
     </nav>
@@ -387,6 +400,7 @@ export default function Results({
   headingRef, response, sample, loading, busy, unavailableMessage, live, cardLimit, onCardLimitChange, page, onPageChange,
   currency, filtersHeadingRef, onRefine, refining, search, previousSearches = [], refinementResult,
 }) {
+  const { locale, t } = useInterface();
   const [selections, setSelections] = useState(() => new Map());
   const [filtersShortcutVisible, setFiltersShortcutVisible] = useState(false);
   const resultsRef = useRef(null);
@@ -453,13 +467,13 @@ export default function Results({
       style={{ '--cards-per-row': columns }} data-columns={columns}>
       <div className={styles.heading}>
         <span className={styles.sectionIcon}><Search size={20} strokeWidth={1.5} aria-hidden /></span>
-        <h2 id="result-title" tabIndex={-1} ref={headingRef}>{sample ? 'Example results' : 'Search results'}</h2>
-        {response && !liveResponse && <span className={styles.demoBadge}>Demo data</span>}
+        <h2 id="result-title" tabIndex={-1} ref={headingRef}>{sample ? t('Example results') : t('Search results')}</h2>
+        {response && !liveResponse && <span className={styles.demoBadge}>{t('Demo data')}</span>}
         {(live || resultCardPages.size > 0) && (
           <div className={styles.viewOptions}>
             {(live || count > 5) && (
               <label className={styles.cardsToShow}>
-                Cards to show
+                {t('Cards to show')}
                 <select value={cardLimit} disabled={busy} onChange={(event) => onCardLimitChange(Number(event.target.value))}>
                   {[5, 10, 20, 30, 40].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
                 </select>
@@ -471,24 +485,24 @@ export default function Results({
       </div>
       <div className={styles.resultStatus} role="status" aria-atomic="true">
         {loading && <><LoaderCircle className={styles.spinner} size={17} strokeWidth={1.5} aria-hidden />
-          {' '}{live ? 'Looking for products…' : 'Checking the selected stores…'}</>}
-        {refining && <span>Looking for similar items… </span>}
-        {count > 0 && <span>Showing {start + 1}–{end} of {count} cards</span>}
-        {response && !liveResponse && count === 0 && <span>0 matches</span>}
-        {!response && !loading && <span>{unavailableMessage || 'Run a search to see matching items.'}</span>}
+          {' '}{live ? t('Looking for products…') : t('Checking the selected stores…')}</>}
+        {refining && <span>{t('Looking for similar items…') + ' '} </span>}
+        {count > 0 && <span>{t('Showing {start}–{end} of {count} items', { start: start + 1, end, count })}</span>}
+        {response && !liveResponse && count === 0 && <span>{t('0 matches')}</span>}
+        {!response && !loading && <span>{unavailableMessage || t('Run a search to see matching items.')}</span>}
       </div>
       <PriceComparison key={currency} currency={currency} products={products}
         resultCardPages={resultCardPages} onPageChange={onPageChange} onRemove={(item) => setSelected(item, false)}
         onClear={() => setSelections(new Map())} resultsHeading={headingRef} />
       {liveResponse && (
         <>
-          {refinementResult && <h3>Results for “{refinementResult}”</h3>}
+          {refinementResult && <h3>{t('Results for “{query}”', { query: refinementResult })}</h3>}
           <LiveResults response={response} cards={listings.slice(start, end)} comparison={comparison} busy={busy}
             onRefine={onRefine && search && ((listing, comment) => onRefine(listing, comment, search))} />
           {pagination}
           {earlierCards.length > 0 && (
             <section className={styles.liveSection} aria-labelledby="previous-search-results">
-              <h3 id="previous-search-results">Previous results</h3>
+              <h3 id="previous-search-results">{t('Previous results')}</h3>
               <div className={styles.productGrid}>
                 {earlierCards.map(({ listing, match, response: previous, search: previousSearch }) => (
                   <LiveListing key={listing.url || listing.id} listing={listing} match={match}
@@ -505,13 +519,13 @@ export default function Results({
         <>
           <p className={styles.snapshot}>
             <CalendarDays size={15} strokeWidth={1.5} aria-hidden />
-            Catalog snapshot <time dateTime={response.snapshotAt}>{formatDate(response.snapshotAt)}</time>
+            {t('Catalog snapshot') + ' '} <time dateTime={response.snapshotAt}>{formatDate(response.snapshotAt, locale)}</time>
           </p>
           {count === 0 ? (
             <div className={styles.empty}>
               <Search size={27} strokeWidth={1.5} aria-hidden />
-              <h3>No matches for these filters</h3>
-              <p>Try raising your budget, changing a required filter, or selecting more stores.</p>
+              <h3>{t('No matches for these filters')}</h3>
+              <p>{t('Try raising your budget, changing a required filter, or selecting more stores.')}</p>
             </div>
           ) : (
             <div className={styles.productGrid}>
@@ -523,7 +537,7 @@ export default function Results({
           {pagination}
           {exclusions.length > 0 && (
             <section className={styles.exclusions} aria-labelledby="exclusion-title">
-              <h3 id="exclusion-title">Why other variants were excluded</h3>
+              <h3 id="exclusion-title">{t('Why other variants were excluded')}</h3>
               <ul>
                 {exclusions.map(([reason, total]) => (
                   <li key={reason}><span>{exclusionLabels[reason]}</span><strong>{total}</strong></li>
@@ -535,7 +549,7 @@ export default function Results({
       )}
       {filtersShortcutVisible && (
         <button className={styles.filtersShortcut} type="button" onClick={goToFilters}>
-          Filters<ArrowUp size={17} aria-hidden />
+          {t('Filters')}<ArrowUp size={17} aria-hidden />
         </button>
       )}
     </section>

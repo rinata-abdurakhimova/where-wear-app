@@ -1,6 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { InterpretationUnavailableError } from '../../../packages/ai/src/errors.js';
-import { interpretQuery } from '../../../packages/ai/src/index.js';
 import { createApp } from './app.js';
 import { createFeedCatalogReader, readFeedSettings } from './feed-store.js';
 import { applyPhotoReview, interpretCatalog, interpretCatalogText } from './interpret-catalog.js';
@@ -15,8 +13,9 @@ import { readIndexedProductPage } from './indexed-product-details.js';
 import { resolveWooListing } from './retailer-product.js';
 import { sleeveLengths } from './listing-features.js';
 import { reviewGarmentPhoto, reviewGarmentPhotoWithGemini, reviewWardrobePhoto } from './photo-review.js';
-import { interpretSearchChoices, preservesExplicitChoices, refineSearch, verifyRefinementPhotos } from './refine-search.js';
+import { interpretShoppingQuery, preservesExplicitChoices, refineSearch, verifyRefinementPhotos } from './refine-search.js';
 import { createSearchSnapshots } from './search-snapshot.js';
+import { createInterfaceTranslations } from './interface-language.js';
 
 const useGemini = process.argv.includes('--gemini');
 const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
@@ -40,28 +39,10 @@ const searchPublicWeb = useLiveCatalog && searchKey
     hasResults: (result) => result.products.length > 0
   }) : undefined;
 
-async function interpretWithGemini({ query, currency, reference }) {
-  try {
-    const typed = query ? await interpretQuery({ query, currency }, { provider: 'gemini' })
-      : { requirements: {}, preferences: [], warnings: [] };
-    const { audience, alternatives, features } = interpretCatalogText(query, currency).requirements;
-    if (audience) typed.requirements.audience = audience;
-    if (features?.length) typed.requirements.features = features;
-    if (alternatives) {
-      typed.requirements.alternatives = alternatives;
-      if (alternatives.some((option) => option.color)) delete typed.requirements.color;
-    }
-    return applyPhotoReview(typed, query, reference, catalogPhotoReviewer(query, reviewGarmentPhotoWithGemini));
-  } catch (error) {
-    const reason = error instanceof InterpretationUnavailableError
-      ? error.message
-      : 'Unexpected interpretation error.';
-    console.warn('Gemini interpretation failed:', reason);
-    throw error;
-  }
-}
-
 const geminiReady = Boolean(process.env.GEMINI_API_KEY?.trim());
+const understandQuery = createSearchSnapshots(({ query, currency }) => interpretShoppingQuery(query, currency), {
+  isSuccessful: () => true, hasResults: () => true
+});
 const searchLive = useLiveCatalog ? createSearchSnapshots((request) => searchLiveRetailers(request, {
   loadFeedCatalogs, useGeminiSuggestions: useGemini, searchPublicWeb, readProductPage: readIndexedProductPage,
   verifyRefinementPhotos, minimumMatches: 6
@@ -80,36 +61,47 @@ function catalogPhotoReviewer(query, fallback = reviewGarmentPhoto) {
 }
 
 async function interpretLive({ query, currency = 'UAH', reference }) {
-  if (query && /(?:^|[^\p{L}])(?:and|or|either|both|або|чи|і|та|й)(?=[^\p{L}]|$)/iu.test(query) &&
-      process.env.GEMINI_API_KEY?.trim()) {
-    const local = interpretCatalogText(query, currency);
-    const model = await interpretSearchChoices(query, currency).catch(() => null);
-    if (model && preservesExplicitChoices(local.requirements.alternatives, model.alternatives)) {
-      // Keep explicit choices recognized locally when the model returns only shared filters.
-      const alternatives = model.alternatives ?? local.requirements.alternatives;
-      const requirements = { ...local.requirements, ...model, ...(alternatives && { alternatives }) };
-      const varyingFields = new Set((alternatives ?? []).flatMap(Object.keys));
-      for (const field of varyingFields) if (field !== 'features' && field !== 'sleeve') delete requirements[field];
-      if (varyingFields.has('sleeve') && requirements.features) {
-        requirements.features = requirements.features.filter((feature) => !sleeveLengths.includes(feature));
-      }
-      const warnings = local.warnings.filter((warning) =>
-        !(varyingFields.has('size') && warning.startsWith('Choose one size')) &&
-        !(varyingFields.has('color') && warning.startsWith('Choose one color')));
-      return applyPhotoReview({ ...local, requirements, warnings }, query, reference, catalogPhotoReviewer(query));
-    }
-    return applyPhotoReview(local, query, reference, catalogPhotoReviewer(query));
+  const reviewer = (text) => catalogPhotoReviewer(text, useGemini ? reviewGarmentPhotoWithGemini : reviewGarmentPhoto);
+  const model = query && geminiReady && await understandQuery({ query, currency }).catch(() => null);
+  if (!model) return interpretCatalog({ query, currency, reference }, reviewer(query));
+
+  const { catalogQuery } = model;
+  const local = interpretCatalogText(catalogQuery, currency);
+  const parsed = model.requirements;
+  const alternatives = preservesExplicitChoices(local.requirements.alternatives, parsed.alternatives)
+    ? parsed.alternatives ?? local.requirements.alternatives : local.requirements.alternatives;
+  const requirements = { ...parsed, ...local.requirements, ...(alternatives && { alternatives }) };
+  const varyingFields = new Set((alternatives ?? []).flatMap(Object.keys));
+  for (const field of varyingFields) if (field !== 'features' && field !== 'sleeve') delete requirements[field];
+  if (varyingFields.has('sleeve') && requirements.features) {
+    requirements.features = requirements.features.filter((feature) => !sleeveLengths.includes(feature));
   }
-  return useGemini ? interpretWithGemini({ query, currency, reference }) : interpretCatalog({ query, currency, reference }, catalogPhotoReviewer(query));
+  if (local.warnings.some((warning) => /currency|positive maximum price/i.test(warning))) delete requirements.maxPriceMinor;
+  const warnings = local.warnings.filter((warning) =>
+    !(varyingFields.has('size') && warning.startsWith('Choose one size')) &&
+    !(varyingFields.has('color') && warning.startsWith('Choose one color')));
+  return applyPhotoReview({ ...local, catalogQuery, requirements, warnings }, catalogQuery, reference, reviewer(catalogQuery));
 }
+
+const searchCatalog = searchLive && createCatalogSearch(searchLive, geminiReady ? {} : { localize: null });
 
 const app = createApp({
   loadCatalog: () => catalog,
+  loadInterface: geminiReady ? createInterfaceTranslations() : undefined,
   refineLive: searchPublicWeb && process.env.GEMINI_API_KEY?.trim() ? refineSearch : undefined,
   wardrobeReview: reviewWardrobePhoto,
   wardrobeReviewSecret: process.env.WARDROBE_REVIEW_SECRET,
   interpretQuery: useLiveCatalog ? interpretLive : undefined,
-  searchLive: searchLive && createCatalogSearch(searchLive, geminiReady ? {} : { localize: null }),
+  searchLive: searchCatalog && (async (search) => {
+    if (!search.query || search.queryReviewed || search.refined || !geminiReady) return searchCatalog(search);
+    const interpreted = await interpretLive(search);
+    if (!interpreted.catalogQuery) return searchCatalog(search);
+    return searchCatalog({
+      ...search, query: interpreted.catalogQuery, queryReviewed: true,
+      requirements: { ...interpreted.requirements, ...search.requirements },
+      preferences: [...new Set([...interpreted.preferences, ...search.preferences])]
+    });
+  }),
   detectLook: geminiReady ? detectLook : undefined,
   searchLook: searchLive && createLookSearch(searchLive, geminiReady ? {} : { localize: null })
 });

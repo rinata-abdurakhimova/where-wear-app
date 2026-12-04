@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { interpretSearchChoices, preservesExplicitChoices, refineSearch, refinementInput } from '../src/refine-search.js';
+import { interpretShoppingQuery, preservesExplicitChoices, refineSearch, refinementInput } from '../src/refine-search.js';
 import { searchLiveRetailers } from '../src/live-search.js';
 import { validateSearch } from '../src/validation.js';
 
@@ -116,9 +116,15 @@ test('Gemini plans alternatives over arbitrary supported filters and shared cond
     { garment: 'dress', audience: 'women', features: ['striped'], size: 'S' },
     { garment: 'skirt', audience: 'women', fabric: { fiber: 'cotton', minPercent: 90 }, size: 'M' }
   ];
-  const result = await interpretSearchChoices('Striped dress in S or cotton skirt in M, under 80 USD', 'USD',
-    async () => ({ alternatives, maxPriceMinor: 8000 }));
-  assert.deepEqual(result, { alternatives, maxPriceMinor: 8000 });
+  const query = 'Vestido a rayas talla S o falda de algodón 90 % talla M, hasta 80 USD';
+  const catalogQuery = 'Striped dress size S or 90% cotton skirt size M, up to 80 USD';
+  const requirements = { alternatives, maxPriceMinor: 8000 };
+  const result = await interpretShoppingQuery(query, 'USD', async ({ parts, responseJsonSchema }) => {
+    assert.deepEqual(JSON.parse(parts[0].text), { query, currency: 'USD' });
+    assert.deepEqual(responseJsonSchema.required, ['catalogQuery', 'requirements']);
+    return { catalogQuery, requirements };
+  });
+  assert.deepEqual(result, { catalogQuery, requirements });
 });
 
 test('a model plan must preserve every explicit color and size combination', () => {

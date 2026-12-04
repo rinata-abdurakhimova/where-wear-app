@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../lib/interface-provider';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ const SearchWorkspace = dynamic(() => import('./SearchWorkspace'), {
 });
 
 export default function SearchCatalog() {
+  const { t } = useInterface();
   const visible = usePathname() === '/search';
   const account = useAccount();
   const catalog = useRef(null);
@@ -37,7 +39,7 @@ export default function SearchCatalog() {
 
   return (
     <main ref={catalog} className={`${styles.page} ${styles.widePage}`} hidden={!visible} inert={!visible}>
-      <h1>Search catalog</h1>
+      <h1>{t('Search catalog')}</h1>
       <SearchWorkspace key={session.version} />
     </main>
   );

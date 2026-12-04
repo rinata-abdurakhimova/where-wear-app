@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../lib/interface-provider';
 import { useEffect, useRef, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { favoriteKey } from '../lib/favorites';
@@ -9,6 +10,7 @@ import accountStyles from './account/AccountWorkspace.module.scss';
 import styles from './Results.module.scss';
 
 export default function FavoriteButton({ snapshot, savedItem }) {
+  const { t } = useInterface();
   const { account, saveFavorite, removeFavorite } = useAccountActions();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -50,7 +52,7 @@ export default function FavoriteButton({ snapshot, savedItem }) {
     }
   }
 
-  const action = saved ? 'Remove from favorites' : 'Save item';
+  const action = saved ? t('Remove from favorites') : t('Save item');
   return (
     <>
       <button className={styles.favorite} type="button" disabled={busy || !account} aria-pressed={saved}
@@ -58,10 +60,10 @@ export default function FavoriteButton({ snapshot, savedItem }) {
         <Heart size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden />
         {action}
       </button>
-      {error && <p role="alert">{error}</p>}
-      {open && <dialog ref={dialog} className={accountStyles.dialog} aria-label="Sign in to save this product"
+      {error && <p role="alert">{t(error)}</p>}
+      {open && <dialog ref={dialog} className={accountStyles.dialog} aria-label={t('Sign in to save this product')}
         onClose={() => setOpen(false)}>
-        <form method="dialog"><button className={accountStyles.secondary}>Close</button></form>
+        <form method="dialog"><button className={accountStyles.secondary}>{t('Close')}</button></form>
         <AuthForm onSignedIn={saveAfterSignIn} />
       </dialog>}
     </>

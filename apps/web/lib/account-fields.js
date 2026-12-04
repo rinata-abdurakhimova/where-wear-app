@@ -1,9 +1,16 @@
 import { countryCodes } from '../../../packages/geo/countries.js';
 
-const regionNames = new Intl.DisplayNames('en', { type: 'region' });
-export const countryName = (code) => regionNames.of(code);
-export const countries = countryCodes.map((code) => [code, countryName(code)])
-  .sort(([, a], [, b]) => a.localeCompare(b, 'en'));
+const countryLists = new Map();
+export function localizedCountries(locale = 'en') {
+  if (!countryLists.has(locale)) {
+    const names = new Intl.DisplayNames(locale, { type: 'region' });
+    countryLists.set(locale, countryCodes.map((code) => [code, names.of(code)])
+      .sort(([, a], [, b]) => a.localeCompare(b, locale)));
+  }
+  return countryLists.get(locale);
+}
+export const countryName = (code, locale = 'en') => new Intl.DisplayNames(locale, { type: 'region' }).of(code);
+export const countries = localizedCountries();
 export const countryInputMessage = 'Enter a country name or two-letter country code.';
 
 const normalizeCountry = (value) => value.trim().toLowerCase().normalize('NFD')
@@ -14,8 +21,11 @@ for (const [name, code] of [
   ['Czech Republic', 'CZ'], ['Ivory Coast', 'CI'], ['Turkey', 'TR'],
 ]) countryInputs.set(normalizeCountry(name), code);
 
-export function countryCode(value) {
-  return typeof value === 'string' ? countryInputs.get(normalizeCountry(value)) : undefined;
+export function countryCode(value, locale = 'en') {
+  if (typeof value !== 'string') return undefined;
+  const normalized = normalizeCountry(value);
+  return localizedCountries(locale).find(([, name]) => normalizeCountry(name) === normalized)?.[0] ??
+    countryInputs.get(normalized);
 }
 
 export const currencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];

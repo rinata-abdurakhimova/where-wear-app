@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../../lib/interface-provider';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { currencies, defaultProfile } from '../../lib/account-fields';
@@ -97,18 +98,20 @@ function useMonthlyBudget() {
 }
 
 export function MonthlyBudgetSettings() {
+  const { t } = useInterface();
   const { data, defaultCurrency, error, refresh } = useMonthlyBudget();
   return (
-    <section className={styles.settings} aria-label="Monthly shopping budget">
-      <h2>Monthly shopping budget</h2>
-      {error && <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p>}
+    <section className={styles.settings} aria-label={t('Monthly shopping budget')}>
+      <h2>{t('Monthly shopping budget')}</h2>
+      {error && <p role="alert">{t(error)} <button type="button" onClick={refresh}>{t('Retry')}</button></p>}
       {data ? <LimitForm settings={data.settings} defaultCurrency={defaultCurrency} />
-        : !error && <p role="status">Loading your budget…</p>}
+        : !error && <p role="status">{t('Loading your budget…')}</p>}
     </section>
   );
 }
 
 function LimitForm({ settings, defaultCurrency }) {
+  const { t } = useInterface();
   const { saveLimit } = useMonthlyBudget();
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -133,26 +136,28 @@ function LimitForm({ settings, defaultCurrency }) {
   return (
     <form onSubmit={save} className={styles.limitForm}>
       <div className={styles.fields} key={`${currency}:${settings?.limitMinor ?? ''}`}>
-        <label>Monthly limit<input name="limit" inputMode="decimal" maxLength={13}
+        <label>{t('Monthly limit')}<input name="limit" inputMode="decimal" maxLength={13}
           defaultValue={settings?.limitMinor == null ? '' : String(settings.limitMinor / 100)} /></label>
-        <label>Currency<select name="currency" defaultValue={currency}>
+        <label>{t('Currency')}<select name="currency" defaultValue={currency}>
           {currencies.map((value) => <option key={value}>{value}</option>)}
         </select></label>
       </div>
-      <p className={styles.hint}>The frog counts this month’s purchases in the selected currency. Leave the limit blank to hide the frog.</p>
-      <button type="submit" className={styles.button} disabled={busy}>Save monthly budget</button>
-      {status && <p role={status.error ? 'alert' : 'status'}>{status.message}</p>}
+      <p className={styles.hint}>{t('The frog counts this month’s purchases in the selected currency. Leave the limit blank to hide the frog.')}</p>
+      <button type="submit" className={styles.button} disabled={busy}>{t('Save monthly budget')}</button>
+      {status && <p role={status.error ? 'alert' : 'status'}>{t(status.message)}</p>}
     </form>
   );
 }
 
 function MonthlyFrogCorner({ budget }) {
+  const { locale, t } = useInterface();
   const dialog = useRef(null);
   const { currency, limitMinor, spent, remaining, tone } = budget;
   const previousTone = useRef(tone);
   const [animation, setAnimation] = useState(0);
   const playing = tone === 'limit' && animation > 0;
-  const label = `${formatPrice(Math.abs(remaining), currency)} ${remaining < 0 ? 'over budget' : 'left'}`;
+  const label = t(remaining < 0 ? '{amount} over budget' : '{amount} left',
+    { amount: formatPrice(Math.abs(remaining), currency, locale) });
 
   useEffect(() => {
     if (tone === 'limit' && previousTone.current !== 'limit') setAnimation((count) => count + 1);
@@ -165,7 +170,7 @@ function MonthlyFrogCorner({ budget }) {
         <FrogOriginTooltip>
           {({ describedBy, dismiss }) => (
             <button type="button" className={styles.corner} data-tone={tone} aria-describedby={describedBy}
-              aria-label={`Budget frog, ${label}`}
+              aria-label={t('Budget frog, {label}', { label })}
               aria-haspopup="dialog" onClick={() => {
                 dismiss();
                 dialog.current.showModal();
@@ -181,16 +186,16 @@ function MonthlyFrogCorner({ budget }) {
       </span>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby="monthly-frog-title">
         <div className={styles.dialogHeading}>
-          <h2 id="monthly-frog-title">Monthly shopping budget</h2>
-          <form method="dialog"><button type="submit" className={styles.button}>Close</button></form>
+          <h2 id="monthly-frog-title">{t('Monthly shopping budget')}</h2>
+          <form method="dialog"><button type="submit" className={styles.button}>{t('Close')}</button></form>
         </div>
         <div className={styles.budgetDetails}>
           <dl className={styles.totals}>
-            <div><dt>Monthly limit</dt><dd>{formatPrice(limitMinor, currency)}</dd></div>
-            <div><dt>Spent</dt><dd>{formatPrice(spent, currency)}</dd></div>
-            <div><dt>{remaining < 0 ? 'Over budget' : 'Remaining'}</dt><dd>{formatPrice(Math.abs(remaining), currency)}</dd></div>
+            <div><dt>{t('Monthly limit')}</dt><dd>{formatPrice(limitMinor, currency, locale)}</dd></div>
+            <div><dt>{t('Spent')}</dt><dd>{formatPrice(spent, currency, locale)}</dd></div>
+            <div><dt>{remaining < 0 ? t('Over budget') : t('Remaining')}</dt><dd>{formatPrice(Math.abs(remaining), currency, locale)}</dd></div>
           </dl>
-          <Link href="/account#my-purchases" onClick={() => dialog.current.close()}>My Purchases</Link>
+          <Link href="/account#my-purchases" onClick={() => dialog.current.close()}>{t('My Purchases')}</Link>
         </div>
       </dialog>
     </>

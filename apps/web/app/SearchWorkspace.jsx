@@ -1,5 +1,6 @@
 'use client';
 
+import { useInterface } from '../lib/interface-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
@@ -77,16 +78,18 @@ function Feedback({ children, error = false }) {
 }
 
 export default function SearchWorkspace() {
+  const { t } = useInterface();
   const account = useAccount();
-  if (!account) return <p role="status">Loading search…</p>;
+  if (!account) return <p role="status">{t('Loading search…')}</p>;
   return <SearchForm account={account} />;
 }
 
 function SearchForm({ account }) {
+  const { t, locale } = useInterface();
   const profile = account.profile ?? defaultProfile;
   const [showDemoExample] = useState(() => !account.profile && !account.storeIds.length && !account.websites.length);
-  const [destination, setDestination] = useState(() => countryName(profile.country));
-  const country = countryCode(destination);
+  const [destination, setDestination] = useState(null);
+  const country = destination === null ? profile.country : countryCode(destination, locale);
   const [currency, setCurrency] = useState(profile.currency);
   const [query, setQuery] = useState('');
   const [stores, setStores] = useState(null);
@@ -103,6 +106,7 @@ function SearchForm({ account }) {
   const [preferences, setPreferences] = useState([]);
   const [warnings, setWarnings] = useState([]);
   const [reviewedQuery, setReviewedQuery] = useState(null);
+  const [catalogQuery, setCatalogQuery] = useState('');
   const [reviewedRequirements, setReviewedRequirements] = useState({});
   const [photo, setPhoto] = useState(null);
   const [photoReview, setPhotoReview] = useState(null);
@@ -127,6 +131,7 @@ function SearchForm({ account }) {
   const currentOverrides = useRef(new Set());
   const initialMode = useRef(null);
   const live = mode === 'live';
+  const exampleQuery = t('Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.');
   const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
   const canReview = supported && Boolean(country) && stores !== null && Boolean(query.trim() || photo) && !operation;
   const demoDestinationUnavailable = mode === 'demo' && Boolean(country) && country !== 'UA';
@@ -146,7 +151,7 @@ function SearchForm({ account }) {
     listStores(new URLSearchParams({ country: 'UA' })).then(({ stores, mode = 'demo' }) => {
       if (!active) return;
       if (initialMode.current === null && mode === 'demo' && showDemoExample) {
-        setQuery(demoQuery);
+        setQuery(exampleQuery);
         setFilters(editableFilters(demoRequirements));
         setPreferences(demoPreferences);
         setSample(true);
@@ -161,7 +166,7 @@ function SearchForm({ account }) {
       if (active) setStoreError(failure.message);
     });
     return () => { active = false; };
-  }, [favoriteStoreIds, showDemoExample, storeRequest]);
+  }, [exampleQuery, favoriteStoreIds, showDemoExample, storeRequest]);
 
   useEffect(() => {
     if (live || !sample || !stores?.length || !supported) return;
@@ -209,6 +214,7 @@ function SearchForm({ account }) {
       currentOverrides.current.clear();
       if (reviewedQuery !== null) setFilters(filtersForRequest());
       setReviewedQuery(null);
+      setCatalogQuery('');
       setReviewedRequirements({});
       setPhotoReview(null);
       setResponse(null);
@@ -238,7 +244,7 @@ function SearchForm({ account }) {
 
   function requestInterpretation(text, reference) {
     const form = new FormData();
-    if (text.trim()) form.set('query', text.trim());
+    if (text.trim()) form.set('query', !live && text === exampleQuery ? demoQuery : text.trim());
     if (live && currency !== 'UAH') form.set('currency', currency);
     if (reference) form.set('reference', reference);
     return interpretRequest(form);
@@ -252,6 +258,7 @@ function SearchForm({ account }) {
       appearance: interpreted.photoFabric ?? null
     } : null;
     setReviewedQuery(query.trim());
+    setCatalogQuery(interpreted.catalogQuery ?? '');
     setReviewedRequirements(interpreted.requirements);
     setPhotoReview(nextPhotoReview);
     setFilters(nextFilters);
@@ -294,6 +301,7 @@ function SearchForm({ account }) {
       let searchPreferences = preferences;
       let searchPhotoReview = photoReview;
       const searchQuery = query.trim();
+      let reviewedCatalogQuery = reviewedQuery === searchQuery ? catalogQuery : '';
       const photoSearch = live && !searchQuery && Boolean(photo);
       const reviewText = live && searchQuery && reviewedQuery !== searchQuery;
       const reviewPhoto = live && photo && !photoReview;
@@ -306,6 +314,7 @@ function SearchForm({ account }) {
       if (reviewText || reviewPhoto) {
         try {
           const interpreted = await requestInterpretation(searchQuery, photo);
+          reviewedCatalogQuery = interpreted.catalogQuery ?? '';
           const { nextFilters, nextPreferences, nextPhotoReview } = applyInterpretation(interpreted, photo);
           searchFilters = nextFilters;
           interpretedRequirements = interpreted.requirements;
@@ -333,7 +342,7 @@ function SearchForm({ account }) {
         country, currency, requirements,
         preferences: preferred,
         ...(live ? {
-          query: searchQuery,
+          query: reviewedCatalogQuery || searchQuery,
           queryReviewed: true,
           favoriteWebsites: onlyFavoriteStores ? account.websites : []
         } : { storeIds })
@@ -411,20 +420,20 @@ function SearchForm({ account }) {
       <section className={styles.panel} aria-labelledby="request-title">
         <div className={styles.heading}>
           <span className={styles.sectionIcon}><SlidersHorizontal size={20} strokeWidth={1.5} aria-hidden /></span>
-          <h2 id="request-title" tabIndex={-1} ref={filtersHeading}>Your search</h2>
+          <h2 id="request-title" tabIndex={-1} ref={filtersHeading}>{t('Your search')}</h2>
         </div>
         <form onSubmit={findMatches}>
-          <fieldset className={styles.formFields} disabled={Boolean(operation)} aria-label="Search options">
+          <fieldset className={styles.formFields} disabled={Boolean(operation)} aria-label={t('Search options')}>
             <div className={styles.requestFields}>
               <div className={styles.queryField}>
                 <label className={styles.field}>
-                  <span>What are you looking for?</span>
+                  <span>{t('What are you looking for?')}</span>
                   <textarea rows={2} value={query} onChange={(event) => changeQuery(event.target.value)}
                     onKeyDown={reviewOnEnter} enterKeyHint="done" maxLength={live ? 2000 : undefined}
-                    placeholder="Describe the garment you want" />
+                    placeholder={t('Describe the garment you want')} />
                 </label>
-                {mode === 'demo' && query !== demoQuery && (
-                  <button className={styles.textButton} type="button" onClick={() => changeQuery(demoQuery)}>Use example query</button>
+                {mode === 'demo' && query !== exampleQuery && (
+                  <button className={styles.textButton} type="button" onClick={() => changeQuery(exampleQuery)}>{t('Use example query')}</button>
                 )}
               </div>
               <div className={styles.requestActions}>
@@ -436,43 +445,43 @@ function SearchForm({ account }) {
                       event.target.value = '';
                     }} />
                     <ImagePlus size={19} strokeWidth={1.5} aria-hidden />
-                    <span>{photo ? 'Replace reference photo' : 'Add a reference photo'}</span>
-                    <span className={styles.optional}>Optional</span>
+                    <span>{photo ? t('Replace reference photo') : t('Add a reference photo')}</span>
+                    <span className={styles.optional}>{t('Optional')}</span>
                   </label>
-                  <p id="photo-limit" className={styles.hint}>JPEG, PNG or WebP · up to 5 MiB</p>
+                  <p id="photo-limit" className={styles.hint}>{t('JPEG, PNG or WebP · up to 5 MiB')}</p>
                   {photo && (
                     <div className={styles.preview}>
-                      {preview && <img src={preview} alt="Reference photo preview" onError={() => {
+                      {preview && <img src={preview} alt={t('Reference photo preview')} onError={() => {
                         changePhoto(null);
                         setPhotoError('This image could not be previewed. Choose a different file.');
                       }} />}
                       <span>{photo.name}</span>
-                      <button type="button" className={styles.iconButton} aria-label="Remove reference photo"
+                      <button type="button" className={styles.iconButton} aria-label={t('Remove reference photo')}
                         onClick={() => changePhoto(null)}><X size={18} strokeWidth={1.5} aria-hidden /></button>
                     </div>
                   )}
-                  {photoError && <Feedback error>{photoError}</Feedback>}
+                  {photoError && <Feedback error>{t(photoError)}</Feedback>}
                 </div>
 
                 {live && photo && photoReview && !photoReview.appearance && (
-                  <p className={styles.hint} role="status">Fabric appearance is unclear in this photo.</p>
+                  <p className={styles.hint} role="status">{t('Fabric appearance is unclear in this photo.')}</p>
                 )}
 
                 <button type="button" className={styles.secondaryButton} onClick={reviewRequest}
                   disabled={!canReview}>
-                  {operation === 'interpret' ? 'Reviewing request…' : 'Review request'}
+                  {operation === 'interpret' ? t('Reviewing request…') : t('Review request')}
                 </button>
               </div>
             </div>
 
             <div className={styles.searchSettings}>
               <label className={styles.field}>
-                <span>Deliver to</span>
-                <CountryInput value={destination} onChange={changeCountry}
+                <span>{t('Deliver to')}</span>
+                <CountryInput value={destination ?? countryName(profile.country, locale)} onChange={changeCountry}
                   aria-describedby={demoDestinationUnavailable ? 'destination-message' : undefined} />
               </label>
               <label className={styles.field}>
-                <span>Currency</span>
+                <span>{t('Currency')}</span>
                 <select value={currency} onChange={(event) => {
                   const next = event.target.value;
                   setCurrency(next);
@@ -480,6 +489,7 @@ function SearchForm({ account }) {
                   currentOverrides.current.delete('budget');
                   if (live) {
                     setReviewedQuery(null);
+                    setCatalogQuery('');
                     setReviewedRequirements({});
                     setPhotoReview(null);
                     setFilters(filtersForRequest(undefined, undefined, next));
@@ -494,22 +504,22 @@ function SearchForm({ account }) {
                 </select>
               </label>
               <div className={styles.storeSettings}>
-                {demoDestinationUnavailable && <div id="destination-message"><Feedback>{unsupportedDestination}</Feedback></div>}
-                {mode === 'demo' && currency !== 'UAH' && <Feedback>Choose UAH to search the demo catalog.</Feedback>}
+                {demoDestinationUnavailable && <div id="destination-message"><Feedback>{t(unsupportedDestination)}</Feedback></div>}
+                {mode === 'demo' && currency !== 'UAH' && <Feedback>{t('Choose UAH to search the demo catalog.')}</Feedback>}
                 {profile.city && country === profile.country && (
                   <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">
-                    Find clothing stores near {profile.city} on Maps
+                    {t('Find clothing stores near {city} on Maps', { city: profile.city })}
                   </a>
                 )}
 
-                {!stores && !storeError && <p role="status" className={styles.hint}>Loading search…</p>}
+                {!stores && !storeError && <p role="status" className={styles.hint}>{t('Loading search…')}</p>}
                 {storeError && (
                   <div>
-                    <Feedback error>{storeError}</Feedback>
+                    <Feedback error>{t(storeError)}</Feedback>
                     <button type="button" className={styles.textButton} onClick={() => {
                       setStoreError('');
                       setStoreRequest((request) => request + 1);
-                    }}>Retry loading stores</button>
+                    }}>{t('Retry loading stores')}</button>
                   </div>
                 )}
                 {live && stores && account.websites.length > 0 && (
@@ -518,12 +528,12 @@ function SearchForm({ account }) {
                       setOnlyFavoriteStores(event.target.checked);
                       setResponse(null);
                     }} />
-                    Search only favorite stores
+                    {t('Search only favorite stores')}
                   </label>
                 )}
                 {mode === 'demo' && (
                   <fieldset className={styles.storeField} disabled={!supported}>
-                    <legend>Stores to search</legend>
+                    <legend>{t('Stores to search')}</legend>
                     <div className={styles.storeOptions}>
                       {stores?.map(({ id, name }) => (
                         <label className={styles.storeOption} key={id}>
@@ -541,64 +551,69 @@ function SearchForm({ account }) {
             </div>
 
             <fieldset className={styles.filterField}>
-              <legend>Required filters</legend>
+              <legend>{t('Required filters')}</legend>
               <p className={styles.hint}>{live
-                ? 'Find matches applies your description and these filters. Edits made for this request take priority.'
-                : 'Review your request to fill these in, or set them directly.'}</p>
+                ? t('Find matches applies your description and these filters. Edits made for this request take priority.')
+                : t('Review your request to fill these in, or set them directly.')}</p>
               <div className={styles.filterGrid}>
                 {live && (
                   <label className={styles.field}>
-                    <span>Department</span>
+                    <span>{t('Department')}</span>
                     <select value={filters.audience} onChange={(event) => changeFilter('audience', event.target.value)}>
-                      <option value="">Any</option>
-                      {departments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      <option value="">{t('Any')}</option>
+                      {departments.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                     </select>
                   </label>
                 )}
-                {filterField('size', 'Size', { placeholder: 'Any size', list: profile.sizes.length ? 'usual-sizes' : undefined })}
+                {filterField('size', t('Size'), { placeholder: t('Any size'), list: profile.sizes.length ? 'usual-sizes' : undefined })}
                 {profile.sizes.length > 0 && <datalist id="usual-sizes">
                   {profile.sizes.map((size) => <option key={size} value={size} />)}
                 </datalist>}
-                {filterField('color', 'Color', { placeholder: live ? 'Any color, or red or white' : 'Any color' })}
+                {filterField('color', t('Color'), { placeholder: live ? t('Any color, or red or white') : t('Any color') })}
                 <SearchBudgetFrog request={frogSearch?.request} response={frogSearch?.response} budget={filters.budget} currency={currency}>
-                  {filterField('budget', `Max. price (${currency})`, { inputMode: 'decimal', placeholder: 'No limit' })}
+                  {filterField('budget', t('Max. price ({currency})', { currency }), { inputMode: 'decimal', placeholder: t('No limit') })}
                 </SearchBudgetFrog>
-                {filterField('fiber', 'Fiber', { placeholder: 'Any fiber' })}
-                {filterField('percent', 'Minimum fiber (%)', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
+                {filterField('fiber', t('Fiber'), { placeholder: t('Any fiber') })}
+                {filterField('percent', t('Minimum fiber (%)'), { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>
               {live && (
                 <div className={styles.filterDetails}>
-                  {filterField('appearance', 'Fabric appearance (search hint)', { placeholder: 'Any texture', maxLength: 50 })}
-                  {filterField('features', 'Required details', { placeholder: 'Sparkle, embroidery, or another detail', maxLength: 250 })}
+                  {filterField('appearance', t('Fabric appearance (search hint)'), { placeholder: t('Any texture'), maxLength: 50 })}
+                  {filterField('features', t('Required details'), { placeholder: t('Sparkle, embroidery, or another detail'), maxLength: 250 })}
                 </div>
               )}
               {live && filters.fiber.trim().toLowerCase() === 'denim' && (
-                <p className={styles.hint}>Denim is a fabric. Use a fiber such as cotton for a percentage requirement.</p>
+                <p className={styles.hint}>{t('Denim is a fabric. Use a fiber such as cotton for a percentage requirement.')}</p>
               )}
-              {preferences.length > 0 && (!live || !photo) && <p className={styles.hint}>Request preferences · {preferences.join(', ')}</p>}
-              {warnings.length > 0 && <Feedback>{warnings.join(' ')}</Feedback>}
+              {preferences.length > 0 && (!live || !photo) && <p className={styles.hint}>{t('Request preferences · {preferences}', {
+                preferences: new Intl.ListFormat(locale).format(preferences.map((preference) => t(preference))),
+              })}</p>}
+              {warnings.length > 0 && <Feedback>{warnings.map((warning) => {
+                const budget = /^Use ([A-Z]{3}) for the budget\. Currency is not converted\.$/u.exec(warning);
+                return budget ? t('Use {currency} for the budget. Currency is not converted.', { currency: budget[1] }) : t(warning);
+              }).join(' ')}</Feedback>}
             </fieldset>
 
             {account.user && <label className={styles.personalize}>
               <input type="checkbox" checked={personalizing && canPersonalize} disabled={!canPersonalize}
                 onChange={(event) => setPersonalizing(event.target.checked)} />
-              Use my wardrobe and style preferences
+              {t('Use my wardrobe and style preferences')}
             </label>}
-            {error && <Feedback error>{error}</Feedback>}
+            {error && <Feedback error>{t(error)}</Feedback>}
             <button type="submit" className={styles.primaryButton} disabled={!supported || !stores || (!live && !stores.length)}>
-              {operation === 'search' ? 'Finding matches…' : 'Find matches'}
+              {operation === 'search' ? t('Finding matches…') : t('Find matches')}
               <ArrowRight size={18} strokeWidth={1.5} aria-hidden />
             </button>
           </fieldset>
         </form>
-        <p className={styles.srOnly} role="status">{operation === 'interpret' ? 'Reviewing request.' : ''}</p>
+        <p className={styles.srOnly} role="status">{operation === 'interpret' ? t('Reviewing request.') : ''}</p>
       </section>
       <Results headingRef={resultsHeading} response={sample ? exampleResponse : orderedResponse} sample={sample}
         loading={operation === 'search'} cardLimit={cardLimit} onCardLimitChange={changeCardLimit}
         page={page} onPageChange={setPage} busy={Boolean(operation)}
         live={live} unavailableMessage={demoDestinationUnavailable
-          ? 'Choose a supported destination to see matches.'
-          : mode === 'demo' && currency !== 'UAH' ? 'Choose UAH to see matches.' : ''}
+          ? t('Choose a supported destination to see matches.')
+          : mode === 'demo' && currency !== 'UAH' ? t('Choose UAH to see matches.') : ''}
         currency={currency} filtersHeadingRef={filtersHeading}
         onRefine={findSimilar} refining={operation === 'refine'} search={lastLiveSearch.current}
         previousSearches={previousSearches} refinementResult={refinementResult} />
