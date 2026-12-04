@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { interpretSearchChoices, preservesExplicitChoices, refineSearch, refinementInput } from '../src/refine-search.js';
 import { searchLiveRetailers } from '../src/live-search.js';
+import { validateSearch } from '../src/validation.js';
 
 test('refining a selected card changes only requested filters and searches Google with the rewritten query', async () => {
   const search = {
@@ -220,4 +221,16 @@ test('adding sparkles keeps a black reference even when Gemini invents a green c
   assert.deepEqual(matches.discovery.map(({ url }) => url), ['https://answear.ua/p/jeans-1']);
   assert.deepEqual(matches.unconfirmed.map(({ url, unconfirmedFields }) => [url, unconfirmedFields]),
     [['https://answear.ua/p/jeans-4', ['referenceCut']]]);
+});
+
+test('a single group of refinement choices becomes shared requirements with its sleeve as a feature', async () => {
+  const search = validateSearch({ country: 'UA', currency: 'UAH', query: 'біла сорочка', requirements: { color: 'white' },
+    favoriteWebsites: [] }, [], { live: true });
+  const input = refinementInput({ search, originalSearch: search, listing: { title: 'Біла сорочка', colors: ['white'] }, comment: 'with short sleeves' });
+  const refined = await refineSearch(input, async () => ({ query: 'біла сорочка з коротким рукавом', remove: [],
+    update: { alternatives: [{ audience: 'women', garment: 'shirt', sleeve: 'short sleeves' }] } }), async () => undefined);
+  assert.equal(refined.requirements.alternatives, undefined);
+  assert.equal(refined.requirements.garment, 'shirt');
+  assert.equal(refined.requirements.audience, 'women');
+  assert.deepEqual(refined.requirements.features, ['short sleeves']);
 });

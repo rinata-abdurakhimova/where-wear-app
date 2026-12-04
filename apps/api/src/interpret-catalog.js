@@ -1,5 +1,5 @@
 import { colors } from '../../../packages/ai/src/catalog-terms.js';
-import { readCatalogBudget, readCatalogFabric, readCatalogSize } from './catalog-criteria.js';
+import { namedCatalogFiber, readCatalogBudget, readCatalogFabric, readCatalogSize } from './catalog-criteria.js';
 import { searchFeatures, sleeveLengths, sleevePatterns } from './listing-features.js';
 import { reviewGarmentPhoto } from './photo-review.js';
 import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
@@ -71,6 +71,9 @@ export function interpretCatalogText(query = '', currency = 'UAH') {
     ? listingAudience(text) : null;
   const styleText = text.replace(/-/g, ' ');
   const preferences = ['relaxed fit', 'ribbed', 'boxy silhouette'].filter((style) => styleText.includes(style));
+  // A named fiber still guides wording and ranking when it is not a percentage filter.
+  const fiber = !fabric && namedCatalogFiber(text);
+  if (fiber) preferences.push(fiber);
   return { requirements: {
     ...(size && { size }), ...(color && { color }), ...(alternatives.length && { alternatives }), ...(maxPriceMinor !== undefined && { maxPriceMinor }),
     ...(fabric && { fabric }), ...(features.length && { features }),

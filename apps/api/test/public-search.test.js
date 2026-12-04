@@ -239,11 +239,15 @@ test('Shopping products link directly when verified and use country-specific ret
     requirements: { size: 'M', color: 'yellow' }, favoriteWebsites: [] }, { searchPublicWeb });
   assert.deepEqual(new Set(checked), new Set([url, otherUrl]));
   assert.equal(response.unresolvedLinks, 1);
-  assert.equal(response.unverifiedShoppingCount, 1);
+  assert.equal(response.unverifiedShoppingCount, 0);
   assert.equal(response.excludedForDelivery, 1);
   assert.equal(response.unconfirmed.length, 1);
   const [listing] = response.unconfirmed;
   assert.equal(listing.url, url);
+  // Without stock, photo or price the other offer stays visible only as a similar product.
+  const unknownStock = response.similar.find(({ title }) => title === 'Yellow sweater');
+  assert.equal(unknownStock.inStock, undefined);
+  assert.ok(unknownStock.unconfirmedFields.includes('stock'));
   assert.deepEqual(listing.sizes, ['One size']);
   assert.deepEqual(listing.colors, ['yellow']);
   assert.equal(listing.material, '100% cotton');
@@ -253,7 +257,7 @@ test('Shopping products link directly when verified and use country-specific ret
   assert.deepEqual(listing.unconfirmedFields, ['size']);
 });
 
-test('blocked Shopping links require stock evidence for the same offer, and explicit unavailable evidence wins', async () => {
+test('blocked Shopping links keep unknown stock unconfirmed, and explicit unavailable evidence wins', async () => {
   const verifiedLink = 'https://www.google.com/search?ibp=oshop&prds=catalogid:101&gl=ua&udm=28';
   const ids = ['confirmed', 'unknown', 'sold', 'wrong-offer', 'gone'];
   const url = (id) => `https://answear.ua/p/${id}`;
@@ -277,10 +281,13 @@ test('blocked Shopping links require stock evidence for the same offer, and expl
     readProductPage: async (product) => ({ pageStatus: product.url === url('gone') ? 410 : 403 })
   });
   const result = await search({ query: 'black sweater', country: 'UA', currency: 'UAH', retailers: [], onlySelected: false });
-  assert.deepEqual(result.products.map(({ url, verifiedStock, stockSource }) => [url, verifiedStock, stockSource]), [
-    [verifiedLink, true, 'google']
-  ]);
-  assert.equal(result.unverifiedShoppingCount, 4);
+  const offer = (id) => result.products.find(({ title: name }) => name.startsWith(title(id)));
+  const stock = new Map(ids.filter(offer).map((id) => [title(id), [offer(id).verifiedStock, offer(id).stockSource]]));
+  assert.deepEqual(stock.get(title('confirmed')), [true, 'google']);
+  assert.equal(offer('confirmed').url, verifiedLink);
+  for (const id of ['unknown', 'wrong-offer']) assert.deepEqual(stock.get(title(id)), [undefined, undefined]);
+  for (const id of ['sold', 'gone']) assert.equal(stock.has(title(id)), false);
+  assert.equal(result.unverifiedShoppingCount, 2);
   assert.ok(seen.includes(`${title('unknown')} Answear`));
   assert.ok(result.unavailableShopping.includes(url('sold')));
   assert.ok(result.unavailableShopping.includes(url('gone')));
@@ -605,4 +612,31 @@ test('product markup includes retailer image links and lazy product photos', () 
       <h1 itemprop="name">Jeans</h1><img itemprop="image" data-src="/lazy.webp" src="/placeholder.png">
     </main></body></html>`, 'https://answear.ua/p/black-jeans', 'UA');
   assert.deepEqual(page.imageUrls, ['https://answear.ua/lazy.webp', 'https://answear.ua/fallback.webp', 'https://answear.ua/main.webp']);
+});
+
+test('size variants of one product become one offer, while identical titles stay apart', async () => {
+  const offers = [
+    ['Жіноча біла лляна сорочка Білий 36 Gant 4300623', '1'], ['Жіноча біла лляна сорочка Білий 38 Gant 4300623', '2'],
+    ['Сорочка жіноча лляна 23047 білого кольору-XL', '3'], ['Сорочка жіноча лляна 23047 білого кольору-S', '4'],
+    ['Біла сорочка', '5'], ['Біла сорочка', '6']
+  ];
+  const search = createPublicSearch('test-search-key', {
+    fetchResults: async (endpoint) => endpoint.endsWith('/shopping')
+      ? Response.json({ shopping: offers.map(([title, id]) => ({ title, source: 'md-fashion.ua', productId: id, price: '1 000 UAH', inStock: true })) })
+      : Response.json({ organic: [] })
+  });
+  const result = await search({ query: 'біла лляна сорочка', country: 'UA', currency: 'UAH', retailers: [], onlySelected: false });
+  assert.deepEqual(result.products.map(({ title }) => title), [offers[0][0], offers[2][0], 'Біла сорочка', 'Біла сорочка']);
+});
+
+test('size variants written after a separator or as words are one offer', async () => {
+  const titles = ['Pure White Linen Shirt for Women | Lightweight & Trendy XL', 'Pure White Linen Shirt for Women | Lightweight & Trendy L',
+    'Atheer Shirt White Women Extra Large', 'Atheer Shirt White Women Large'];
+  const search = createPublicSearch('test-search-key', {
+    fetchResults: async (endpoint) => endpoint.endsWith('/shopping')
+      ? Response.json({ shopping: titles.map((title, index) => ({ title, source: 'Sylora', productId: String(index + 1), price: '700 UAH' })) })
+      : Response.json({ organic: [] })
+  });
+  const result = await search({ query: 'white linen shirt', country: 'UA', currency: 'UAH', retailers: [], onlySelected: false });
+  assert.deepEqual(result.products.map(({ title }) => title), [titles[0], titles[2]]);
 });

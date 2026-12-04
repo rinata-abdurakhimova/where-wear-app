@@ -19,9 +19,16 @@ export function listingAudience(...sources) {
   return null;
 }
 
-export function audienceKeyword(audience, country) {
-  if (audience === 'kids') return ({ UA: 'дитячий', DE: 'Kinder', PL: 'dziecięce' })[country] ?? 'kids';
+const ukrainianEndings = { masculine: 'ий', feminine: 'а', neuter: 'е', plural: 'і' };
+
+/** Ukrainian adjectives agree with the garment, as in "жіноча сорочка" and "жіночі джинси". */
+export function audienceKeyword(audience, country, gender = 'masculine') {
   if (audience === 'unisex') return country === 'UA' ? 'унісекс' : 'unisex';
-  const terms = { UA: ['чоловічий', 'жіночий'], DE: ['Herren', 'Damen'], PL: ['męskie', 'damskie'] };
+  if (country === 'UA' && ['men', 'women', 'kids'].includes(audience)) {
+    const stem = { men: 'чоловіч', women: 'жіноч', kids: 'дитяч' }[audience];
+    return stem + (ukrainianEndings[gender] ?? ukrainianEndings.masculine);
+  }
+  if (audience === 'kids') return ({ DE: 'Kinder', PL: 'dziecięce' })[country] ?? 'kids';
+  const terms = { DE: ['Herren', 'Damen'], PL: ['męskie', 'damskie'] };
   return audience && (terms[country] ?? ["men's", "women's"])[audience === 'men' ? 0 : 1];
 }

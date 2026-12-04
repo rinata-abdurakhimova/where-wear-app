@@ -13,7 +13,7 @@ export const garmentTerms = terms([
   [/hoodies|hoodie|худі/, 'hoodie', 'худі'],
   [/sweatshirts?|світшот\p{L}*/, 'sweatshirt', 'світшот'],
   [/t[- ]?shirts?|tees?|футболк\p{L}*/, 't-shirt', 'футболка'],
-  [/shirts?|сорочк\p{L}*/, 'shirt', 'сорочка'],
+  [/shirts?|сорочк\p{L}*|рубашк\p{L}*|вишиванк\p{L}*/, 'shirt', 'сорочка'],
   [/blouses?|блуз\p{L}*/, 'blouse', 'блуза'],
   [/dresses|dress|сукн\p{L}*|платт\p{L}*/, 'dress', 'сукня'],
   [/skirts?|спідниц\p{L}*/, 'skirt', 'спідниця'],

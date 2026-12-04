@@ -100,6 +100,13 @@ export function listedMaterial(title, snippet) {
   return '';
 }
 
+/** A fiber named without a percentage, as in "linen shirt", describes the item without setting a minimum. */
+export function namedCatalogFiber(text) {
+  if ([...text.matchAll(percentFirst), ...text.matchAll(fiberFirst)].length) return undefined;
+  const fiber = fibers.get(namedFiber.exec(text)?.[1]);
+  return fiber && fiber !== 'denim' ? fiber : undefined;
+}
+
 export function readCatalogFabric(text, warnings) {
   // In "95% cotton, 5% polyester", each percentage is tied to its following fiber.
   const forward = [...text.matchAll(percentFirst)].map(([, percent, fiber]) => [fiber, percent]);

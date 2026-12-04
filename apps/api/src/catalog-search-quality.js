@@ -15,10 +15,10 @@ function describeCatalogPiece({ query, preferences, requirements, referenceCuts 
   const patterns = tags.filter((tag) => patternOptions.includes(tag)).slice(0, 2);
   const cuts = (referenceCuts.length ? referenceCuts : tags.filter((tag) => !patternOptions.includes(tag))).slice(0, 2);
   const details = [...new Set([...(requirements.features ?? []), ...preferences])].slice(0, 5);
-  if (category !== 'jeans' && !cuts.length && !patterns.length && !details.length && !requirements.appearance) return null;
-
+  // The shopper's words carry traits that are not filters, such as linen or midi, into the localized wording.
+  const name = query.trim().slice(0, 60) || category;
   return {
-    name: category, categories: [category], colors: requirements.color ? [requirements.color] : [],
+    name, categories: [category], colors: requirements.color ? [requirements.color] : [],
     cuts, patterns, details: [...new Set([...details, requirements.appearance].filter(Boolean))].slice(0, 5)
   };
 }
@@ -31,12 +31,12 @@ export function createCatalogSearch(searchLive, { localize } = {}) {
 
     const { queries, simpler, traits, avoid } = await describe({ piece, search });
     const { query, requirements, country, refined } = search;
-    const broadDenim = !refined && piece.name === 'jeans' && !requirements.color &&
+    const broadDenim = !refined && piece.categories[0] === 'jeans' && !requirements.color &&
       !requirements.alternatives?.length && !piece.cuts.length && !piece.patterns.length && !piece.details.length;
-    const sparkleDenim = refined && piece.name === 'jeans' && requirements.features?.includes('sparkle');
+    const sparkleDenim = refined && piece.categories[0] === 'jeans' && requirements.features?.includes('sparkle');
     const sparkleTerms = country === 'UA' ? ['зі стразами', 'з кристалами', 'з блискітками'] : ['rhinestone', 'crystal embellished', 'glitter'];
     const sparkleQueries = sparkleDenim ? sparkleTerms.map((term) =>
-      pieceSearchText(piece.name, country, { ...requirements, features: [] }, [...piece.cuts, term])) : [];
+      pieceSearchText(piece.categories[0], country, { ...requirements, features: [] }, [...piece.cuts, term])) : [];
     if (sparkleDenim && country === 'UA' && !search.favoriteWebsites?.length) {
       sparkleQueries.push(sparkleQueries[0] + ' (Answear OR Reserved OR Cropp OR Mango)');
     }
@@ -45,12 +45,14 @@ export function createCatalogSearch(searchLive, { localize } = {}) {
         'чорні джинси ' + (requirements.audience === 'men' ? 'чоловічі' : requirements.audience === 'women' ? 'жіночі' : ''),
         'джинси ' + (requirements.audience === 'men' ? 'чоловічі' : requirements.audience === 'women' ? 'жіночі' : '') + ' (Reserved OR Cropp OR Sinsay OR Mango OR Zara)']
       : ['blue dark wash jeans', 'black jeans', 'jeans (Mango OR Zara OR H&M)']) : [];
+    // A query in another language finds shops that do not deliver to the market, so the localized wording leads.
+    const foreignQuery = !refined && country === 'UA' && /\p{L}/u.test(query) && !/\p{Script=Cyrillic}/u.test(query) && queries.length;
     // Grouped alternatives keep their own search terms and filter combinations.
     const request = requirements.alternatives?.length ? search : {
-      ...search,
+      ...search, ...(foreignQuery && { searchText: queries[0] }),
       alternateSearchTexts: [...new Set([...targetedDenim, ...sparkleQueries, ...(search.alternateSearchTexts ?? []), ...queries])]
         .filter((value) => value.toLowerCase() !== query.toLowerCase()).slice(0, 4),
-      fallbackSearchText: simpler || pieceSearchText(piece.name, country, requirements,
+      fallbackSearchText: simpler || pieceSearchText(piece.categories[0], country, requirements,
         [...piece.cuts, ...piece.patterns.filter((pattern) => pattern !== 'solid')])
     };
     const result = await searchLive(request);

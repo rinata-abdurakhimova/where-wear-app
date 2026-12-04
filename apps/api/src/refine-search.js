@@ -185,11 +185,13 @@ export async function refineSearch(input, generate = generateGeminiJson, readPho
     if (updated.alternatives?.some((option) => option.sleeve) && updated.features) {
       updated.features = updated.features.filter((feature) => !sleeveLengths.includes(feature));
     }
-    if (updated.alternatives?.length === 1 && !updated.alternatives[0].sleeve) {
-      const [{ features, ...single }] = updated.alternatives;
+    // One group is not a choice. As shared requirements it keeps the garment check and similar results.
+    if (updated.alternatives?.length === 1) {
+      const [{ features, sleeve, ...single }] = updated.alternatives;
       delete updated.alternatives;
       Object.assign(updated, single);
-      if (features?.length) updated.features = [...new Set([...(updated.features ?? []), ...features])].slice(0, 5);
+      const joined = [...(sleeve ? [sleeve] : []), ...(features ?? [])];
+      if (joined.length) updated.features = [...new Set([...joined, ...(updated.features ?? [])])].slice(0, 5);
     }
     const followsColor = (text) => {
       const named = typeof text === 'string' && catalogColor(text);
