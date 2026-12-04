@@ -593,13 +593,14 @@ export async function searchLiveRetailers({
     ? [broaderQuery, `${fabric.minPercent}%`, localizedSearchFiber(fabric.fiber, country)].join(' ') : null;
   const alternateQuery = fiberQuery && fiberQuery.toLowerCase() !== publicQuery.toLowerCase() ? fiberQuery
     : minimumMatches > 1 && sameQuery && !targetSelected ? `${broaderQuery} ${buyTerm}` : broaderQuery;
-  if (indexed && alternateSearchTexts.length) {
+  const canExpandIndex = indexed && !indexed.creditsExhausted;
+  if (canExpandIndex && alternateSearchTexts.length) {
     const results = await Promise.all(alternateSearchTexts.map((text) => searchIndex(text, targetSelected)));
     results.forEach((result, index) => addIndexPage(result, alternateSearchTexts[index], targetSelected));
     if (countMatches() < Math.min(minimumMatches, target) && broaderQuery.toLowerCase() !== publicQuery.toLowerCase()) {
       addIndexPage(await searchIndex(broaderQuery, targetSelected), broaderQuery, targetSelected);
     }
-  } else if (indexed && reviewedRequirements.alternatives?.length) {
+  } else if (canExpandIndex && reviewedRequirements.alternatives?.length) {
     const variants = new Map(reviewedRequirements.alternatives.map((option) => {
       const branch = alternativeRequirements(reviewedRequirements, option);
       const branchTerms = option.garment ? keywords(query, preferences, option.garment) : terms;
@@ -612,7 +613,7 @@ export async function searchLiveRetailers({
     const queries = [...variants].filter(([variant]) => variant.toLowerCase() !== publicQuery.toLowerCase());
     const results = await Promise.all(queries.map(([variant, branch]) => searchIndex(variant, targetSelected, undefined, branch)));
     results.forEach((result, index) => addIndexPage(result, queries[index][0], targetSelected));
-  } else if (indexed && (targetSelected || alternateQuery.toLowerCase() !== publicQuery.toLowerCase()) &&
+  } else if (canExpandIndex && (targetSelected || alternateQuery.toLowerCase() !== publicQuery.toLowerCase()) &&
       countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target))) {
     addIndexPage(await searchIndex(alternateQuery, targetSelected), alternateQuery, targetSelected);
   }
@@ -673,6 +674,11 @@ export async function searchLiveRetailers({
     ...listings.filter(({ delivery }) => delivery?.status === 'unavailable').map(({ url }) => url)
   ]).size;
   const publicSearchChecked = pages.some(({ checked }) => checked);
+  const publicSearchIssue = publicSearchChecked ? undefined
+    : pages.some(({ creditsExhausted }) => creditsExhausted) ? 'Public web search is paused because its search credits have run out.'
+      : searchPublicWeb ? 'Public web search is temporarily unavailable.' : 'Public web search needs a search API key.';
+  const fallbackSearch = new URL('https://www.google.com/search');
+  fallbackSearch.search = new URLSearchParams({ q: publicQuery, gl: country.toLowerCase(), udm: '28' });
   const sumPageCounts = (field) => pages.reduce((sum, page) => sum + (page[field] ?? 0), 0);
   return {
     mode: 'live',
@@ -695,8 +701,8 @@ export async function searchLiveRetailers({
     missingRequiredDetailsCount: unconfirmed.filter(needsRequestedDetails).length,
     catalogsChecked: outcomes.filter(({ catalogAvailable }) => catalogAvailable).length,
     publicSearchChecked,
-    ...(!publicSearchChecked && { publicSearchIssue: searchPublicWeb ? 'Public web search is temporarily unavailable.'
-      : 'Public web search needs a search API key.' }),
+    ...(publicSearchIssue && { publicSearchIssue }),
+    ...(publicSearchIssue && !onlySelected && { fallbackSearchUrl: fallbackSearch.href }),
     retailers: outcomes.map(({ listings: _listings, ...retailer }) => ({ ...retailer,
       ...(indexCounts.has(retailer.id) && { indexedMatches: indexCounts.get(retailer.id) }) }))
   };

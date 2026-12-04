@@ -276,7 +276,7 @@ export function liveCards(response, cardLimit) {
 
 function LiveResults({ response, cards, comparison, onRefine, busy }) {
   const { listingsChecked, indexedCandidates = 0, catalogsChecked, retailers, source, missingRequiredDetailsCount = 0,
-    publicSearchChecked, publicSearchIssue, currency, country, unverifiedShoppingCount = 0, excludedForDelivery = 0,
+    publicSearchChecked, publicSearchIssue, fallbackSearchUrl, currency, country, unverifiedShoppingCount = 0, excludedForDelivery = 0,
     excludedIndexed = 0,
     appliedRequirements = {} } = response;
   const confirmed = cards.some(({ match }) => match === 'confirmed');
@@ -314,6 +314,9 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
               : 'No stores are configured for this destination.'}</p>
       )}
       {publicSearchIssue && <p className={styles.catalogStatus}>{publicSearchIssue}</p>}
+      {!cards.length && fallbackSearchUrl && <p>
+        <a href={fallbackSearchUrl} target="_blank" rel="noopener noreferrer">Continue on Google Shopping</a>
+      </p>}
       {(unverifiedShoppingCount > 0 || excludedIndexed > 0) && (
         <details className={styles.catalogStatus}>
           <summary>Why some results are missing</summary>

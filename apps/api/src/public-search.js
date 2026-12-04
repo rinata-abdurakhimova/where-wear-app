@@ -134,8 +134,13 @@ function productPriority(product, requirements, currency) {
     (price !== undefined && maxPriceMinor !== undefined ? (price * 100 <= maxPriceMinor ? 1 : -5) : 0);
 }
 
-export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPage, resolveProductLink } = {}) {
+class SearchCreditsExhausted extends Error {}
+
+export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPage, resolveProductLink, now = Date.now } = {}) {
+  let creditRetryAt = 0;
+
   async function request(provider, query, country, { timeout = 7_000, page = 1 } = {}) {
+    if (now() < creditRetryAt) throw new SearchCreditsExhausted();
     const endpoint = provider === 'shopping' ? 'shopping' : 'search';
     const response = await fetchResults(`https://google.serper.dev/${endpoint}`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
@@ -146,7 +151,15 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       })
     });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
+      if (response.status === 400) {
+        const body = await response.json().catch(() => null);
+        if (body?.message === 'Not enough credits') {
+          creditRetryAt = now() + 60_000;
+          throw new SearchCreditsExhausted();
+        }
+      } else {
+        await response.body?.cancel().catch(() => {});
+      }
       throw new Error('Could not search the public index.');
     }
     const body = await response.json();
@@ -178,6 +191,8 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
     const extraShopping = page === 1 && resolveProductLink && fiberTerm && !productTitleKey(text).includes(productTitleKey(fiberTerm))
       ? request('shopping', `${text} ${fiberTerm}`, country, { timeout: 4_000 }).catch(() => []) : null;
     const outcomes = await Promise.allSettled(providers.map((provider) => request(provider, text, country, { page })));
+    const creditsExhausted = outcomes.some((outcome) =>
+      outcome.status === 'rejected' && outcome.reason instanceof SearchCreditsExhausted);
     const listings = new Map();
     const verifyUnknownLinks = Boolean(readProductPage && resolveProductLink);
     const context = { country, allowedStores, merchantIds, verifyUnknownLinks };
@@ -322,6 +337,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       ? { ...product, incompleteDetails: true } : product);
     return {
       checked: outcomes.some(({ status }) => status === 'fulfilled'),
+      ...(creditsExhausted && { creditsExhausted }),
       ...(continuingProviders.length && { nextPage: { page: page + 1, providers: continuingProviders } }),
       products: withDetails,
       unavailableShopping: [...unavailableShopping],

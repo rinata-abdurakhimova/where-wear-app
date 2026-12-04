@@ -41,6 +41,9 @@ export default function LookSection({ piece, section, pick, stale, onToggle, onS
         {response && !cards.length && (
           <p>{response.publicSearchIssue ?? 'No matching products found. Try another color, a simpler description, or a wider size or price.'}</p>
         )}
+        {!cards.length && response?.fallbackSearchUrl && <p>
+          <a href={response.fallbackSearchUrl} target="_blank" rel="noopener noreferrer">Continue on Google Shopping</a>
+        </p>}
         {cards.length > 0 && (
           <>
             {response.publicSearchIssue && <p className={form.hint}>{response.publicSearchIssue}</p>}
