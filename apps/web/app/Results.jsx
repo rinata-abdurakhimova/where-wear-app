@@ -5,6 +5,7 @@ import catalog from '../fixtures/catalog.json';
 import { favoriteSnapshot } from '../lib/favorites';
 import { describeAlternatives } from '../lib/search-filters';
 import { formatDate, formatPrice } from '../lib/format';
+import CardsPerRow, { useCardColumns } from './CardsPerRow';
 import FavoriteButton from './FavoriteButton';
 import PriceComparison from './PriceComparison';
 import styles from './Results.module.scss';
@@ -366,11 +367,10 @@ export default function Results({
   currency, filtersHeadingRef, onRefine, refining, search, previousSearches = [], refinementResult,
 }) {
   const [selections, setSelections] = useState(() => new Map());
-  const [preferredColumns, setPreferredColumns] = useState(2);
-  const [maxColumns, setMaxColumns] = useState(1);
   const [filtersShortcutVisible, setFiltersShortcutVisible] = useState(false);
   const resultsRef = useRef(null);
-  const columns = Math.min(preferredColumns, maxColumns);
+  const cardColumns = useCardColumns(resultsRef);
+  const { columns } = cardColumns;
   const liveResponse = response?.mode === 'live';
   const count = response?.results?.length;
   const liveCount = liveResponse ? response.discovery.length + (response.unconfirmed?.length ?? 0) + (response.similar?.length ?? 0) : 0;
@@ -391,15 +391,6 @@ export default function Results({
   const products = Array.from(selections.values()).filter((item) => item.currency === currency);
   const savedCurrencies = [...new Set(Array.from(selections.values(), (item) => item.currency))];
   const selectedIds = new Set(products.map(({ id }) => id));
-
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      const { width } = entry.contentRect;
-      setMaxColumns(width >= 960 ? 3 : width >= 580 ? 2 : 1);
-    });
-    observer.observe(resultsRef.current);
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => {
@@ -442,21 +433,7 @@ export default function Results({
                 </select>
               </label>
             )}
-            {visibleCardIds.size > 0 && (maxColumns === 1 ? (
-              <span>1 card per row</span>
-            ) : (
-              <div className={styles.cardsPerRow} role="group" aria-label="Cards per row">
-                <span aria-hidden="true">Cards per row</span>
-                <div className={styles.rowOptions}>
-                  {[1, 2, 3].slice(0, maxColumns).map((value) => (
-                    <button type="button" key={value} aria-pressed={columns === value}
-                      aria-label={`${value} ${value === 1 ? 'card' : 'cards'} per row`} onClick={() => setPreferredColumns(value)}>
-                      {value}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+            {visibleCardIds.size > 0 && <CardsPerRow {...cardColumns} />}
           </div>
         )}
       </div>

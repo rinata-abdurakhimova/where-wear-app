@@ -24,7 +24,7 @@
   font-size: 0.84rem;
 }
 
-.cardsToShow, .cardsPerRow {
+.cardsToShow {
   display: inline-flex;
   align-items: center;
   gap: t.$space-2;
@@ -39,29 +39,6 @@
     background: t.$bg-base;
     color: t.$text-primary;
     font: inherit;
-  }
-}
-
-.rowOptions {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid t.$border-color;
-  border-radius: t.$button-radius;
-  background: t.$bg-surface;
-
-  button {
-    min-width: 36px;
-    min-height: 34px;
-    padding: 0 t.$space-2;
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: t.$text-secondary;
-    font-weight: 700;
-
-    &:hover { background: t.$bg-subtle; }
-    &[aria-pressed='true'] { background: t.$accent-glow; color: t.$accent-hover; }
   }
 }
 
@@ -134,7 +111,7 @@
   gap: t.$space-4;
   margin-block: t.$space-3 t.$space-4;
 
-  > .card {
+  > .card, > li > .card {
     display: flex;
     flex-direction: column;
     min-width: 0;
