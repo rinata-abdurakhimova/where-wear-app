@@ -4,7 +4,7 @@ import { LocalAccountImport } from './AccountAccess';
 import SearchCatalog from './SearchCatalog';
 import { AccountProvider } from '../lib/account-provider';
 import { InterfaceProvider } from '../lib/interface-provider';
-import { getInterface } from '../lib/interface-server';
+import { getInterface, interfaceVersion } from '../lib/interface-server';
 import { MonthlyBudgetProvider } from '../features/monthly-frog/MonthlyBudget';
 import { PurchasesProvider } from '../features/purchases/PurchasesProvider';
 import './globals.scss';
@@ -22,7 +22,7 @@ export default async function RootLayout({ children }) {
   return (
     <html lang={locale} dir={dir}>
       <body>
-        <InterfaceProvider locale={locale} messages={messages}>
+        <InterfaceProvider locale={locale} messages={messages} version={interfaceVersion}>
           <AccountProvider>
             <PurchasesProvider>
               <MonthlyBudgetProvider>

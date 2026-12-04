@@ -13,6 +13,8 @@ export const interfaceLocales = Object.freeze([
   'uz', 'vi', 'wo', 'xh', 'yi', 'yo', 'yue', 'zh-Hans', 'zh-Hant', 'zh-HK', 'zu',
 ]);
 
+export const interfaceLanguageCookie = 'wherewear-browser-language';
+
 const supported = new Set(interfaceLocales);
 const rtlScripts = new Set(['Arab', 'Hebr', 'Thaa', 'Nkoo', 'Adlm', 'Rohg', 'Syrc']);
 
@@ -46,6 +48,10 @@ export function resolveInterface(languages = []) {
     if (key) return { key, locale: twi ? locale.baseName.replace(/^ak/, 'tw') : locale.baseName, dir: rtlScripts.has(inferredScript) ? 'rtl' : 'ltr' };
   }
   return { key: 'en', locale: 'en', dir: 'ltr' };
+}
+
+export function resolveBrowserInterface({ language, languages = [] }) {
+  return resolveInterface([language, ...languages]);
 }
 
 export function createTranslator(messages = {}) {
