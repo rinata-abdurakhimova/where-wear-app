@@ -68,9 +68,23 @@
   align-items: end;
 }
 
-.storeSettings:empty { display: none; }
-.storeSettings > .hint { margin-bottom: t.$space-2; }
-.storeSettings a { font-size: 0.84rem; }
+.storeSettings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: t.$space-2 t.$space-4;
+
+  &:empty { display: none; }
+  > :is(div, p, fieldset) { flex-basis: 100%; }
+
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.84rem;
+    overflow-wrap: anywhere;
+  }
+}
 .filterDetails { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
 
 .storeOptions {
@@ -84,7 +98,6 @@
   align-items: center;
   gap: 6px;
   min-height: 42px;
-  margin-top: t.$space-2;
   border: 1px solid t.$border-color;
   border-radius: t.$button-radius;
   padding: 5px 9px;
@@ -92,7 +105,7 @@
   cursor: pointer;
 
   &:has(input:checked) { background: t.$bg-subtle; }
-  input { margin: 0; width: 15px; height: 15px; accent-color: t.$accent-primary; }
+  input { flex: none; margin: 0; width: 15px; height: 15px; accent-color: t.$accent-primary; }
   svg { color: t.$accent-hover; }
 }
 
@@ -261,6 +274,7 @@
 @include t.below(500px) {
   .workspace { gap: t.$space-5; }
   .panel { padding: t.$space-4; }
+  .storeSettings { align-items: flex-start; flex-direction: column; }
   .filterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .primaryButton { width: 100%; }
 }

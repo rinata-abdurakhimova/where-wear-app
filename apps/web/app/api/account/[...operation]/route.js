@@ -87,7 +87,8 @@ async function authAction(client, request, action) {
   if (error?.status >= 500) return failure('Could not register right now. Try again later.', 503);
   if (error?.code === 'weak_password') return failure('Choose a stronger password.', 400);
   if (error && !['user_already_exists', 'email_exists'].includes(error.code)) return failure('Could not register. Check your email and password.', 400);
-  return json(data?.session ? { signedIn: true } : { message: 'Check your inbox for a confirmation link.' });
+  if (data?.session) return json({ signedIn: true });
+  return json({ message: `If your email still needs verification, we’ve sent a confirmation link to ${email}. Check your inbox and open the link to finish signing up.` });
 }
 
 async function wardrobeAction(client, user, request, id, operation) {

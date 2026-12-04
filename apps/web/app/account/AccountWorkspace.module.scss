@@ -17,12 +17,16 @@
 
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: t.$space-4;
   padding: t.$space-5;
   border: 1px solid t.$border-color;
   border-radius: t.$card-radius;
   background: t.$bg-surface;
 }
+
+.savedGrid { margin-top: t.$space-5; }
+.savedGrid .panel { overflow-wrap: anywhere; }
 
 .panel h2, .auth h2 {
   display: flex;
@@ -54,12 +58,14 @@
 
 .panel input:not([type='checkbox']), .panel select, .auth input {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: t.$space-2 t.$space-3;
   border: 1px solid t.$border-color;
   border-radius: t.$button-radius;
   color: t.$text-primary;
   background: t.$bg-base;
+  font-size: 1rem;
   font-weight: 400;
 }
 
@@ -169,6 +175,7 @@
 
 .itemPhoto {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -222,4 +229,13 @@
 @include t.below(500px) {
   .panel { padding: t.$space-4; }
   .fields { grid-template-columns: minmax(0, 1fr); }
+  .panel .websiteForm { grid-template-columns: minmax(0, 1fr); }
+}
+
+.confirmation {
+  padding: t.$space-3 t.$space-4;
+  border-radius: t.$button-radius;
+  background: t.$success-bg;
+  color: t.$success-text;
+  overflow-wrap: anywhere;
 }
