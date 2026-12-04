@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { createDeliveryVerifier } from './delivery-verification.js';
+import { describeCard } from './card-details.js';
+import { createDeliveryVerifier, knownDeliveryPolicy } from './delivery-verification.js';
 
 const jobLifetime = 5 * 60_000;
 const checkTimeout = 60_000;
@@ -7,7 +8,17 @@ const workersPerSearch = 5;
 const maxJobs = 100;
 const maxActiveJobs = 10;
 
-export function createDeliveryJobs({ forSearch = createDeliveryVerifier(), now = Date.now } = {}) {
+async function checkInParallel(values, count, check, signal) {
+  const entries = values[Symbol.iterator]();
+  await Promise.all(Array.from({ length: Math.min(values.length, count) }, async () => {
+    for (const entry of entries) {
+      if (signal.aborted) return;
+      await Promise.resolve().then(() => check(entry)).catch(() => {});
+    }
+  }));
+}
+
+export function createDeliveryJobs({ forSearch = createDeliveryVerifier(), readPhotoColors, now = Date.now } = {}) {
   const jobs = new Map();
   const waiting = [];
   let activeJobs = 0;
@@ -20,23 +31,30 @@ export function createDeliveryJobs({ forSearch = createDeliveryVerifier(), now =
 
   function start(result) {
     if (!result?.country || result.mode !== 'live') return result;
+    const groups = Object.fromEntries(['discovery', 'unconfirmed', 'similar'].map((name) =>
+      [name, (result[name] ?? []).map((listing) => {
+        const policy = knownDeliveryPolicy(listing, result.country);
+        const card = describeCard(listing);
+        return policy ? { ...card, deliveryPolicyUrl: policy } : card;
+      })]));
     const candidates = new Map();
-    for (const listing of [...result.discovery, ...(result.unconfirmed ?? []), ...(result.similar ?? [])]) {
+    for (const listing of Object.values(groups).flat()) {
       candidates.set(listing.id ?? listing.url, listing);
     }
-    if (!candidates.size) return result;
+    const described = { ...result, ...groups };
+    if (!candidates.size) return described;
     const time = now();
     for (const [id, job] of jobs) {
       if (job.expiresAt <= time) jobs.delete(id);
     }
     if (jobs.size >= maxJobs) {
       const oldest = [...jobs].find(([, job]) => job.done);
-      if (!oldest) return result;
+      if (!oldest) return described;
       jobs.delete(oldest[0]);
     }
 
     const id = randomUUID();
-    const job = { expiresAt: time + jobLifetime, done: false, updates: [] };
+    const job = { expiresAt: time + jobLifetime, done: false, updates: new Map(), facts: new Map() };
     jobs.set(id, job);
     waiting.push(() => {
       const finish = () => {
@@ -49,26 +67,66 @@ export function createDeliveryJobs({ forSearch = createDeliveryVerifier(), now =
       const signal = AbortSignal.timeout(checkTimeout);
       signal.addEventListener('abort', finish, { once: true });
       const verify = forSearch(result.country, signal);
-      const entries = candidates.entries();
-
-      async function checkListings() {
-        for (const [key, listing] of entries) {
-          if (signal.aborted) return;
-          const evidence = await Promise.resolve().then(() => verify(listing)).catch(() => null);
-          if (!signal.aborted) job.updates.push([key, evidence]);
-        }
+      const entries = [...candidates];
+      const publishEvidence = (key, evidence) => {
+        const previous = job.updates.get(key);
+        if (evidence?.status === 'unknown') evidence = null;
+        if (signal.aborted || (previous && (!evidence || previous.scope === 'product'))) return;
+        job.updates.set(key, evidence ?? null);
+      };
+      const publishFacts = (key, facts) => {
+        if (!signal.aborted) job.facts.set(key, { ...job.facts.get(key), ...facts });
+      };
+      if (!verify.policyTarget) {
+        void checkInParallel(entries, workersPerSearch, async ([key, listing]) => {
+          publishEvidence(key, await verify(listing));
+        }, signal).finally(finish);
+        return;
       }
 
-      void Promise.allSettled(Array.from({ length: Math.min(candidates.size, workersPerSearch) }, checkListings)).then(finish);
+      const stores = new Map();
+      const products = entries.map(([key, listing]) => {
+        const target = verify.policyTarget(listing);
+        if (target) {
+          if (!stores.has(target.key)) stores.set(target.key, { target, keys: [] });
+          const group = stores.get(target.key);
+          if (!group.target.store.product && target.store.product) group.target = target;
+          group.keys.push(key);
+        }
+        return { target, key, listing };
+      });
+      const checkStore = async ({ target, keys }) => {
+        const evidence = await verify.checkPolicy(target);
+        for (const key of keys) publishEvidence(key, evidence);
+      };
+      const groups = [...stores.values()];
+      const known = groups.filter(({ target }) => target.known).sort((a, b) => a.target.priority - b.target.priority);
+      const policies = checkInParallel(known, 3, checkStore, signal)
+        .then(() => checkInParallel(groups.filter(({ target }) => !target.known), workersPerSearch, checkStore, signal));
+      const offers = checkInParallel(products, workersPerSearch, async ({ key, target, listing }) => {
+        const evidence = await verify.checkProduct(listing, (facts) => publishFacts(key, facts));
+        if (evidence || !target) publishEvidence(key, evidence);
+      }, signal);
+
+      const batches = [];
+      if (readPhotoColors) {
+        const photos = entries.filter(([, listing]) => !listing.colors?.length && listing.imageUrl);
+        for (let index = 0; index < photos.length; index += 5) batches.push(photos.slice(index, index + 5));
+      }
+      const colors = checkInParallel(batches, 2, async (batch) => {
+        const results = await readPhotoColors(batch.map(([, listing]) => listing), signal);
+        for (const { index, color } of results) publishFacts(batch[index][0], { photoColor: color });
+      }, signal);
+      void Promise.allSettled([policies, offers, colors]).then(finish);
     });
     runNext();
-    return { ...result, deliveryCheckId: id };
+    return { ...described, deliveryCheckId: id };
   }
 
   function read(id) {
     const job = jobs.get(id);
     if (!job || job.expiresAt <= now()) return null;
-    return { done: job.done, updates: job.updates };
+    return { done: job.done, updates: [...job.updates], ...(job.facts.size && { facts: [...job.facts] }) };
   }
 
   return { start, read };

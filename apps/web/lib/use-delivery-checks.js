@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { applyCardEvidence } from './card-evidence';
 
 export function useDeliveryChecks(responses) {
   const keys = [...new Set(responses.map((response) => response?.deliveryCheckId).filter(Boolean))].join(',');
@@ -28,7 +29,7 @@ export function useDeliveryChecks(responses) {
         }
         if (!response.ok) throw new Error('Delivery verification unavailable');
         const result = await response.json();
-        save(id, () => ({ done: result.done, evidence: new Map(result.updates) }));
+        save(id, () => ({ done: result.done, evidence: new Map(result.updates), facts: new Map(result.facts ?? []) }));
         if (result.done) return;
       } catch {
         if (!active) return;
@@ -49,20 +50,7 @@ export function useDeliveryChecks(responses) {
   return function withDelivery(response) {
     if (!response?.deliveryCheckId) return response;
     const check = checks.get(response.deliveryCheckId);
-    function update(listing) {
-      const key = listing.id ?? listing.url;
-      const evidence = check?.evidence?.get(key);
-      const pending = !check?.done && !check?.evidence?.has(key);
-      if (!evidence && listing.delivery?.scope === 'feed') return listing;
-      return {
-        ...listing,
-        delivery: evidence ?? null,
-        deliveryCountry: evidence?.status === 'confirmed' ? response.country : null,
-        deliveryPending: pending,
-        unconfirmedFields: evidence?.status === 'confirmed' || evidence?.status === 'unavailable'
-          ? listing.unconfirmedFields?.filter((field) => field !== 'delivery') : listing.unconfirmedFields,
-      };
-    }
+    const update = (listing) => applyCardEvidence(listing, response.country, check);
     return {
       ...response,
       discovery: response.discovery.map(update),

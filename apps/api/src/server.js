@@ -18,6 +18,7 @@ import { createSearchSnapshots } from './search-snapshot.js';
 import { createInterfaceTranslations } from './interface-language.js';
 import { createDeliveryJobs } from './delivery-jobs.js';
 import { createDeliveryVerifier } from './delivery-verification.js';
+import { createPhotoColorReader } from './card-details.js';
 
 const useGemini = process.argv.includes('--gemini');
 const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
@@ -89,7 +90,10 @@ const searchCatalog = searchLive && createCatalogSearch(searchLive, geminiReady 
 
 const app = createApp({
   loadCatalog: () => catalog,
-  deliveryJobs: useLiveCatalog ? createDeliveryJobs({ forSearch: createDeliveryVerifier({ useGemini: geminiReady }) }) : undefined,
+  deliveryJobs: useLiveCatalog ? createDeliveryJobs({
+    forSearch: createDeliveryVerifier({ useGemini: geminiReady }),
+    readPhotoColors: geminiReady ? createPhotoColorReader() : undefined
+  }) : undefined,
   loadInterface: geminiReady ? createInterfaceTranslations() : undefined,
   refineLive: searchPublicWeb && process.env.GEMINI_API_KEY?.trim() ? refineSearch : undefined,
   wardrobeReview: reviewWardrobePhoto,

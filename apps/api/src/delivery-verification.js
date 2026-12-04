@@ -1,6 +1,7 @@
 import { load } from 'cheerio/slim';
 import { extractGeminiUrl, generateGeminiJson, searchGeminiWeb } from '../../../packages/ai/src/providers/gemini.js';
 import { catalogRetailers } from './catalog-retailers.js';
+import { readIndexedCardFacts } from './card-details.js';
 import { documentText } from './delivery-evidence.js';
 import { readProductMarkup } from './indexed-product-details.js';
 import { retailerAddress, retailerDomain, retailerWebsite, readRetailerDocument } from './retailer-source.js';
@@ -14,16 +15,29 @@ const ebayItem = /\/itm\/(?:[^/]+\/)?(\d{9,15})\/?$/i;
 const policySources = new Map([
   ['hm.com/pl_pl', [
     'https://www2.hm.com/pl_pl/customer-service/shopping-at-hm/online-shopping.html',
-    'https://www2.hm.com/pl_pl/customer-service/shippinganddelivery.modal.html'
+    'https://www2.hm.com/pl_pl/customer-service/legal-and-privacy/terms-and-conditions.html',
+    'https://www2.hm.com/pl_pl/customer-service/shippinganddelivery.modal.html',
+    'https://www2.hm.com/pl_pl/customer-service/terms-link.modal.html'
   ]],
-  ['zalando.pl', ['https://www.zalando.pl/legal', 'https://www.zalando.pl/zalando-terms']],
-  ['answear.com', ['https://answear.com/a/regulamin', 'https://answear.com/faq']]
+  ['zalando.pl', ['https://www.zalando.pl/zalando-terms', 'https://www.zalando.pl/legal']],
+  ['answear.com', ['https://answear.com/a/regulamin', 'https://answear.com/faq']],
+  ['aboutyou.pl', ['https://www.aboutyou.pl/h/wysylka-dostawa/q-360014777420', 'https://www.aboutyou.pl/warunki-ogolne']],
+  ['renee.pl', ['https://www.renee.pl/help/wysylka-i-dostawa']],
+  ['bigstar.pl', ['https://bigstar.pl/a-regulamin-sklepu']],
+  ['leprive.pl', ['https://leprive.pl/pages/obsluga-klienta', 'https://leprive.pl/pages/regulamin']]
 ]);
+const polishMerchantDomains = new Map([['aboutyou', 'aboutyou.pl'], ['renee', 'renee.pl']]);
+const policyPriority = [...policySources.keys()];
 const polishPolicy = [
   /\bZamówienia realizujemy na terenie Polski\./iu,
   /\bDostawy realizowane są wyłącznie na terenie Polski\b[^.!?]*\./iu,
   /\bMusisz mieć ukończone 18 lat i podać polski adres dostawy i rozliczenia\./iu,
-  /\bTowary zakupione w Sklepie dostarczymy na wskazany przez Ciebie w zamówieniu adres na terenie Rzeczpospolitej Polskiej\./iu
+  /\bMusisz mieć także działający adres e-mail oraz podać adres dostawy na terenie Polski\./iu,
+  /\bTowary zakupione w Sklepie dostarczymy na wskazany przez Ciebie w zamówieniu adres na terenie Rzeczpospolitej Polskiej\./iu,
+  /\bProdukty zamówione na aboutyou\.pl mogą być dostarczone tylko na terenie Polski\./iu,
+  /\bDostawy są ważne i wykonywane wyłącznie na terenie Polski\./iu,
+  /\bZamówienia złożone na stronie www\.renee\.pl realizujemy wyłącznie na terenie Polski\./iu,
+  /\bProdukty zamawiane za pośrednictwem Sklepu Internetowego i Aplikacji są dostarczane wyłącznie na terenie Rzeczypospolitej Polskiej\./iu
 ];
 const proofSchema = {
   type: 'object',
@@ -58,7 +72,8 @@ function officialMarket(listing, country) {
   const product = direct && !externalIndex.test(domainOf(direct)) ? direct : null;
   const merchant = listing.shippingMerchant || listing.storeName || '';
   const hmName = /^h\s*&\s*m(?:\s|$)/i.test(merchant);
-  const id = product ? domainOf(product) : listing.retailerId ?? (hmName ? 'hm.com' : null);
+  const localizedDomain = country === 'PL' ? polishMerchantDomains.get(nameKey(merchant)) : null;
+  const id = product ? domainOf(product) : listing.retailerId ?? (hmName ? 'hm.com' : localizedDomain);
   const store = catalogRetailers.get(id);
   const homepage = product ? new URL(product.origin) : secureUrl(id && 'https://' + (store?.host ?? id));
   let market = marketOf(product);
@@ -67,6 +82,11 @@ function officialMarket(listing, country) {
   if (homepage && market) homepage.pathname = market + '/';
   return { product, merchant, id, homepage, market, marketplace: Boolean(listing.seller || store?.marketplace ||
     marketplaceHost.test(id ?? '') || marketplaceName.test(merchant)) };
+}
+
+export function knownDeliveryPolicy(listing, country) {
+  const { id, market, marketplace } = officialMarket(listing, country);
+  return marketplace ? undefined : policySources.get(id + market)?.[0];
 }
 
 function sameMarket(url, store) {
@@ -157,6 +177,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
     const documents = new Map();
     const policies = new Map();
     const products = new Map();
+    let indexedProducts = 0;
 
     function read(value) {
       const url = secureUrl(value);
@@ -211,7 +232,11 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
         instructions: 'Open only the supplied official URL using URL Context. Use unknown if it cannot be read. ' + options.instructions
       });
-      const proof = validProof(result, url, scope);
+      // The model can omit a status for a checkout address requirement even when it successfully retrieved the clause.
+      const polishClause = country === 'PL' && scope === 'retailer' && listedPolicy(url) && typeof result?.quote === 'string'
+        ? polishPolicy.map((pattern) => compact(result.quote).match(pattern)?.[0]).find(Boolean) : null;
+      const proof = validProof(polishClause && result.status === 'unknown'
+        ? { ...result, status: 'confirmed', quote: polishClause } : result, url, scope);
       return proof && { ...proof, retrievedVia: 'google' };
     }
 
@@ -257,7 +282,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       return null;
     }
 
-    async function productEvidence(store, page) {
+    async function productEvidence(store, page, reportDetails) {
       // Accept an eBay slug redirect only when the individual item ID stays the same.
       const item = ebayHost.test(store.id ?? '') && store.product.pathname.match(ebayItem)?.[1];
       if (!page && item) return indexedEvidence(store.product, 'product', { merchant: store.merchant, item });
@@ -265,24 +290,64 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         ? item !== page.url.pathname.match(ebayItem)?.[1] : page.url.pathname !== store.product.pathname)) return null;
       const details = readProductMarkup(page.html, page.url, country, page.$);
       if (!details.isProduct) return null;
+      reportDetails({
+        sizes: details.sizes, unavailableSizes: details.unavailableSizes,
+        colors: details.colors, material: details.material, audience: details.audience,
+        inStock: details.inStock, productEvidenceUrl: page.url.href,
+        ...(details.inStock !== undefined && { stockSource: 'retailer' })
+      });
       if (details.structuredDelivery) {
         return { ...details.structuredDelivery, ...(details.carrier && { carrier: details.carrier }) };
       }
       return evidence(details.deliveryPanels.join('\n'), page, 'product', { merchant: store.merchant });
     }
 
-    return async (listing) => {
+    function policyTarget(listing) {
+      const store = officialMarket(listing, country);
+      const key = (store.id ?? nameKey(store.merchant)) + store.market;
+      if (store.marketplace || !key) return null;
+      const priority = policyPriority.indexOf(store.id + store.market);
+      return { store, key, priority, known: priority >= 0 };
+    }
+
+    function checkPolicy(target) {
+      const { store, key, known } = target;
+      if (!policies.has(key)) {
+        policies.set(key, Promise.resolve(known ? null : read(store.product?.href)).then((page) => retailerEvidence(store, page)));
+      }
+      return policies.get(key);
+    }
+
+    async function checkProduct(listing, reportDetails = () => {}) {
       const store = officialMarket(listing, country);
       // A seller-specific marketplace offer may share a catalog page with other sellers.
       if (listing.seller && !(ebayHost.test(store.id ?? '') && ebayItem.test(store.product?.pathname ?? ''))) return null;
+      if (!store.product) return null;
       const page = await read(store.product?.href);
-      if (store.product && !products.has(store.product.href)) products.set(store.product.href, productEvidence(store, page));
-      const offer = store.product && await products.get(store.product.href);
-      if (offer || store.marketplace) return offer;
-      const key = (store.id ?? nameKey(store.merchant)) + store.market;
-      if (!key || signal.aborted) return null;
-      if (!policies.has(key)) policies.set(key, retailerEvidence(store, page));
-      return policies.get(key);
-    };
+      if (!products.has(store.product.href)) {
+        const checked = { details: null, delivery: null, indexed: null };
+        products.set(store.product.href, checked);
+        checked.delivery = productEvidence(store, page, (details) => { checked.details = details; });
+        const identified = !store.marketplace || (ebayHost.test(store.id ?? '') && ebayItem.test(store.product.pathname));
+        if (!page && identified && useGemini && indexedProducts < 8 &&
+            (!listing.sizes?.length || listing.inStock == null || !listing.colors?.length)) {
+          indexedProducts += 1;
+          const deadline = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
+          checked.indexed = readIndexedCardFacts(listing, store.product, deadline,
+            (options) => askModel(extractUrl, options));
+        }
+      }
+      const checked = products.get(store.product.href);
+      if (checked.details) reportDetails(checked.details);
+      const [delivery, indexed] = await Promise.all([checked.delivery, checked.indexed]);
+      if (indexed) reportDetails(indexed);
+      return delivery;
+    }
+
+    return Object.assign(async (listing) => {
+      const offer = await checkProduct(listing);
+      const target = policyTarget(listing);
+      return offer || (target && !signal.aborted ? checkPolicy(target) : null);
+    }, { policyTarget, checkPolicy, checkProduct });
   };
 }

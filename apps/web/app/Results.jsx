@@ -211,10 +211,11 @@ function deliveryLabel({ delivery, deliveryCountry, deliveryPending }) {
   return 'Delivery to {region} unverified';
 }
 
-export function LiveListing({ listing, match, destination, requestedFeatures = [], comparison, onRefine, busy, action, purchaseReceipt }) {
+export function LiveListing({ listing, match, destination, requestedFeatures = [], requestedSizes = [], comparison, onRefine, busy, action, purchaseReceipt }) {
   const { locale, t } = useInterface();
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
-    delivery, deliveryPending, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
+    delivery, deliveryPending, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource,
+    photoColor, sizeEvidence, unavailableSizes = [], productEvidenceUrl, productEvidenceVia, deliveryPolicyUrl } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
   const country = deliveryCountry ?? destination;
   const region = country ? new Intl.DisplayNames(locale, { type: 'region' }).of(country) : t('your destination');
@@ -229,6 +230,10 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
   }))];
   const stockLabel = stockSource === 'google' ? t('Listed in stock on Google')
     : checkedAt ? t('Offer listed in stock') : t('Product listed in stock');
+  const listedSizeTokens = new Set(sizes.flatMap((size) => size.toUpperCase().split(/\s*[/()]\s*/u).filter(Boolean)));
+  const checkRequestedSize = sizes.length > 0 && requestedSizes.length > 0 &&
+    !requestedSizes.some((size) => listedSizeTokens.has(size.toUpperCase()));
+  const deliveryLink = delivery?.scope !== 'feed' && delivery?.sourceUrl ? delivery.sourceUrl : deliveryPolicyUrl;
   const list = (items) => new Intl.ListFormat(locale).format(items.map((item) => t(item)));
   const cardId = liveCardId(listing);
   const snapshot = favoriteSnapshot(listing, 'live');
@@ -240,7 +245,8 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
         </div>
         <div className={styles.productInfo}>
-          {matchLabels[match] && <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{t(matchLabels[match])}</span>}
+          {matchLabels[match] && (match !== 'possible' || similarReason || checks.length > 0) &&
+            <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{t(matchLabels[match])}</span>}
           <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}</p>
           <Title>{title}</Title>
           <p className={styles.price}>{price ? (
@@ -258,27 +264,35 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           {listing.matchedTraits?.length > 0 && <p className={styles.matchNote}>{t('Listing mentions {details}', { details: list(listing.matchedTraits) })}</p>}
           <dl className={styles.specs}>
             {audience && <div><dt>{t('Department')}</dt><dd>{t(audienceLabels[audience])}</dd></div>}
-            <div><dt>{t('Sizes listed')}</dt><dd>{list(sizes) || t('Unconfirmed')}</dd></div>
-            <div><dt>{t('Colors listed')}</dt><dd className={styles.color}>{list(colors) || t('Unconfirmed')}</dd></div>
+            <div><dt>{t(sizeEvidence === 'title' ? 'Size in listing title' : 'Sizes listed')}</dt>
+              <dd>{list(sizes) || (unavailableSizes.length ? t('No sizes listed in stock') : t('Unconfirmed'))}
+                {unavailableSizes.length > 0 && <><br />{t('Unavailable sizes: {sizes}', { sizes: list(unavailableSizes) })}</>}
+                {checkRequestedSize && <><br />{t('Check your size against the listing')}</>}</dd></div>
+            <div><dt>{t(photoColor ? 'Color visible in photo' : 'Colors listed')}</dt>
+              <dd className={styles.color}>{list(colors) || (photoColor && t(photoColor)) || t('Unconfirmed')}</dd></div>
             <div><dt>{t('Material')}</dt><dd>{t(material) || t('Unconfirmed')}</dd></div>
             {features.length > 0 && <div><dt>{t('Requested details')}</dt><dd>{list(features)}</dd></div>}
-            <div><dt>{t('Stock')}</dt><dd>{inStock ? stockLabel : t('Unconfirmed')}</dd></div>
+            <div><dt>{t('Stock')}</dt><dd>{inStock ? stockLabel : t(inStock === false ? 'Out of stock' : 'Unconfirmed')}</dd></div>
             <div><dt>{t('Delivery')}</dt><dd>{t(deliveryLabel(listing), { region })}
               {shippingMethod && <><br />{shippingMethod}</>}</dd></div>
           </dl>
         </div>
       </div>
       <div className={styles.cardBottom}>
-        {delivery?.sourceUrl && delivery.scope !== 'feed' && (
-          <p><a href={delivery.sourceUrl} target="_blank" rel="noopener noreferrer">
-            {delivery.scope === 'product' ? t('Product delivery details') : t('Retailer delivery policy')}
-          </a>{delivery.retrievedVia === 'google' && <span> · {t('Retrieved through Google')}</span>}</p>
+        {deliveryLink && (
+          <p><a href={deliveryLink} target="_blank" rel="noopener noreferrer">
+            {delivery?.scope === 'product' ? t('Product delivery details') : t('Retailer delivery policy')}
+          </a>{delivery?.retrievedVia === 'google' && <span> · {t('Retrieved through Google')}</span>}</p>
         )}
         {delivery?.quote && (
           <details className={styles.deliveryQuote}>
             <summary>{t('Original delivery statement')}</summary>
             <blockquote>{delivery.quote}</blockquote>
           </details>
+        )}
+        {productEvidenceUrl && (productEvidenceVia === 'google' || (productEvidenceUrl !== url && productEvidenceUrl !== delivery?.sourceUrl)) && (
+          <p><a href={productEvidenceUrl} target="_blank" rel="noopener noreferrer">{t('Product details at the retailer')}</a>
+            {productEvidenceVia === 'google' && <span> · {t('Retrieved through Google')}</span>}</p>
         )}
         {checkedAt && (
           <p className={styles.snapshot}>{t('Catalog checked') + ' '} <time dateTime={checkedAt}>{formatDate(checkedAt, locale)}</time></p>
@@ -322,6 +336,7 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
   const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = appliedRequirements;
+  const requestedSizes = [size, ...(appliedRequirements.alternatives ?? []).map((option) => option.size)].filter(Boolean);
   const filters = [t(audienceLabels[audience]), t(appearance), size && t('Size {size}', { size }), t(color),
     maxPriceMinor !== undefined && currency && t('Up to {price}', { price: formatPrice(maxPriceMinor, currency, locale) }),
     fabric && t('At least {percent}% {fiber}', { percent: fabric.minPercent, fiber: t(fabric.fiber) }),
@@ -340,7 +355,7 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
         <div className={styles.productGrid}>
           {cards.map(({ listing, match }) => (
             <LiveListing key={listing.id ?? listing.url} listing={listing} match={match} destination={country}
-              requestedFeatures={features} comparison={comparison} busy={busy}
+              requestedFeatures={features} requestedSizes={requestedSizes} comparison={comparison} busy={busy}
               onRefine={onRefine && ((comment) => onRefine(listing, comment))} />
           ))}
         </div>

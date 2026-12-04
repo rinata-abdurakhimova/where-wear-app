@@ -137,7 +137,10 @@ test('the search route returns the original order before delivery finishes, and 
   }).then((response) => response.json());
 
   const first = await search();
-  assert.deepEqual(first.discovery, source.discovery);
+  assert.deepEqual(first.discovery.map(({ deliveryPolicyUrl, ...listing }) => {
+    assert.equal(deliveryPolicyUrl, hmPolicy);
+    return listing;
+  }), source.discovery);
   assert.ok(first.deliveryCheckId);
   const resultUrl = base + '/api/delivery-checks/' + first.deliveryCheckId;
   assert.deepEqual(await fetch(resultUrl).then((response) => response.json()), { done: false, updates: [] });
