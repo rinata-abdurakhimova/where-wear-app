@@ -479,7 +479,7 @@ export default function Results({
       </div>
       <PriceComparison key={currency} currency={currency} products={products}
         resultCardPages={resultCardPages} onPageChange={onPageChange} onRemove={(item) => setSelected(item, false)}
-        resultsHeading={headingRef} />
+        onClear={() => setSelections(new Map())} resultsHeading={headingRef} />
       {liveResponse && (
         <>
           {refinementResult && <h3>Results for “{refinementResult}”</h3>}
