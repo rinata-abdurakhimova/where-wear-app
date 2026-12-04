@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, LoaderCircle, Search, Shirt } from 'lucide-react';
-import BudgetProductActions from '../features/monthly-frog/BudgetProductActions';
 import PurchaseButton from '../features/purchases/PurchaseButton';
 import catalog from '../fixtures/catalog.json';
 import { favoriteSnapshot } from '../lib/favorites';
@@ -119,7 +118,6 @@ function ProductCard({ result, comparison }) {
           id: cardId, title: result.title, variant: `Size ${result.size}, ${result.color}`, storeName: result.storeName,
           url: result.productUrl, priceMinor: result.priceMinor, currency: result.currency,
         }} />}
-        <BudgetProductActions product={result} mode="demo" />
       </div>
     </article>
   );
@@ -265,7 +263,6 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           <FavoriteButton snapshot={snapshot} />
         </div>
         {onRefine && <RefineListing title={title} onRefine={onRefine} busy={busy} />}
-        <BudgetProductActions product={listing} country={country} />
       </div>
     </article>
   );
