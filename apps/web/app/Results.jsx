@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesColumn, LoaderCircle, Search, Shirt } from 'lucide-react';
 import BudgetProductActions from '../features/monthly-frog/BudgetProductActions';
+import PurchaseButton from '../features/purchases/PurchaseButton';
 import catalog from '../fixtures/catalog.json';
 import { favoriteSnapshot } from '../lib/favorites';
 import { describeAlternatives } from '../lib/search-filters';
@@ -79,6 +80,7 @@ function ComparisonToggle({ item, comparison }) {
 function ProductCard({ result, comparison }) {
   const composition = result.composition?.map(({ fiber, percent }) => `${percent}% ${fiber}`).join(', ');
   const cardId = comparison ? demoCardId(result) : undefined;
+  const snapshot = favoriteSnapshot(result, 'demo');
   return (
     <article className={styles.card} id={cardId} tabIndex={comparison ? -1 : undefined} aria-label={result.title}>
       <div className={styles.cardTop}>
@@ -92,6 +94,7 @@ function ProductCard({ result, comparison }) {
           <p className={styles.storeName}>{result.storeName}</p>
           <h3>{result.title}</h3>
           <p className={styles.price}>{formatPrice(result.priceMinor, result.currency)}</p>
+          <PurchaseButton snapshot={snapshot} />
           <dl className={styles.specs}>
             <div><dt>Size</dt><dd>{result.size}</dd></div>
             <div><dt>Color</dt><dd className={styles.color}>{result.color}</dd></div>
@@ -111,7 +114,7 @@ function ProductCard({ result, comparison }) {
           aria-label="View demo retailer listing (opens in a new tab)">
           View demo retailer listing<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden />
         </a>
-        <FavoriteButton snapshot={favoriteSnapshot(result, 'demo')} />
+        <FavoriteButton snapshot={snapshot} />
         {comparison && <ComparisonToggle comparison={comparison} item={{
           id: cardId, title: result.title, variant: `Size ${result.size}, ${result.color}`, storeName: result.storeName,
           url: result.productUrl, priceMinor: result.priceMinor, currency: result.currency,
@@ -202,6 +205,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
   const stockLabel = stockSource === 'google' ? 'Listed in stock on Google'
     : checkedAt ? 'Offer listed in stock' : 'Product listed in stock';
   const cardId = liveCardId(listing);
+  const snapshot = favoriteSnapshot(listing, 'live');
   return (
     <article className={styles.card} id={cardId} tabIndex={-1} aria-label={title}>
       <div className={styles.cardTop}>
@@ -217,6 +221,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
               style: 'currency', currency: price.currency, currencyDisplay: 'code',
             }).format(price.amount)}</>
           ) : stale ? 'Price needs verification' : 'Price unavailable'}</p>
+          <PurchaseButton snapshot={snapshot} />
           {(similarReason || checks.length > 0) && (
             <div className={styles.matchNote}>
               {similarReason && <span>{similarReason}</span>}
@@ -257,7 +262,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
             priceMinor: price ? Math.round(price.amount * 100) : undefined, currency: price?.currency,
             startingAt: price?.startingAt,
           }} />}
-          <FavoriteButton snapshot={favoriteSnapshot(listing, 'live')} />
+          <FavoriteButton snapshot={snapshot} />
         </div>
         {onRefine && <RefineListing title={title} onRefine={onRefine} busy={busy} />}
         <BudgetProductActions product={listing} country={country} />

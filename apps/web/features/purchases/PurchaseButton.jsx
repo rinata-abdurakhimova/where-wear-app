@@ -1,0 +1,141 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { Check, ShoppingBag } from 'lucide-react';
+import { AuthForm } from '../../app/AccountAccess';
+import accountStyles from '../../app/account/AccountWorkspace.module.scss';
+import { currencies, defaultProfile } from '../../lib/account-fields';
+import { useAccount } from '../../lib/account-provider';
+import { validatedFavorite } from '../../lib/favorites';
+import { localPurchaseDay, purchaseId, purchaseIdentity, purchaseProduct, readPurchaseAmount, validPurchaseAmount } from './purchases';
+import { usePurchases } from './PurchasesProvider';
+import styles from './Purchases.module.scss';
+
+export default function PurchaseButton({ snapshot }) {
+  let listing;
+  try {
+    listing = snapshot?.key ? snapshot : validatedFavorite(snapshot);
+  } catch {
+    return null;
+  }
+  const product = purchaseProduct(listing);
+  return product && <PurchaseAction key={product.key} product={product} listing={listing} />;
+}
+
+function PurchaseAction({ product, listing }) {
+  const account = useAccount();
+  const { items, error: loadError, markPurchased, removePurchase, refresh } = usePurchases();
+  const [id, setId] = useState(null);
+  const [idError, setIdError] = useState(false);
+  const [formOwner, setFormOwner] = useState(null);
+  const [signIn, setSignIn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const formId = useId();
+  const dialog = useRef(null);
+  const owner = account?.user?.id;
+  const saved = Boolean(id && items?.some((item) => item.id === id));
+
+  useEffect(() => {
+    let active = true;
+    const identity = new TextEncoder().encode(purchaseIdentity(product.key));
+    async function identify() {
+      try {
+        const digest = await crypto.subtle.digest('SHA-256', identity);
+        if (active) setId(purchaseId(new Uint8Array(digest)));
+      } catch {
+        if (active) setIdError(true);
+      }
+    }
+    void identify();
+    return () => { active = false; };
+  }, [product.key]);
+
+  useEffect(() => {
+    if (signIn) dialog.current?.showModal();
+  }, [signIn]);
+
+  async function toggle() {
+    setError('');
+    if (!owner) {
+      setSignIn(true);
+      return;
+    }
+    if (!items) {
+      setError(loadError);
+      void refresh();
+      return;
+    }
+    if (!saved) {
+      setFormOwner(formOwner === owner ? null : owner);
+      return;
+    }
+    setBusy(true);
+    try {
+      await removePurchase(id);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError('');
+    try {
+      const amountMinor = readPurchaseAmount(form.get('paid'));
+      setBusy(true);
+      await markPurchased(product, { amountMinor, currency: form.get('currency'), purchasedOn: localPurchaseDay() });
+      setFormOwner(null);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const currency = currencies.includes(listing.currency) ? listing.currency : account?.profile?.currency ?? defaultProfile.currency;
+  const initialAmount = listing.startingAt || listing.currency !== currency || !validPurchaseAmount(listing.priceMinor)
+    ? '' : String(listing.priceMinor / 100);
+  const expanded = Boolean(owner && formOwner === owner && !saved);
+  const label = saved ? 'Purchased · Undo' : 'Mark as purchased';
+
+  return (
+    <div className={styles.action}>
+      <button type="button" className={styles.mark} data-saved={saved}
+        disabled={busy || !account || !id || Boolean(owner && !items && !loadError)}
+        aria-label={`${saved ? 'Remove purchase of' : 'Mark as purchased'} ${product.title}`}
+        aria-expanded={saved ? undefined : expanded} aria-controls={expanded ? formId : undefined} onClick={toggle}>
+        {saved ? <Check size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}
+        {label}
+      </button>
+      {expanded && <form id={formId} className={styles.form} onSubmit={save}>
+        <div className={styles.fields}>
+          <label>Amount paid<input name="paid" inputMode="decimal" maxLength={13} required autoFocus defaultValue={initialAmount} /></label>
+          <label>Currency<select name="currency" defaultValue={currency}>
+            {currencies.map((value) => <option key={value}>{value}</option>)}
+          </select></label>
+        </div>
+        <div className={styles.formActions}>
+          <button className={accountStyles.primary} type="submit" disabled={busy || !items}>Save purchase</button>
+          <button className={accountStyles.secondary} type="button" disabled={busy} onClick={() => {
+            setFormOwner(null);
+            setError('');
+          }}>Cancel</button>
+        </div>
+      </form>}
+      {error && <p role="alert">{error}</p>}
+      {idError && <p role="status">Use a secure connection to mark purchases.</p>}
+      {signIn && <dialog ref={dialog} className={accountStyles.dialog} aria-label="Sign in to mark this purchase"
+        onClose={() => setSignIn(false)}>
+        <form method="dialog"><button className={accountStyles.secondary}>Close</button></form>
+        <AuthForm onSignedIn={(user) => {
+          dialog.current?.close();
+          setFormOwner(user.id);
+        }} />
+      </dialog>}
+    </div>
+  );
+}
