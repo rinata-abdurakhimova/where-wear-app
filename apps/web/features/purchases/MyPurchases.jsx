@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Shirt, ShoppingBag } from 'lucide-react';
+import CardsPerRow, { useCardColumns } from '../../app/CardsPerRow';
 import { LiveListing, ProductCard } from '../../app/Results';
+import resultsStyles from '../../app/Results.module.scss';
 import accountStyles from '../../app/account/AccountWorkspace.module.scss';
 import { formatDate, formatPrice } from '../../lib/format';
 import { purchaseShoppingSearch } from './purchase-card';
@@ -14,6 +16,8 @@ export default function MyPurchases() {
   const [busy, setBusy] = useState(null);
   const [failure, setFailure] = useState('');
   const section = useRef(null);
+  const cardColumns = useCardColumns(section);
+  const { columns } = cardColumns;
 
   useEffect(() => {
     if (window.location.hash === '#my-purchases') section.current?.scrollIntoView();
@@ -32,12 +36,16 @@ export default function MyPurchases() {
   }
 
   return (
-    <section ref={section} id="my-purchases" className={accountStyles.panel} aria-labelledby="my-purchases-title">
-      <h2 id="my-purchases-title"><ShoppingBag size={20} aria-hidden />My Purchases</h2>
+    <section ref={section} id="my-purchases" className={`${accountStyles.panel} ${resultsStyles.results}`}
+      aria-labelledby="my-purchases-title" data-columns={columns} style={{ '--cards-per-row': columns }}>
+      <div className={styles.heading}>
+        <h2 id="my-purchases-title"><ShoppingBag size={20} aria-hidden />My Purchases</h2>
+        {items?.length > 0 && <CardsPerRow {...cardColumns} />}
+      </div>
       {error && <p role="alert">{error} <button type="button" className={accountStyles.secondary} onClick={refresh}>Retry</button></p>}
       {failure && <p role="alert">{failure}</p>}
       {!items ? !error && <p role="status">Loading your purchases…</p>
-        : items.length ? <ul className={styles.list}>
+        : items.length ? <ul className={`${resultsStyles.productGrid} ${styles.list}`}>
           {items.map((purchase) => <li key={purchase.id}>
             <PurchasedProduct purchase={purchase} busy={busy} remove={remove} />
           </li>)}

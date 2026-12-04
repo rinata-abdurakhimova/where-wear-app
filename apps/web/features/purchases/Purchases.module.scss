@@ -44,11 +44,17 @@
 }
 
 .formActions { display: flex; flex-wrap: wrap; gap: t.$space-2; }
-.list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  align-items: start;
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
   gap: t.$space-4;
+}
+
+ul.list {
+  align-items: start;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
