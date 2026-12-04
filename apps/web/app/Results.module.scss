@@ -9,7 +9,7 @@
   gap: t.$space-3;
   margin-bottom: t.$space-2;
 
-  h2 { font-size: 1.35rem; }
+  h2 { font-size: 1.35rem; scroll-margin-top: t.$space-4; }
 }
 
 .sectionIcon { @include t.section-icon; }
@@ -64,6 +64,29 @@
   min-height: 24px;
   font-size: 0.94rem;
   font-weight: 680;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: t.$space-2;
+  margin-block: t.$space-5;
+
+  button {
+    @include t.button;
+    min-width: 44px;
+    padding-inline: t.$space-2;
+    border-color: t.$border-color;
+    background: t.$bg-surface;
+    color: t.$accent-hover;
+    font-variant-numeric: tabular-nums;
+
+    &:hover:not(:disabled) { border-color: t.$accent-primary; background: t.$accent-glow; }
+    &[aria-current='page'] { border-color: t.$accent-hover; background: t.$accent-hover; color: t.$bg-surface; }
+    &[aria-current='page']:hover:not(:disabled) { background: t.$accent-primary; }
+    &:disabled:not([aria-current='page']) { opacity: 0.55; }
+  }
 }
 
 .filtersShortcut {

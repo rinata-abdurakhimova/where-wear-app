@@ -45,7 +45,7 @@ Describe any garment in **What are you looking for?**. For a photo-only search, 
 
 Turn off **Search only favorite stores** to include shops outside your saved list. Results start with a mix of stores when matches are available. For an attached photo, **Estimated fabric appearance** shows the visible fabric type when the model can distinguish it. The percentage filter uses composition data from product sources.
 
-Use **Cards to show** next to the results heading to choose a target of 5, 10, 20, 30 or 40 cards. The default is 20. If the first page has too few matching products, WhereWear can check up to two more Google result pages. Raising the target can continue the current search while keeping its cards visible. The results show the number of matching products found.
+Use **Cards to show** next to the results heading to choose 5, 10, 20, 30 or 40 cards per page. The default is 20. Use the numbered controls below the results to browse the cards from your search. WhereWear can check up to two additional Google result pages to find up to 40 cards.
 
 Confirmed matches appear first. Cards below them indicate which details need verification. Close alternatives with a documented difference show what differs, such as the listed size or price.
 

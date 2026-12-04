@@ -77,7 +77,7 @@ function PriceLine({ points }) {
   return <canvas className={styles.line} ref={canvasRef} aria-hidden="true" />;
 }
 
-export default function PriceComparison({ currency, products, savedCurrencies, visibleCardIds, onRemove, resultsHeading }) {
+export default function PriceComparison({ currency, products, savedCurrencies, resultCardPages, onPageChange, onRemove, resultsHeading }) {
   if (!products.length) {
     return savedCurrencies.length > 0 && (
       <p className={styles.currencyNotice} role="status">
@@ -86,19 +86,20 @@ export default function PriceComparison({ currency, products, savedCurrencies, v
     );
   }
 
-  return <ComparisonPanel currency={currency} products={products} visibleCardIds={visibleCardIds}
-    onRemove={onRemove} resultsHeading={resultsHeading} />;
+  return <ComparisonPanel currency={currency} products={products} resultCardPages={resultCardPages}
+    onPageChange={onPageChange} onRemove={onRemove} resultsHeading={resultsHeading} />;
 }
 
-function ComparisonPanel({ currency, products, visibleCardIds, onRemove, resultsHeading }) {
+function ComparisonPanel({ currency, products, resultCardPages, onPageChange, onRemove, resultsHeading }) {
   const [expanded, setExpanded] = useState(false);
   const toggleRef = useRef(null);
 
   function jumpToCard(item) {
-    const card = document.getElementById(item.id);
-    if (!card) return;
+    onPageChange(resultCardPages.get(item.id));
     setExpanded(false);
     window.requestAnimationFrame(() => {
+      const card = document.getElementById(item.id);
+      if (!card) return;
       card.focus({ preventScroll: true });
       const top = card.getBoundingClientRect().top - (toggleRef.current?.offsetHeight ?? 0) - 24;
       window.scrollBy({ top });
@@ -124,14 +125,14 @@ function ComparisonPanel({ currency, products, visibleCardIds, onRemove, results
         </button>
       </h3>
       <div className={styles.content} id="price-comparison-content" hidden={!expanded}>
-        {expanded && <ComparisonPlot currency={currency} products={products} visibleCardIds={visibleCardIds}
+        {expanded && <ComparisonPlot currency={currency} products={products} resultCardPages={resultCardPages}
           onJumpToCard={jumpToCard} onRemove={removeProduct} />}
       </div>
     </section>
   );
 }
 
-function ComparisonPlot({ currency, products, visibleCardIds, onJumpToCard, onRemove }) {
+function ComparisonPlot({ currency, products, resultCardPages, onJumpToCard, onRemove }) {
   const [selection, setSelection] = useState(null);
   const [hoveredPoint, setHoveredPoint] = useState(null);
   const [hoveredDetails, setHoveredDetails] = useState(null);
@@ -154,7 +155,7 @@ function ComparisonPlot({ currency, products, visibleCardIds, onJumpToCard, onRe
     return () => window.clearTimeout(timer);
   }, [active, keepDetailsOpen, selection]);
 
-  const hasCard = active && visibleCardIds.has(active.id);
+  const hasCard = active && resultCardPages.has(active.id);
 
   function previewPoint(event, product) {
     if (event.pointerType === 'touch') return;
