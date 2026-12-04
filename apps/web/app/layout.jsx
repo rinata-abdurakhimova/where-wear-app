@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import Header from './Header';
 import { LocalAccountImport } from './AccountAccess';
+import SearchCatalog from './SearchCatalog';
 import { AccountProvider } from '../lib/account-provider';
 import { MonthlyBudgetProvider } from '../features/monthly-frog/MonthlyBudget';
 import { PurchasesProvider } from '../features/purchases/PurchasesProvider';
@@ -20,6 +21,7 @@ export default function RootLayout({ children }) {
             <MonthlyBudgetProvider>
               <Header />
               <LocalAccountImport />
+              <SearchCatalog />
               {children}
             </MonthlyBudgetProvider>
           </PurchasesProvider>
