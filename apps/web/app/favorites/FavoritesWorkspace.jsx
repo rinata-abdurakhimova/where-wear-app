@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Shirt } from 'lucide-react';
+import PurchaseButton from '../../features/purchases/PurchaseButton';
 import { useAccount } from '../../lib/account-provider';
 import { formatPrice } from '../../lib/format';
 import { AccountLoading, AuthForm } from '../AccountAccess';
@@ -27,6 +28,7 @@ export default function FavoritesWorkspace() {
           <h2>{item.title}</h2>
           <p>{item.storeName}{item.detail && ' · ' + item.detail}</p>
           {item.priceMinor !== null && <p>{item.startingAt && 'From '}{formatPrice(item.priceMinor, item.currency)} when saved</p>}
+          <PurchaseButton snapshot={item} />
           <div className={styles.actions}>
             <a href={item.url} target="_blank" rel="noopener noreferrer">View product</a>
             <FavoriteButton savedItem={item} />

@@ -3,20 +3,19 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { currencies, defaultProfile } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
-import { formatDate, formatPrice } from '../../lib/format';
+import { formatPrice } from '../../lib/format';
 import FrogOriginTooltip from '../../app/FrogOriginTooltip';
-import { budgetSummary, localDay, readAmount } from './budget';
+import { budgetSummary, formatBudgetDifference, readAmount } from './budget';
 import MonthlyFrogArt from './MonthlyFrogArt';
 import styles from './MonthlyBudget.module.scss';
 
 const Context = createContext(null);
-const currentMonth = () => localDay().slice(0, 7);
 
-async function request(owner, path = '', method = 'GET', body) {
+async function request(owner, method = 'GET', body) {
   const headers = { 'X-Budget-Account': owner };
   if (body) headers['Content-Type'] = 'application/json';
   const fallback = 'The budget frog could not reach your account. Try again.';
-  const response = await fetch(`/api/monthly-frog${path}`, { method, headers, cache: 'no-store',
+  const response = await fetch('/api/monthly-frog', { method, headers, cache: 'no-store',
     body: body && JSON.stringify(body) }).catch(() => { throw new Error(fallback); });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(data?.message ?? fallback);
@@ -29,21 +28,20 @@ export function MonthlyBudgetProvider({ children }) {
   const defaultCurrency = account?.profile?.currency ?? defaultProfile.currency;
   const [snapshot, setSnapshot] = useState(null);
   const [failure, setFailure] = useState(null);
+  const [selected, setSelected] = useState(null);
   const data = owner && snapshot?.owner === owner ? snapshot : null;
   const error = owner && failure?.owner === owner ? failure.message : '';
+  const preview = owner && selected?.owner === owner ? selected.item : null;
   const revision = useRef(0);
-  const checkedMonth = useRef(null);
   const activeOwner = useRef(null);
 
   const refresh = useCallback(async () => {
     if (!owner) return;
-    const month = currentMonth();
     const attempt = ++revision.current;
     try {
-      const next = await request(owner, `?month=${month}`);
+      const { settings } = await request(owner);
       if (revision.current === attempt) {
-        checkedMonth.current = month;
-        setSnapshot({ ...next, owner, month });
+        setSnapshot({ settings, owner });
         setFailure(null);
       }
     } catch (failure) {
@@ -54,52 +52,36 @@ export function MonthlyBudgetProvider({ children }) {
   useEffect(() => {
     if (!owner) return;
     activeOwner.current = owner;
-    checkedMonth.current = currentMonth();
     void refresh();
-    const timer = setInterval(() => {
-      if (checkedMonth.current !== currentMonth()) void refresh();
-    }, 30_000);
     window.addEventListener('focus', refresh);
     return () => {
       activeOwner.current = null;
       revision.current += 1;
-      window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
   }, [owner, refresh]);
 
-  function updateSnapshot(update) {
+  async function saveLimit(value) {
+    const { settings } = await request(owner, 'PUT', value);
     if (activeOwner.current !== owner) return;
     revision.current += 1;
-    setSnapshot((current) => current?.owner === owner ? update(current) : current);
+    setSnapshot({ settings, owner });
     setFailure(null);
-    if (data?.month !== currentMonth()) void refresh();
   }
 
-  async function saveLimit(value) {
-    const { settings } = await request(owner, '', 'PUT', value);
-    updateSnapshot((current) => ({ ...current, settings }));
+  function checkPrice(item) {
+    setSelected({ item, owner });
   }
 
-  async function recordPurchase(value) {
-    const { purchase } = await request(owner, '', 'POST', value);
-    updateSnapshot((current) => purchase.purchasedOn.startsWith(current.month) ? {
-      ...current, purchases: [purchase, ...current.purchases.filter(({ id }) => id !== purchase.id)]
-        .sort((a, b) => b.purchasedOn.localeCompare(a.purchasedOn)),
-    } : current);
-    return purchase;
-  }
+  const clearPrice = useCallback((id) => {
+    setSelected((current) => current?.item.id === id ? null : current);
+  }, []);
 
-  async function removePurchase(id) {
-    await request(owner, '', 'DELETE', { id });
-    updateSnapshot((current) => ({ ...current, purchases: current.purchases.filter((entry) => entry.id !== id) }));
-  }
-
-  const budget = data?.month === currentMonth() ? budgetSummary(data.settings, data.purchases) : null;
+  const budget = budgetSummary(data?.settings, preview);
   return (
-    <Context.Provider value={{ data, budget, error, refresh, defaultCurrency, saveLimit, recordPurchase, removePurchase }}>
+    <Context.Provider value={{ data, budget, error, refresh, defaultCurrency, saveLimit, preview, checkPrice, clearPrice }}>
       {children}
-      {budget && <MonthlyFrogCorner key={owner} month={data.month} budget={budget} />}
+      {budget && <MonthlyFrogCorner key={owner} budget={budget} />}
     </Context.Provider>
   );
 }
@@ -151,27 +133,17 @@ function LimitForm({ settings, defaultCurrency }) {
           {currencies.map((value) => <option key={value}>{value}</option>)}
         </select></label>
       </div>
-      <p className={styles.hint}>Leave the limit blank to hide the frog. It counts purchases in the selected currency.</p>
+      <p className={styles.hint}>The frog compares listed prices with this limit. Leave it blank to hide the frog.</p>
       <button type="submit" className={styles.button} disabled={busy}>Save monthly budget</button>
       {status && <p role={status.error ? 'alert' : 'status'}>{status.message}</p>}
     </form>
   );
 }
 
-function MonthlyFrogCorner({ budget, month }) {
-  const [motion, setMotion] = useState(0);
-  const previous = useRef(null);
+function MonthlyFrogCorner({ budget }) {
   const dialog = useRef(null);
-  const { currency, remaining, tone } = budget;
-  const label = remaining >= 0 ? `${formatPrice(remaining, currency)} left` : `${formatPrice(-remaining, currency)} over`;
-
-  useEffect(() => {
-    const prior = previous.current;
-    previous.current = { month, currency, tone };
-    if (tone === 'limit' && prior?.month === month && prior.currency === currency && prior.tone !== 'limit') {
-      setMotion((value) => value + 1);
-    }
-  }, [month, currency, tone]);
+  const { currency, limitMinor, comparison, tone } = budget;
+  const label = comparison ? formatBudgetDifference(comparison) : `${formatPrice(limitMinor, currency)} budget`;
 
   return (
     <>
@@ -179,14 +151,14 @@ function MonthlyFrogCorner({ budget, month }) {
         <FrogOriginTooltip>
           {({ describedBy, dismiss }) => (
             <button type="button" className={styles.corner} data-tone={tone} aria-describedby={describedBy}
-              aria-label={`Budget frog, ${remaining === 0 ? 'monthly limit reached, ' : ''}${label}`}
+              aria-label={`Budget frog, ${label}`}
               aria-haspopup="dialog" onClick={() => {
                 dismiss();
                 dialog.current.showModal();
               }}>
-              <span className={styles.frogStage} key={motion} data-puff={motion > 0}>
+              <span className={styles.frogStage} key={comparison?.id ?? 'idle'} data-puff={tone === 'limit'}>
                 <MonthlyFrogArt />
-                {motion > 0 && <span className={styles.puff} aria-hidden="true" />}
+                {tone === 'limit' && <span className={styles.puff} aria-hidden="true" />}
               </span>
               <span aria-live="polite">{label}</span>
             </button>
@@ -198,52 +170,16 @@ function MonthlyFrogCorner({ budget, month }) {
           <h2 id="monthly-frog-title">Monthly shopping budget</h2>
           <form method="dialog"><button type="submit" className={styles.button}>Close</button></form>
         </div>
-        <MonthDetails budget={budget} month={month} />
+        <div className={styles.budgetDetails}>
+          <dl className={styles.totals}>
+            <div><dt>Monthly limit</dt><dd>{formatPrice(limitMinor, currency)}</dd></div>
+            {comparison && <div><dt>{comparison.startingAt ? 'Starting price' : 'Listed price'}</dt>
+              <dd>{formatPrice(comparison.priceMinor, currency)}</dd></div>}
+          </dl>
+          {comparison ? <p><strong>{comparison.title}</strong> · {label}</p>
+            : <p>Choose <strong>Check my budget</strong> on a product card to compare its price.</p>}
+        </div>
       </dialog>
     </>
-  );
-}
-
-function MonthDetails({ budget, month }) {
-  const { removePurchase } = useMonthlyBudget();
-  const [removing, setRemoving] = useState(null);
-  const [error, setError] = useState('');
-  const { currency, limitMinor, spent, remaining, recorded } = budget;
-  const monthLabel = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-    .format(new Date(`${month}-01`));
-
-  async function remove(id) {
-    setRemoving(id);
-    setError('');
-    try {
-      await removePurchase(id);
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setRemoving(null);
-    }
-  }
-
-  return (
-    <div className={styles.monthDetails}>
-      <p>{monthLabel}</p>
-      <dl className={styles.totals}>
-        <div><dt>Limit</dt><dd>{formatPrice(limitMinor, currency)}</dd></div>
-        <div><dt>Spent</dt><dd>{formatPrice(spent, currency)}</dd></div>
-        <div><dt>{remaining < 0 ? 'Over limit' : 'Remaining'}</dt><dd>{formatPrice(Math.abs(remaining), currency)}</dd></div>
-      </dl>
-      <h3>Recorded purchases</h3>
-      {error && <p role="alert">{error}</p>}
-      {recorded.length ? <ul className={styles.purchases}>
-        {recorded.map(({ id, title, purchasedOn, amountMinor }) => (
-          <li key={id}>
-            <span><strong>{title}</strong><time dateTime={purchasedOn}>{formatDate(purchasedOn)}</time></span>
-            <span>{formatPrice(amountMinor, currency)}</span>
-            <button type="button" className={styles.button} disabled={Boolean(removing)}
-              aria-label={`Remove purchase of ${title}`} onClick={() => remove(id)}>{removing === id ? 'Removing…' : 'Remove'}</button>
-          </li>
-        ))}
-      </ul> : <p>No purchases recorded this month.</p>}
-    </div>
   );
 }

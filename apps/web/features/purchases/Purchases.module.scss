@@ -1,0 +1,60 @@
+@use '../../styles' as t;
+
+.action { display: grid; gap: t.$space-2; justify-items: start; max-width: 100%; margin-block-end: t.$space-2; }
+
+.mark {
+  @include t.button;
+  min-height: 48px;
+  padding-inline: t.$space-3;
+  border-color: t.$accent-primary;
+  background: t.$accent-glow;
+  color: t.$accent-hover;
+  text-align: start;
+
+  svg { flex: none; }
+  &:hover:not(:disabled) { background: t.$accent-primary; color: white; }
+  &[data-saved='true'] { border-color: t.$success-text; background: t.$success-bg; color: t.$success-text; }
+  &[data-saved='true']:hover:not(:disabled) { background: t.$success-text; color: white; }
+  &:disabled { opacity: 0.7; }
+}
+
+.form {
+  display: grid;
+  gap: t.$space-2;
+  max-width: 100%;
+  padding: t.$space-2;
+  border: 1px solid t.$border-color;
+  border-radius: t.$button-radius;
+  background: t.$bg-base;
+}
+
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: t.$space-2; }
+.fields label { display: grid; gap: t.$space-1; min-width: 0; font-size: 0.85rem; font-weight: 650; }
+
+.fields input, .fields select {
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  padding: t.$space-2;
+  border: 1px solid t.$border-color;
+  border-radius: t.$button-radius;
+  background: t.$bg-surface;
+  color: t.$text-primary;
+  font-weight: 400;
+}
+
+.formActions { display: flex; flex-wrap: wrap; gap: t.$space-2; }
+.list { display: grid; padding: 0; list-style: none; }
+
+.list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: t.$space-2;
+  padding-block: t.$space-2;
+  border-block-start: 1px solid t.$border-color;
+}
+
+.listItem { min-width: 0; overflow-wrap: anywhere; }
+.listItem > div { font-size: 0.875rem; color: t.$text-secondary; }

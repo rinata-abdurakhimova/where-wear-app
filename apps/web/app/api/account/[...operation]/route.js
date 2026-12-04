@@ -4,6 +4,7 @@ import {
   validatedStores, validatedWardrobeItem, wardrobeColumns,
 } from '../../../../lib/account-server.js';
 import { favoriteSnapshot, validatedFavorite } from '../../../../lib/favorites.js';
+import { purchaseAction } from '../../../../features/purchases/server.js';
 
 export const runtime = 'nodejs';
 
@@ -165,6 +166,14 @@ async function accountRequest(request, { params }) {
         : json({ message: 'Password updated.' });
     }
     if (area === 'wardrobe') return await wardrobeAction(client, user, request, action, target);
+    if (area === 'purchases' && !action && ['GET', 'PUT', 'DELETE'].includes(method)) {
+      try {
+        return json(await purchaseAction(client, user.id, request));
+      } catch (error) {
+        if (['PGRST205', '42P01'].includes(error.code)) return failure('My Purchases needs the budget database migration.', 503);
+        throw error;
+      }
+    }
     if (area === 'settings' && !action && method === 'PATCH') {
       const body = await readJson(request);
       const row = { user_id: user.id };
