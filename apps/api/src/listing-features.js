@@ -7,6 +7,7 @@ const names = {
   sequins: ['sequin', 'паєтк', 'пайєтк', 'pailletten', 'cekin'],
   rhinestones: ['rhinestone', 'страз', 'strass', 'cyrkoni'],
   embroidery: ['embroider', 'вишив', 'stickerei', 'haft'],
+  'high-waist': ['high-waist', 'high waist', 'high-rise', 'high rise', 'wysoki stan', 'wysokim stanem', 'wysoką talią'],
 };
 
 export const sleevePatterns = {
@@ -40,7 +41,7 @@ export function featureTerms(feature) {
 }
 
 export function featureStatus(text, feature) {
-  const aliases = featureTerms(feature).map((term) => term.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&'));
+  const aliases = featureTerms(feature).map((term) => term.replace(/[\\^$*+?.()|[\]{}]/g, '\\$&'));
   const endings = Object.hasOwn(names, feature) ? '\\p{L}*' : '';
   const pattern = new RegExp('(?:^|[^\\p{L}])(?:' + aliases.join('|') + ')' + endings + '(?!\\p{L})', 'giu');
   let explicitlyAbsent = false;

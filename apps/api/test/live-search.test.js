@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalogTextRequirements, interpretCatalog, interpretCatalogText } from '../src/interpret-catalog.js';
 import { evaluateListing, searchLiveRetailers } from '../src/live-search.js';
-import { searchFeatures } from '../src/listing-features.js';
+import { featureStatus, searchFeatures } from '../src/listing-features.js';
 import { editableFilters, mergeSearchFilters } from '../../web/lib/search-filters.js';
 
 const requirements = {
@@ -105,6 +105,23 @@ test('photo suggestions become shopping search terms without adding hard filters
     }
   });
   assert.equal(response.unconfirmed[0].url, 'https://answear.ua/p/cardigan');
+});
+
+test('Polish jeans search accepts a hyphenated detail and recognizes it in Polish listings', async () => {
+  const url = 'https://www.zalando.pl/czarne-jeansy.html';
+  const response = await searchLiveRetailers({
+    query: 'Czarne jeansy damskie z wysokim stanem, rozmiar 38', queryReviewed: true,
+    country: 'PL', currency: 'PLN', preferences: [], favoriteWebsites: [],
+    requirements: { audience: 'women', size: '38', color: 'black', features: ['high-waist'] }
+  }, { searchPublicWeb: async () => ({ checked: true, products: [{
+    title: 'Czarne jeansy damskie z wysokim stanem, rozmiar 38', url,
+    retailerId: 'zalando.pl', storeName: 'Zalando.pl', indexedSource: 'shopping',
+    pageDetails: { colors: ['black'], sizes: ['38'], inStock: true }
+  }] }) });
+  const product = [...response.discovery, ...response.unconfirmed].find((listing) => listing.url === url);
+  assert.ok(product?.features.includes('high-waist'));
+  assert.equal(featureStatus('Jeans, slim-fit (stretch)', 'slim-fit (stretch)'), true);
+  assert.equal(featureStatus('Jeans with a regular rise', 'high-waist'), null);
 });
 
 test('a description can search for clothing outside the recognized garment types', async () => {
