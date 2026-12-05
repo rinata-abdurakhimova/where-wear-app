@@ -1,6 +1,7 @@
 import { retailerWebsite } from './retailer-source.js';
 import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
 import { isCountryCode } from '../../../packages/geo/countries.js';
+import { shoppingCurrencies } from '../../../packages/geo/currencies.js';
 import { denimCuts, sleeveLengths } from './listing-features.js';
 
 export class InputError extends Error {
@@ -14,7 +15,7 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 export const isNonblank = (value) => typeof value === 'string' && value.trim().length > 0;
 const isCanonical = (value) => isNonblank(value) && value === value.trim().toLowerCase();
 
-export const shoppingCurrencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
+export { shoppingCurrencies };
 export const liveResultLimit = 40;
 export function validateCountry(country, { live = false } = {}) {
   if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {

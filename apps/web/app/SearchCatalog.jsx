@@ -7,9 +7,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useAccount } from '../lib/account-provider';
 import styles from './section.module.scss';
 
-const SearchWorkspace = dynamic(() => import('./SearchWorkspace'), {
-  loading: () => <p role="status">Loading search…</p>,
-});
+function SearchLoading() {
+  const { t } = useInterface();
+  return <p role="status">{t('Loading search…')}</p>;
+}
+
+const SearchWorkspace = dynamic(() => import('./SearchWorkspace'), { loading: SearchLoading });
 
 export default function SearchCatalog() {
   const { t } = useInterface();

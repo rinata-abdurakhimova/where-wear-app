@@ -56,7 +56,7 @@ export function AuthForm({ initialMode = 'sign-in', onSignedIn = () => {} }) {
   if (account?.configured === false) return <p role="status">{t('Accounts are unavailable on this site.')}</p>;
   return (
     <div className={styles.auth}>
-      <h2>{titles[mode]}</h2>
+      <h2>{t(titles[mode])}</h2>
       {account?.error && <p role="alert">{t(account.error)}</p>}
       <form onSubmit={submit}>
         <label>{t('Email')}
@@ -67,7 +67,7 @@ export function AuthForm({ initialMode = 'sign-in', onSignedIn = () => {} }) {
           <input name="password" type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
             required minLength={mode === 'sign-up' ? 8 : undefined} maxLength={128} />
         </label>}
-        <button className={styles.primary} disabled={busy}>{buttons[mode]}</button>
+        <button className={styles.primary} disabled={busy}>{t(buttons[mode])}</button>
       </form>
       {feedback && <p className={feedback.confirmation ? styles.confirmation : undefined}
         role={feedback.error ? 'alert' : 'status'}>{t(feedback.message)}</p>}

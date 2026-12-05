@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import sharp from 'sharp';
 import { categories, colorOptions, cutsFor, measurementFields, patternOptions } from '../../../packages/ai/src/wardrobe.js';
 import { isCountryCode } from '../../../packages/geo/countries.js';
+import { siteLanguage } from '../../../packages/i18n/locales.js';
 import { currencies, departments, readBudget, readStoreUrl, storeDomain } from './account-fields.js';
 
 export class AccountInputError extends Error {}
@@ -35,21 +36,24 @@ function stringList(value, maximum) {
 }
 
 export function validatedProfile(profile) {
-  if (!profile || !isCountryCode(profile.country) || !currencies.includes(profile.currency)) {
-    throw new AccountInputError('Choose a supported country and currency.');
-  }
+  if (!profile || !isCountryCode(profile.country)) throw new AccountInputError('Choose a destination using a two-letter country code.');
+  const { currency, language = '' } = profile;
+  if (currency !== '' && !currencies.includes(currency)) throw new AccountInputError('Choose a supported currency.');
+  if (language !== '' && !siteLanguage(language)) throw new AccountInputError('Choose a supported site language.');
   const audience = profile.audience ?? '';
   if (audience !== '' && !departments.some(([value]) => value === audience)) {
     throw new AccountInputError('Choose a supported department.');
   }
   const budget = field(profile.budget, 30);
+  const budgetCurrency = budget ? currency || profile.budgetCurrency : '';
+  if (budget && !currencies.includes(budgetCurrency)) throw new AccountInputError('Choose a supported currency.');
   try {
     readBudget(budget);
   } catch (error) {
     throw new AccountInputError(error.message);
   }
   return {
-    country: profile.country, currency: profile.currency, audience, budget, city: field(profile.city, 100),
+    country: profile.country, currency, language, audience, budget, budgetCurrency, city: field(profile.city, 100),
     sizes: stringList(profile.sizes, 150), styles: stringList(profile.styles, 300), colors: stringList(profile.colors, 300),
   };
 }
