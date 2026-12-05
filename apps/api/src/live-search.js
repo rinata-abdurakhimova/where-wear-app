@@ -421,6 +421,8 @@ function collectIndexedListings(products, terms, country, currency, requirements
       price, sizes, colors: listingColors, material, audience, inStock, indexedSource: product.indexedSource,
       ...styleEvidence(product.title, details.description),
       googleShopping: product.googleShopping, stockSource: product.stockSource, texture,
+      ...(product.retailerUrl && { retailerUrl: product.retailerUrl }),
+      ...(product.merchant && { shippingMerchant: product.merchant }),
       ...(delivery && { delivery }), deliveryCountry: delivery?.status === 'confirmed' ? country : null,
       ...(incompleteDetails && { incompleteDetails }), ...match
     }];
@@ -607,7 +609,7 @@ export async function searchLiveRetailers({
     ? [broaderQuery, `${fabric.minPercent}%`, localizedSearchFiber(fabric.fiber, country)].join(' ') : null;
   const alternateQuery = fiberQuery && fiberQuery.toLowerCase() !== publicQuery.toLowerCase() ? fiberQuery
     : minimumMatches > 1 && sameQuery && !targetSelected ? `${broaderQuery} ${buyTerm}` : broaderQuery;
-  const canExpandIndex = indexed && !indexed.creditsExhausted;
+  const canExpandIndex = indexed && !indexed.creditsExhausted && !indexed.retailerFallback;
   if (canExpandIndex && alternateSearchTexts.length && (!refined || !reviewedRequirements.alternatives?.length)) {
     const queries = [...new Set(alternateSearchTexts)].filter((text) => text.toLowerCase() !== publicQuery.toLowerCase());
     if (!refined || countMatches() < (fallbackSearchText ? target : Math.min(minimumMatches, target))) {
@@ -730,6 +732,7 @@ export async function searchLiveRetailers({
     missingRequiredDetailsCount: unconfirmed.filter(needsRequestedDetails).length,
     catalogsChecked: outcomes.filter(({ catalogAvailable }) => catalogAvailable).length,
     publicSearchChecked,
+    ...(pages.some(({ retailerFallback }) => retailerFallback) && { retailerFallback: true }),
     ...(!publicSearchChecked && { publicSearchIssue }),
     ...(!publicSearchChecked && !onlySelected && { fallbackSearchUrl: fallbackSearch.href }),
     retailers: outcomes.map(({ listings: _listings, ...retailer }) => ({ ...retailer,

@@ -16,6 +16,10 @@ import { reviewGarmentPhoto, reviewGarmentPhotoWithGemini, reviewWardrobePhoto }
 import { interpretShoppingQuery, preservesExplicitChoices, refineSearch, verifyRefinementPhotos } from './refine-search.js';
 import { createSearchSnapshots } from './search-snapshot.js';
 import { createInterfaceTranslations } from './interface-language.js';
+import { createDeliveryJobs } from './delivery-jobs.js';
+import { createDeliveryVerifier } from './delivery-verification.js';
+import { createPhotoColorReader } from './card-details.js';
+import { createRetailerSearchFallback } from './retailer-search-fallback.js';
 
 const useGemini = process.argv.includes('--gemini');
 const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
@@ -33,8 +37,9 @@ const catalog = useLiveCatalog ? undefined : JSON.parse(await readFile(catalogPa
 const feedSettings = useLiveCatalog ? await readFeedSettings() : null;
 const loadFeedCatalogs = feedSettings ? createFeedCatalogReader(feedSettings) : undefined;
 const searchKey = process.env.SERPER_API_KEY?.trim();
-const searchPublicWeb = useLiveCatalog && searchKey
-  ? createSearchSnapshots(createPublicSearch(searchKey, { readProductPage: readIndexedProductPage, resolveProductLink: resolveWooListing }), {
+const searchPrimary = searchKey && createPublicSearch(searchKey, { readProductPage: readIndexedProductPage, resolveProductLink: resolveWooListing });
+const searchPublicWeb = useLiveCatalog
+  ? createSearchSnapshots(createRetailerSearchFallback(searchPrimary || undefined, { readProductPage: readIndexedProductPage }), {
     isSuccessful: (result) => result.checked,
     hasResults: (result) => result.products.length > 0
   }) : undefined;
@@ -87,6 +92,11 @@ const searchCatalog = searchLive && createCatalogSearch(searchLive, geminiReady 
 
 const app = createApp({
   loadCatalog: () => catalog,
+  devRevision: process.env.WHERE_WEAR_DEV_REVISION,
+  deliveryJobs: useLiveCatalog ? createDeliveryJobs({
+    forSearch: createDeliveryVerifier({ useGemini: geminiReady, findPolicyUrls: searchPrimary?.policyUrls }),
+    readPhotoColors: createPhotoColorReader(geminiReady ? {} : { generate: null })
+  }) : undefined,
   loadInterface: geminiReady ? createInterfaceTranslations() : undefined,
   refineLive: searchPublicWeb && process.env.GEMINI_API_KEY?.trim() ? refineSearch : undefined,
   wardrobeReview: reviewWardrobePhoto,
@@ -110,6 +120,7 @@ app.listen(port, host, () => {
   console.log(`WhereWear API listening at http://${host}:${port} (${useLiveCatalog ? 'live retailer search' : 'demo catalog'})`);
   if (useLiveCatalog) {
     console.log(geminiReady ? 'Shop the Look: photo detection enabled.' : 'Shop the Look: set GEMINI_API_KEY to detect pieces in photos.');
-    console.log(searchPublicWeb ? 'Public web search: Google via Serper.' : 'Public web search: set SERPER_API_KEY to enable Google results.');
+    console.log(searchPrimary ? 'Public web search: Google via Serper with retailer fallback search.'
+      : 'Public web search: retailer fallback search. Set SERPER_API_KEY to enable Google results.');
   }
 });

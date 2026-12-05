@@ -7,7 +7,7 @@ import { appearanceMatch } from './listing-relevance.js';
 import { listedMaterial, localizedSearchFiber } from './catalog-criteria.js';
 import { catalogColor } from './interpret-catalog.js';
 
-const languages = { UA: 'uk', DE: 'de', PL: 'pl', GB: 'en', US: 'en' };
+const marketLanguage = (country) => new Intl.Locale('und-' + country).maximize().language;
 const detailTerms = { UA: 'розмір ціна', DE: 'Größe Preis', PL: 'rozmiar cena' };
 const genericProductPath = /\/(?:products?|product-page|items?|p|goods|offers?)\/[^/]+/i;
 const nonRetailers = new Set(['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'pinterest.com', 'x.com']);
@@ -150,14 +150,14 @@ class SearchCreditsExhausted extends Error {}
 export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPage, resolveProductLink, now = Date.now } = {}) {
   let creditRetryAt = 0;
 
-  async function request(provider, query, country, { timeout = 7_000, page = 1 } = {}) {
+  async function request(provider, query, country, { timeout = 7_000, page = 1, signal } = {}) {
     if (now() < creditRetryAt) throw new SearchCreditsExhausted();
     const endpoint = provider === 'shopping' ? 'shopping' : 'search';
     const response = await fetchResults(`https://google.serper.dev/${endpoint}`, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
+      method: 'POST', redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]),
       headers: { 'content-type': 'application/json', 'X-API-KEY': apiKey },
       body: JSON.stringify({
-        q: query, gl: country.toLowerCase(), hl: languages[country] ?? 'en',
+        q: query, gl: country.toLowerCase(), hl: marketLanguage(country),
         ...(page > 1 && { page })
       })
     });
@@ -179,7 +179,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
     return body[provider] ?? [];
   }
 
-  return async function searchPublicWeb({ query, country, retailers, onlySelected, targetSelected = false, requirements = {}, currency, nextPage }) {
+  async function searchPublicWeb({ query, country, retailers, onlySelected, targetSelected = false, requirements = {}, currency, nextPage }) {
     const allowedStores = onlySelected ? new Set(retailers.map(({ id }) => id)) : null;
     const merchantIds = new Map();
     const storesById = new Map();
@@ -386,5 +386,11 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       unverifiedShoppingCount,
       incompleteCount: withDetails.filter(({ incompleteDetails }) => incompleteDetails).length
     };
-  };
+  }
+
+  searchPublicWeb.policyUrls = ({ query, country, signal }) =>
+    request('organic', query, country, { timeout: 4_000, signal })
+      .then((entries) => entries.flatMap((entry) => typeof entry?.link === 'string' ? [entry.link] : []).slice(0, 12))
+      .catch(() => []);
+  return searchPublicWeb;
 }

@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
@@ -16,6 +16,13 @@ const reviewSecret = process.env.WARDROBE_REVIEW_SECRET || randomUUID();
 const owned = new Set();
 const windows = process.platform === 'win32';
 let stopping = false;
+let revision;
+try {
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  revision = createHash('sha256').update(root).update(commit).digest('hex').slice(0, 16);
+} catch {
+  // Running from an exported source directory does not require Git.
+}
 
 function run(args, cwd, env = process.env) {
   const child = spawn(process.execPath, args, { cwd, env, stdio: 'inherit', detached: !windows });
@@ -70,7 +77,8 @@ function portInUse(port) {
 
 async function liveApi(url) {
   const response = await fetch(url + storesPath, { signal: AbortSignal.timeout(2000) });
-  return response.ok && (await response.json()).mode === 'live';
+  return response.ok && (!revision || response.headers.get('x-wherewear-dev-revision') === revision) &&
+    (await response.json()).mode === 'live';
 }
 
 async function searchPage() {
@@ -92,12 +100,15 @@ async function startSite() {
   const [apiActive, webActive] = await Promise.all([portInUse(3000), portInUse(3001)]);
   const apiReady = () => liveApi(apiOrigin);
   if (apiActive) {
-    await waitUntilReady(apiReady, 'Port 3000 is occupied. Stop the server using that port and run npm run dev again.', 3500);
+    await waitUntilReady(apiReady, 'Port 3000 serves a different checkout or revision. Stop that WhereWear process before starting this version.', 3500);
     console.log('Using the WhereWear API already running on port 3000.');
   } else {
     await installIfNeeded(api, 'API', ['express', 'multer', 'csv-parse', 'cheerio', '@huggingface/transformers']);
     if (stopping) return;
-    running.push(run(['--watch', 'src/server.js', '--live'], api, { ...process.env, PORT: '3000', WARDROBE_REVIEW_SECRET: reviewSecret }));
+    running.push(run(['--watch', 'src/server.js', '--live'], api, {
+      ...process.env, PORT: '3000', WARDROBE_REVIEW_SECRET: reviewSecret,
+      ...(revision && { WHERE_WEAR_DEV_REVISION: revision })
+    }));
   }
 
   if (webActive) {

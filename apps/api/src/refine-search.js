@@ -90,13 +90,14 @@ export function refinementInput(body) {
   return { search, originalSearch, listing, comment };
 }
 
-async function readListingPhoto(value, maxBytes) {
+export async function readListingPhoto(value, maxBytes, signal) {
   if (!retailerWebsite(value)) return;
   const url = new URL(value);
   if (url.protocol !== 'https:') return;
   const types = ['image/jpeg', 'image/png', 'image/webp'];
   const address = await retailerAddress(url.hostname);
-  const { bytes, mimeType } = await readRetailerDocument(url, address, AbortSignal.timeout(3500), {
+  const deadline = AbortSignal.timeout(3500);
+  const { bytes, mimeType } = await readRetailerDocument(url, address, signal ? AbortSignal.any([signal, deadline]) : deadline, {
     accept: types.join(', '), types, binary: true, maxBytes,
   });
   if (!types.includes(mimeType)) return;

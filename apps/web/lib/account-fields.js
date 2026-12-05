@@ -1,5 +1,5 @@
 import { countryCodes } from '../../../packages/geo/countries.js';
-import { shoppingCurrencies, suggestedCurrency } from '../../../packages/geo/currencies.js';
+import { accountCurrencies, defaultShoppingCurrency, suggestedCurrency } from '../../../packages/geo/currencies.js';
 
 const countryLists = new Map();
 export function localizedCountries(locale = 'en') {
@@ -29,10 +29,12 @@ export function countryCode(value, locale = 'en') {
     countryInputs.get(normalized);
 }
 
-export const currencies = shoppingCurrencies;
+export const currencies = accountCurrencies;
 
 export function accountCurrency(profile, browserLocale, deliveryCountry = profile?.country) {
-  return currencies.includes(profile?.currency) ? profile.currency : suggestedCurrency(browserLocale, deliveryCountry);
+  if (currencies.includes(profile?.currency)) return profile.currency;
+  const suggested = suggestedCurrency(browserLocale, deliveryCountry);
+  return currencies.includes(suggested) ? suggested : defaultShoppingCurrency;
 }
 
 export function profileBudget(profile, currency) {

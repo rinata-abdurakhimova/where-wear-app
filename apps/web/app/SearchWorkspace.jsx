@@ -3,6 +3,7 @@
 import { useInterface } from '../lib/interface-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
+import { currencyForCountry, isShoppingCurrency, shoppingCurrencies } from '../../../packages/geo/currencies';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
 import { accountCurrency, countryCode, countryName, defaultProfile, departments, nearbyUrl, profileBudget, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
@@ -12,7 +13,6 @@ import {
 } from '../lib/search-client';
 import { editableFilters, mergeSearchFilters } from '../lib/search-filters';
 import CountryInput from './CountryInput';
-import CurrencyOptions from './CurrencyOptions';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
 
@@ -94,7 +94,8 @@ function SearchForm({ account }) {
   const [query, setQuery] = useState('');
   const [stores, setStores] = useState(null);
   const [mode, setMode] = useState(null);
-  const currency = sessionCurrency ?? (mode === 'demo' ? 'UAH' : accountCurrency(
+  const validCurrency = sessionCurrency === null || isShoppingCurrency(sessionCurrency);
+  const currency = isShoppingCurrency(sessionCurrency) ? sessionCurrency : (mode === 'demo' ? 'UAH' : accountCurrency(
     account.profile, browserLocale, destination === null ? account.profile?.country : country,
   ));
   const [favoriteStoreIds] = useState(account.storeIds);
@@ -133,9 +134,10 @@ function SearchForm({ account }) {
   const currentOverrides = useRef(new Set());
   const initialMode = useRef(null);
   const previousCurrency = useRef(currency);
+  const lastCountry = useRef(profile.country);
   const live = mode === 'live';
   const exampleQuery = t('Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.');
-  const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
+  const supported = (live && validCurrency) || (mode === 'demo' && country === 'UA' && currency === 'UAH');
   const canReview = supported && Boolean(country) && stores !== null && Boolean(query.trim() || photo) && !operation;
   const demoDestinationUnavailable = mode === 'demo' && Boolean(country) && country !== 'UA';
   const canPersonalize = Boolean(account.user && (profile.styles.length || profile.colors.length || account.wardrobe.length));
@@ -214,7 +216,13 @@ function SearchForm({ account }) {
   }, [response, sample]);
 
   function changeCountry(event) {
-    setDestination(event.target.value);
+    const value = event.target.value;
+    const selected = countryCode(value, locale);
+    setDestination(value);
+    if (selected && selected !== lastCountry.current) {
+      lastCountry.current = selected;
+      setCurrency(mode === 'demo' ? 'UAH' : currencyForCountry(selected) ?? '');
+    }
     setError('');
     setResponse(null);
     setSample(false);
@@ -497,12 +505,17 @@ function SearchForm({ account }) {
               </label>
               <label className={styles.field}>
                 <span>{t('Currency')}</span>
-                <select value={currency} disabled={Boolean(operation)} onChange={(event) => setCurrency(event.target.value)}>
-                  <CurrencyOptions />
-                </select>
+                <input name="currency" list="search-currencies" maxLength={3} autoComplete="off"
+                  autoCapitalize="characters" spellCheck={false} required value={sessionCurrency ?? currency}
+                  aria-invalid={!validCurrency} disabled={Boolean(operation)}
+                  onChange={(event) => setCurrency(event.target.value.trim().toUpperCase())} />
+                <datalist id="search-currencies">
+                  {shoppingCurrencies.map((code) => <option value={code} key={code} />)}
+                </datalist>
               </label>
               <div className={styles.storeSettings}>
                 {demoDestinationUnavailable && <div id="destination-message"><Feedback>{t(unsupportedDestination)}</Feedback></div>}
+                {live && !validCurrency && <Feedback>{t('Enter a valid three-letter currency code, such as EUR.')}</Feedback>}
                 {mode === 'demo' && currency !== 'UAH' && <Feedback>{t('Choose UAH to search the demo catalog.')}</Feedback>}
                 {profile.city && country === profile.country && (
                   <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">

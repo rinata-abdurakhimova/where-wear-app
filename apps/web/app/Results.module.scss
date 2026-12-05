@@ -245,6 +245,19 @@
   h4 { font-size: 0.9rem; }
 }
 
+.deliveryQuote {
+  color: t.$text-secondary;
+  font-size: 0.81rem;
+
+  summary { cursor: pointer; }
+  blockquote {
+    margin: t.$space-2 0 0;
+    padding-inline-start: t.$space-2;
+    border-inline-start: 2px solid currentColor;
+    overflow-wrap: anywhere;
+  }
+}
+
 .cardActions {
   display: flex;
   flex-wrap: wrap;

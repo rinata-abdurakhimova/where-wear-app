@@ -7,6 +7,7 @@ import { hasComparisonPrice } from '../lib/comparison-currency';
 import { favoriteSnapshot } from '../lib/favorites';
 import { describeAlternatives } from '../lib/search-filters';
 import { formatDate, formatPrice } from '../lib/format';
+import { useDeliveryChecks } from '../lib/use-delivery-checks';
 import CardsPerRow, { useCardColumns } from './CardsPerRow';
 import FavoriteButton from './FavoriteButton';
 import PriceComparison from './PriceComparison';
@@ -197,24 +198,44 @@ function RefineListing({ onRefine, busy, title }) {
   );
 }
 
-export function LiveListing({ listing, match, destination, requestedFeatures = [], comparison, onRefine, busy, action, purchaseReceipt }) {
+function deliveryLabel({ delivery, deliveryCountry, deliveryPending, localStorefront }) {
+  if (deliveryPending) return 'Checking delivery…';
+  if (delivery?.status === 'address_required') return 'Enter your address at checkout to check delivery to {region}';
+  if (delivery?.status === 'unavailable') {
+    return delivery.scope === 'retailer' ? 'Store does not ship to {region}' : 'Does not ship to {region}';
+  }
+  if (delivery?.status === 'confirmed' || deliveryCountry) {
+    if (delivery?.limitedArea) return 'Store ships to parts of {region}';
+    if (delivery?.scope === 'retailer') return 'Store ships to {region}';
+    return delivery?.scope === 'feed' ? 'Catalog lists delivery to {region}' : 'Ships to {region}';
+  }
+  if (localStorefront) return 'Local storefront · check delivery at checkout';
+  return 'Delivery to {region} unverified';
+}
+
+export function LiveListing({ listing, match, destination, requestedFeatures = [], requestedSizes = [], comparison, onRefine, busy, action, purchaseReceipt }) {
   const { locale, t } = useInterface();
   const { title, storeName, url, imageUrl, price, sizes = [], colors = [], material, features = [], inStock, deliveryCountry,
-    delivery, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource } = listing;
+    delivery, deliveryPending, audience, seller, affiliate, checkedAt, stale, unconfirmedFields, similarReason, googleShopping, stockSource,
+    photoColor, sizeEvidence, unavailableSizes = [], productEvidenceUrl, productEvidenceVia, deliveryPolicyUrl } = listing;
   const sources = [...new Set([imageUrl, ...(listing.imageUrls ?? [])].filter(Boolean))];
   const country = deliveryCountry ?? destination;
   const region = country ? new Intl.DisplayNames(locale, { type: 'region' }).of(country) : t('your destination');
-  const ships = delivery?.status === 'confirmed' || Boolean(deliveryCountry);
   const shippingMethod = delivery?.carrier && (delivery.businessDays
     ? t(delivery.businessDays === '1' ? '{carrier}, 1 business day' : '{carrier}, {days} business days',
       { carrier: delivery.carrier, days: delivery.businessDays }) : delivery.carrier);
   const checks = [...new Set((unconfirmedFields ?? []).flatMap((field) => {
+    if (field === 'delivery' && (deliveryPending || listing.localStorefront || delivery?.status === 'address_required')) return [];
     if (field === 'features') return (listing.requestedFeatures ?? requestedFeatures).filter((feature) => !features.includes(feature));
     if (field === 'size' && sizes.includes('One size')) return ['one-size fit'];
     return unconfirmedLabels[field] ?? [];
   }))];
   const stockLabel = stockSource === 'google' ? t('Listed in stock on Google')
     : checkedAt ? t('Offer listed in stock') : t('Product listed in stock');
+  const listedSizeTokens = new Set(sizes.flatMap((size) => size.toUpperCase().split(/\s*[/()]\s*/u).filter(Boolean)));
+  const checkRequestedSize = sizes.length > 0 && requestedSizes.length > 0 &&
+    !requestedSizes.some((size) => listedSizeTokens.has(size.toUpperCase()));
+  const deliveryLink = delivery?.scope !== 'feed' && delivery?.sourceUrl ? delivery.sourceUrl : deliveryPolicyUrl;
   const list = (items) => new Intl.ListFormat(locale).format(items.map((item) => t(item)));
   const cardId = liveCardId(listing);
   const snapshot = favoriteSnapshot(listing, 'live');
@@ -226,7 +247,8 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           <ListingPhoto key={JSON.stringify(sources)} sources={sources} title={title} />
         </div>
         <div className={styles.productInfo}>
-          {matchLabels[match] && <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{t(matchLabels[match])}</span>}
+          {matchLabels[match] && (match !== 'possible' || similarReason || checks.length > 0) &&
+            <span className={match === 'confirmed' ? styles.shipBadge : styles.matchBadge}>{t(matchLabels[match])}</span>}
           <p className={styles.storeName}>{storeName}{seller && ` · ${seller}`}</p>
           <Title>{title}</Title>
           <p className={styles.price}>{price ? (
@@ -244,22 +266,37 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
           {listing.matchedTraits?.length > 0 && <p className={styles.matchNote}>{t('Listing mentions {details}', { details: list(listing.matchedTraits) })}</p>}
           <dl className={styles.specs}>
             {audience && <div><dt>{t('Department')}</dt><dd>{t(audienceLabels[audience])}</dd></div>}
-            <div><dt>{t('Sizes listed')}</dt><dd>{list(sizes) || t('Unconfirmed')}</dd></div>
-            <div><dt>{t('Colors listed')}</dt><dd className={styles.color}>{list(colors) || t('Unconfirmed')}</dd></div>
+            <div><dt>{t(sizeEvidence === 'title' ? 'Size in listing title' : 'Sizes listed')}</dt>
+              <dd>{list(sizes) || (unavailableSizes.length ? t('No sizes listed in stock') : t('Unconfirmed'))}
+                {unavailableSizes.length > 0 && <><br />{t('Unavailable sizes: {sizes}', { sizes: list(unavailableSizes) })}</>}
+                {checkRequestedSize && <><br />{t('Check your size against the listing')}</>}</dd></div>
+            <div><dt>{t(photoColor ? 'Color visible in photo' : 'Colors listed')}</dt>
+              <dd className={styles.color}>{list(colors) || (photoColor && t(photoColor)) || t('Unconfirmed')}</dd></div>
             <div><dt>{t('Material')}</dt><dd>{t(material) || t('Unconfirmed')}</dd></div>
             {features.length > 0 && <div><dt>{t('Requested details')}</dt><dd>{list(features)}</dd></div>}
-            <div><dt>{t('Stock')}</dt><dd>{inStock ? stockLabel : t('Unconfirmed')}</dd></div>
-            <div><dt>{t('Delivery')}</dt><dd>{ships ? t('Ships to {region}', { region })
-              : delivery?.status === 'unavailable' ? t('Does not ship to {region}', { region }) : t('Delivery to {region} unverified', { region })}
+            <div><dt>{t('Stock')}</dt><dd>{inStock ? stockLabel : t(inStock === false ? 'Out of stock' : 'Unconfirmed')}</dd></div>
+            <div><dt>{t('Delivery')}</dt><dd>{t(deliveryLabel(listing), { region })}
               {shippingMethod && <><br />{shippingMethod}</>}</dd></div>
           </dl>
         </div>
       </div>
       <div className={styles.cardBottom}>
-        {delivery?.sourceUrl && delivery.scope !== 'feed' && (
-          <p><a href={delivery.sourceUrl} target="_blank" rel="noopener noreferrer">
-            {delivery.scope === 'product' ? t('Product delivery details') : t('Retailer delivery policy')}
-          </a></p>
+        {deliveryLink && (
+          <p><a href={deliveryLink} target="_blank" rel="noopener noreferrer">
+            {delivery?.scope === 'product' ? t('Product delivery details') : t('Retailer delivery policy')}
+          </a>{delivery?.retrievedVia === 'google' && <span> · {t('Retrieved through Google')}</span>}
+          {delivery?.retrievedVia === 'reader' && <span> · {t('Retrieved through a web reader')}</span>}</p>
+        )}
+        {delivery?.quote && (
+          <details className={styles.deliveryQuote}>
+            <summary>{t('Original delivery statement')}</summary>
+            <blockquote>{delivery.quote}</blockquote>
+          </details>
+        )}
+        {productEvidenceUrl && (productEvidenceVia || (productEvidenceUrl !== url && productEvidenceUrl !== delivery?.sourceUrl)) && (
+          <p><a href={productEvidenceUrl} target="_blank" rel="noopener noreferrer">{t('Product details at the retailer')}</a>
+            {productEvidenceVia === 'google' && <span> · {t('Retrieved through Google')}</span>}
+            {productEvidenceVia === 'reader' && <span> · {t('Retrieved through a web reader')}</span>}</p>
         )}
         {checkedAt && (
           <p className={styles.snapshot}>{t('Catalog checked') + ' '} <time dateTime={checkedAt}>{formatDate(checkedAt, locale)}</time></p>
@@ -303,6 +340,7 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
   const storeDetails = retailers.filter(({ catalogAvailable, issue, searchUrl }) => !catalogAvailable || issue || searchUrl);
   const searched = publicSearchChecked || catalogsChecked > 0;
   const { size, color, maxPriceMinor, fabric, audience, appearance, features = [] } = appliedRequirements;
+  const requestedSizes = [size, ...(appliedRequirements.alternatives ?? []).map((option) => option.size)].filter(Boolean);
   const filters = [t(audienceLabels[audience]), t(appearance), size && t('Size {size}', { size }), t(color),
     maxPriceMinor !== undefined && currency && t('Up to {price}', { price: formatPrice(maxPriceMinor, currency, locale) }),
     fabric && t('At least {percent}% {fiber}', { percent: fabric.minPercent, fiber: t(fabric.fiber) }),
@@ -312,6 +350,7 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
   return (
     <section className={styles.liveSection} aria-label={t('Product listings')}>
       {cards.length === 0 && <h3>{searched ? t('No matches found') : t('Search could not check retailer listings')}</h3>}
+      {response.retailerFallback && <p className={styles.catalogStatus}>{t('Showing results from retailer catalogs')}</p>}
       {filters.length > 0 && <p className={styles.catalogStatus}><strong>{t('Applied filters')}</strong> · {filters.join(' · ')}</p>}
       {excludedForDelivery > 0 && <p className={styles.catalogStatus}>
         {t(excludedForDelivery === 1 ? '1 listing was excluded because delivery is unavailable for your destination.'
@@ -321,7 +360,7 @@ function LiveResults({ response, cards, comparison, onRefine, busy }) {
         <div className={styles.productGrid}>
           {cards.map(({ listing, match }) => (
             <LiveListing key={listing.id ?? listing.url} listing={listing} match={match} destination={country}
-              requestedFeatures={features} comparison={comparison} busy={busy}
+              requestedFeatures={features} requestedSizes={requestedSizes} comparison={comparison} busy={busy}
               onRefine={onRefine && ((comment) => onRefine(listing, comment))} />
           ))}
         </div>
@@ -406,8 +445,9 @@ export default function Results({
   const resultsRef = useRef(null);
   const cardColumns = useCardColumns(resultsRef);
   const { columns } = cardColumns;
+  const withDelivery = useDeliveryChecks([response, ...previousSearches.map((previous) => previous.response)]);
   const liveResponse = response?.mode === 'live';
-  const listings = liveResponse ? liveCards(response) : null;
+  const listings = liveResponse ? liveCards(withDelivery(response)) : null;
   const demoCards = response?.results ?? [];
   const cardIds = listings ? listings.map(({ listing }) => liveCardId(listing)) : demoCards.map(demoCardId);
   const count = cardIds.length;
@@ -419,7 +459,7 @@ export default function Results({
   const seen = new Set((listings ?? []).map(({ listing }) => listing.url || listing.id));
   const earlierCards = liveResponse ? previousSearches.flatMap((previous) => {
     const end = previous.page * previous.cardLimit;
-    return liveCards(previous.response, end).slice(end - previous.cardLimit).flatMap((card) => {
+    return liveCards(withDelivery(previous.response), end).slice(end - previous.cardLimit).flatMap((card) => {
       const key = card.listing.url || card.listing.id;
       if (seen.has(key)) return [];
       seen.add(key);
