@@ -267,7 +267,9 @@ function explicitCountryProof(text, url, country, lang, scope) {
     '(?:delivery|shipping) is available (?:in|to)|wir liefern (?:nur )?(?:nach|innerhalb)|' +
     'lieferungen sind nur an eine lieferadresse in|nous livrons (?:uniquement )?(?:en|au|aux)|' +
     'wij leveren (?:alleen )?(?:in|binnen|naar)|enviamos (?:solo )?a|spediamo (?:solo )?in|' +
-    'wysyłamy (?:tylko )?do|dostarczamy (?:tylko )?do|доставляємо (?:лише )?(?:до|в|у))';
+    'wysyłamy (?:tylko )?do|dostarczamy (?:tylko )?do|' +
+    'zamówienia (?:złożone na stronie (?:www\\.)?[a-z\\d.-]+ )?(?:wysyłamy|realizujemy) (?:wyłącznie )?na terenie|' +
+    'доставляємо (?:лише )?(?:до|в|у))';
   const negative = '(?:we (?:do not|don[’\']t) (?:ship|deliver)(?: orders)? to|wir liefern nicht nach|' +
     'nous ne livrons pas (?:en|au|aux)|wij leveren niet (?:in|naar)|no enviamos a|non spediamo in)';
   const sentence = new RegExp('(?:^|\n|[.!?]\\s+)(?<quote>(?<negative>' + negative + ') ' + destination +
@@ -420,21 +422,33 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         const proof = await indexedEvidence(new URL(known[0]), 'retailer', { merchant: store.merchant, market: store.market });
         if (proof) return proof;
       }
-      const directory = findPolicyUrls && Promise.resolve().then(() =>
-        findPolicyUrls({ query: policyQuery(store, country), country, signal })).catch(() => []);
-      const pages = [productPage, await read(store.homepage?.href)].filter((page) => page && matchesMerchant(page.url, store));
       const brandPolicy = store.id === 'hm.com' && store.market ? 'https://www2.hm.com' + store.market + hmTerms : null;
-      const links = [...new Set([brandPolicy, ...pages.flatMap((page) => relevantLinks(page, store)), ...(await directory ?? [])])]
-        .filter((value) => {
+      const checked = new Set(known);
+      const check = async (values, limit) => {
+        const urls = [];
+        for (const value of values) {
           const url = secureUrl(value);
-          return url && matchesMerchant(url, store) && isPolicyPage(url) && !known.includes(value);
-        });
-      const check = async (urls) => Promise.any(urls.map(async (value) => {
-        const proof = await readPolicy(value, store);
-        if (!proof) throw new Error('No delivery evidence');
-        return proof;
-      })).catch(() => null);
-      const proof = await check(links.slice(0, 4));
+          if (!url || !matchesMerchant(url, store) || !isPolicyPage(url)) continue;
+          url.hash = '';
+          if (checked.has(url.href)) continue;
+          checked.add(url.href);
+          urls.push(url.href);
+          if (urls.length === limit) break;
+        }
+        return Promise.any(urls.map(async (value) => {
+          const proof = await readPolicy(value, store);
+          if (!proof) throw new Error('No delivery evidence');
+          return proof;
+        }));
+      };
+      const indexed = findPolicyUrls && Promise.resolve().then(() =>
+        findPolicyUrls({ query: policyQuery(store, country), country, signal }))
+        .then((urls) => check(urls, 3));
+      const local = read(store.homepage?.href);
+      const storefront = Promise.resolve(local).then((homepage) =>
+        check([brandPolicy, ...[productPage, homepage].filter((page) => page && matchesMerchant(page.url, store))
+          .flatMap((page) => relevantLinks(page, store))], 4));
+      const proof = await Promise.any([storefront, ...(indexed ? [indexed] : [])]).catch(() => null);
       if (proof || !useGemini || signal.aborted || !store.merchant) return proof;
       const found = await askModel(search, {
         instructions: 'Search the web for the current official retailer delivery policy, shipping FAQ or terms. ' +
@@ -446,10 +460,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         incompleteMessage: 'Gemini did not return policy links.'
       });
       const urls = (found ?? '').match(/https:\/\/[^\s<>"'\])]+/g) ?? [];
-      return check([...new Set(urls)].filter((value) => {
-        const url = secureUrl(value);
-        return url && matchesMerchant(url, store) && isPolicyPage(url) && !known.includes(url.href) && !links.includes(url.href);
-      }).slice(0, 3));
+      return check(urls, 3).catch(() => null);
     }
 
     async function productEvidence(store, page, reportDetails) {

@@ -242,3 +242,23 @@ test('localized policy discovery checks a Shopping merchant with no product URL 
   assert.equal(await makeCheck('NZ', AbortSignal.timeout(1000))(australia(3)), null);
   assert.equal(lookups.length, 2);
 });
+
+test('a destination-specific delivery page is checked even when the storefront has many generic help links', async () => {
+  const homepage = 'https://www.samplefashion.pl/';
+  const policy = 'https://www.samplefashion.pl/dostawa';
+  const copy = 'Zamówienia wysyłamy na terenie Polski.';
+  const verifier = createDeliveryVerifier({
+    findPolicyUrls: async () => ['https://another-shop.pl/dostawa', policy],
+    readPage: async (url) => {
+      if (url.href === policy) return page(url, '<p>' + copy + '</p>');
+      if (url.href === homepage) return page(url,
+        ['legal', 'terms', 'faq', 'aide', 'conditions'].map((path) => '<a href="/' + path + '">' + path + '</a>').join(''));
+      return null;
+    }
+  });
+  const listing = { storeName: 'samplefashion.pl', url: homepage, googleShopping: true };
+  assert.deepEqual(await verifier('PL', AbortSignal.timeout(1000))(listing), {
+    status: 'confirmed', quote: copy, scope: 'retailer', sourceUrl: policy
+  });
+  assert.equal(await verifier('DE', AbortSignal.timeout(1000))(listing), null);
+});
