@@ -12,7 +12,7 @@ WhereWear is an AI shopping agent that does that digging for you. Describe the g
 - **Shop the Look.** Upload the outfit you saved for a wedding. WhereWear identifies the individual pieces and searches for alternatives for each one. Already own the trousers? Remove them before searching. You can swap the jacket while keeping the bag you picked and see the total of the listed prices by currency, before shipping.
 - **Your Wardrobe.** Add clothes, shoes, and accessories to your account, review their suggested traits, and optionally record size and measurements. Turn on wardrobe preferences in search to bring pieces that work with what you own higher in the results.
 - **Find Similar with Changes.** If a yellow top is close, ask for “this, but without the print.” WhereWear uses the selected item and your new instruction to search for alternatives while carrying forward the requirements you kept.
-- **Meet the Budget Frog.** Set a monthly limit and check an item’s listed price against it. If a UAH 1,200 bag is UAH 300 over your limit, the frog shows the difference and offers to search for similar bags within budget. The maximum price in search is a separate control for narrowing a specific search.
+- **Meet the Budget Frog.** Set a monthly limit and record purchases to see how much of it is left. The frog changes color as your spending approaches the limit. Use the maximum price filter to narrow the products in a specific search.
 
 You can also pin shortlisted products to one price chart, save favorites for later, and record what you actually paid in **My Purchases**. Purchases take place on the retailer’s site.
 
