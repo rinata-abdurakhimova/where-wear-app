@@ -1,4 +1,6 @@
-import { getInterface } from '../lib/interface-server';
+'use client';
+
+import { useInterface } from '../lib/interface-provider';
 import { ArrowRight, Camera, Shirt, SlidersHorizontal, Store, Wallet } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -14,8 +16,8 @@ const features = [
   { title: 'Meet the Budget Frog', Icon: Wallet, description: 'Set a monthly limit and check a price before you buy. If it’s over, look for similar pieces within your budget.' },
 ];
 
-export default async function Home() {
-  const { t } = await getInterface();
+export default function Home() {
+  const { t } = useInterface();
   return (
     <main className={styles.main}>
       <section className={styles.hero} aria-labelledby="hero-title">
