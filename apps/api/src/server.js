@@ -120,7 +120,7 @@ app.listen(port, host, () => {
   console.log(`WhereWear API listening at http://${host}:${port} (${useLiveCatalog ? 'live retailer search' : 'demo catalog'})`);
   if (useLiveCatalog) {
     console.log(geminiReady ? 'Shop the Look: photo detection enabled.' : 'Shop the Look: set GEMINI_API_KEY to detect pieces in photos.');
-    console.log(searchPrimary ? 'Public web search: Google via Serper with a Polish retailer catalog fallback.'
-      : 'Public web search: Polish retailer catalogs. Set SERPER_API_KEY to enable Google results.');
+    console.log(searchPrimary ? 'Public web search: Google via Serper with retailer fallback search.'
+      : 'Public web search: retailer fallback search. Set SERPER_API_KEY to enable Google results.');
   }
 });

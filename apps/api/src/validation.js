@@ -1,5 +1,6 @@
 import { retailerWebsite } from './retailer-source.js';
 import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
+import { isShoppingCurrency } from '../../../packages/geo/currencies.js';
 import { isCountryCode } from '../../../packages/geo/countries.js';
 import { denimCuts, sleeveLengths } from './listing-features.js';
 
@@ -14,7 +15,6 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 export const isNonblank = (value) => typeof value === 'string' && value.trim().length > 0;
 const isCanonical = (value) => isNonblank(value) && value === value.trim().toLowerCase();
 
-export const shoppingCurrencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
 export const liveResultLimit = 40;
 export function validateCountry(country, { live = false } = {}) {
   if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) {
@@ -71,7 +71,7 @@ export function validateSearch(body, stores, { live = false } = {}) {
   if (!isObject(body)) throw new InputError('Send a JSON search object.');
   const { country, currency, storeIds, requirements = {}, preferences = [] } = body;
   validateCountry(country, { live });
-  if (live ? !shoppingCurrencies.includes(currency) : currency !== 'UAH') {
+  if (live ? !isShoppingCurrency(currency) : currency !== 'UAH') {
     throw new InputError(live ? 'Choose a supported search currency.' : 'Use UAH for the search currency.');
   }
   if (!live && (!Array.isArray(storeIds) || !storeIds.length ||

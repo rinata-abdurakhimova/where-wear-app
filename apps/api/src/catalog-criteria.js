@@ -1,3 +1,4 @@
+import { shoppingCurrencies } from '../../../packages/geo/currencies.js';
 import { fibers } from '../../../packages/ai/src/catalog-terms.js';
 
 const localizedFibers = {
@@ -36,7 +37,7 @@ export function readCatalogSize(text, warnings = []) {
 }
 
 const money = '[-−+]?\\d+(?:[ ,.]\\d{3})*(?:[.,]\\d{1,2})?';
-const currencyToken = '(?:грн\\.?|грив(?:ень|ні|ня)|uah|eur|pln|gbp|usd|cad|aud|chf|czk|sek|nok|jpy|zł|₴|€|£|\\$)';
+const currencyToken = `(?:грн\\.?|грив(?:ень|ні|ня)|zł|₴|€|£|\\$|${shoppingCurrencies.join('|')})`;
 const lowerRange = `(?<lower>(?:від|from)\\s+${money}(?:\\s*${currencyToken})?\\s+(?:до|to))`;
 const budgetPattern = new RegExp([
   `(?:^|[^\\p{L}\\p{N}])(?:${lowerRange}|до|максимум|не\\s+дорожче(?:\\s+за)?|up\\s+to|under|at\\s+most|no\\s+more\\s+than|(?:бюджет|budget|(?:max(?:imum)?\\s+)?price)\\s*(?:of|до|up\\s+to|under)?\\s*[:=]?)`,

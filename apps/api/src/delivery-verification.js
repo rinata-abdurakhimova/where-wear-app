@@ -424,11 +424,16 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         findPolicyUrls({ query: policyQuery(store, country), country, signal })).catch(() => []);
       const pages = [productPage, await read(store.homepage?.href)].filter((page) => page && matchesMerchant(page.url, store));
       const brandPolicy = store.id === 'hm.com' && store.market ? 'https://www2.hm.com' + store.market + hmTerms : null;
-      const links = [...new Set([brandPolicy, ...pages.flatMap((page) => relevantLinks(page, store)), ...(await directory ?? [])])]
-        .filter((value) => {
+      const links = [...new Set([brandPolicy, ...pages.flatMap((page) => relevantLinks(page, store)), ...(await directory ?? [])]
+        .flatMap((value) => {
           const url = secureUrl(value);
-          return url && matchesMerchant(url, store) && isPolicyPage(url) && !known.includes(value);
-        });
+          if (!url || !matchesMerchant(url, store) || !isPolicyPage(url) || known.includes(url.href)) return [];
+          url.hash = '';
+          for (const key of [...url.searchParams.keys()]) {
+            if (/^(?:utm_.+|srsltid|gclid|fbclid)$/i.test(key)) url.searchParams.delete(key);
+          }
+          return [url.href];
+        }))].sort((a, b) => Number(b === brandPolicy) - Number(a === brandPolicy) || policyRank(b) - policyRank(a));
       const check = async (urls) => Promise.any(urls.map(async (value) => {
         const proof = await readPolicy(value, store);
         if (!proof) throw new Error('No delivery evidence');

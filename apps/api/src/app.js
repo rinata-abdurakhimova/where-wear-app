@@ -6,7 +6,8 @@ import { searchCatalog } from './search.js';
 import { lookSearchInput } from './look-search.js';
 import { refinementInput } from './refine-search.js';
 import { interfaceVersion } from './interface-language.js';
-import { InputError, isNonblank, shoppingCurrencies, validateCountry, validateSearch } from './validation.js';
+import { isShoppingCurrency } from '../../../packages/geo/currencies.js';
+import { InputError, isNonblank, validateCountry, validateSearch } from './validation.js';
 
 const maxPhotoBytes = 5 * 1024 * 1024;
 const photoError = 'Choose one JPEG, PNG, or WebP image up to 5 MiB.';
@@ -44,7 +45,7 @@ function interpretationInput({ body, file }) {
   }
   const query = body.query?.trim();
   const { currency } = body;
-  if (currency !== undefined && !shoppingCurrencies.includes(currency)) throw new InputError('Choose a supported currency.');
+  if (currency !== undefined && !isShoppingCurrency(currency)) throw new InputError('Choose a supported currency.');
   if (!isNonblank(query) && !file) throw new InputError('Enter a query or attach a reference image.');
   if (query?.length > 2000) throw new InputError('Use a shorter clothing description.');
   if (file && (file.size > maxPhotoBytes || !signatures[file.mimetype](file.buffer))) {

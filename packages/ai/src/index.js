@@ -1,3 +1,4 @@
+import { isShoppingCurrency } from '../../geo/currencies.js';
 import { InterpretationUnavailableError } from './errors.js';
 import { fixtureProvider } from './providers/fixture.js';
 import { geminiProvider } from './providers/gemini.js';
@@ -15,7 +16,7 @@ function validateInput({ query, reference, currency }) {
   const input = {};
   if (trimmed) input.query = trimmed;
   if (currency !== undefined) {
-    if (!['UAH', 'EUR', 'PLN', 'GBP', 'USD'].includes(currency)) throw new TypeError('Choose a supported currency.');
+    if (!isShoppingCurrency(currency)) throw new TypeError('Choose a supported currency.');
     input.currency = currency;
   }
   if (reference !== undefined) {
