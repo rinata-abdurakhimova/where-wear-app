@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTranslator, interfaceLocales, languagePreferences, resolveBrowserInterface, resolveInterface } from '../../../packages/i18n/locales.js';
-import { countryCode, countryName } from '../lib/account-fields.js';
+import { createTranslator, firstBrowserLocale, interfaceLocales, languagePreferences, resolveBrowserInterface, resolveInterface, siteLanguage } from '../../../packages/i18n/locales.js';
+import { accountCurrency, countryCode, countryName, profileBudget } from '../lib/account-fields.js';
 import { formatDate, formatPrice } from '../lib/format.js';
 
 test('browser priority, aliases, regional variants and right-to-left scripts', () => {
@@ -22,6 +22,26 @@ test('the browser interface language takes priority over its list of content lan
     { key: 'uk', locale: 'uk-UA', dir: 'ltr' });
   assert.equal(resolveBrowserInterface({ language: 'und', languages: ['pl-PL', 'en-US'] }).key, 'pl');
   assert.equal(resolveBrowserInterface({ language: 'ar-EG' }).dir, 'rtl');
+});
+
+test('account language and currency override independent browser preferences', () => {
+  const browser = ['fr-CA', 'en-US'];
+  assert.equal(firstBrowserLocale(browser), 'fr-CA');
+  assert.equal(resolveInterface([siteLanguage('uk'), ...browser]).key, 'uk');
+  assert.equal(resolveInterface([siteLanguage('invalid'), ...browser]).key, 'fr-CA');
+  assert.equal(accountCurrency({ language: 'uk', currency: '' }, firstBrowserLocale(browser)), 'CAD');
+  assert.equal(accountCurrency({ language: 'uk', currency: 'JPY' }, firstBrowserLocale(browser)), 'JPY');
+  assert.equal(accountCurrency({ country: 'PL' }, 'en'), 'PLN');
+  assert.equal(accountCurrency(undefined, 'en'), 'USD');
+  assert.equal(accountCurrency(undefined, 'es-419', 'MX'), 'MXN');
+  assert.equal(accountCurrency(undefined, 'uk-UA'), 'UAH');
+  assert.equal(accountCurrency(undefined, 'bg-BG'), 'EUR');
+});
+
+test('the saved search budget keeps its saved currency for automatic and legacy profiles', () => {
+  assert.equal(profileBudget({ currency: 'UAH', budget: '1000' }, 'UAH'), '1000');
+  assert.equal(profileBudget({ currency: '', budget: '90', budgetCurrency: 'CAD' }, 'CAD'), '90');
+  assert.equal(profileBudget({ currency: '', budget: '90', budgetCurrency: 'CAD' }, 'USD'), '');
 });
 
 test('localized copy reorders placeholders and preserves spacing and canonical country codes', () => {

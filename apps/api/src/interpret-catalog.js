@@ -64,7 +64,7 @@ export function interpretCatalogText(query = '', currency = 'UAH') {
   const size = alternatives.some((option) => option.size) ? undefined : readCatalogSize(text, warnings);
   const color = alternatives.some((option) => option.color) ? undefined : catalogColor(text, warnings);
   const sleeve = alternatives.some((option) => option.sleeve) ? undefined : sleeveIn(text);
-  const maxPriceMinor = readCatalogBudget(text, currency, warnings);
+  const maxPriceMinor = readCatalogBudget(query.normalize('NFC'), currency, warnings);
   const fabric = readCatalogFabric(text, warnings);
   const features = searchFeatures(text, sleeve ? [sleeve] : []);
   const audience = !optional.test(text) && !/\b(?:not|no|without)\s|(?:^|\s)(?:не|без)\s/iu.test(text)
