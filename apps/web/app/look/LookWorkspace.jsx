@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Check, ImagePlus, Plus, Shirt, X } from 'lucide-react';
 import { lookCategories, lookColors } from '../../../../packages/ai/src/look-terms';
 import { label } from '../../../../packages/ai/src/wardrobe';
-import { countryCode, countryInputMessage, countryName, currencies, defaultProfile, departments } from '../../lib/account-fields';
+import { accountCurrency, countryCode, countryInputMessage, countryName, defaultProfile, departments } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { formatPrice } from '../../lib/format';
 import { correctDarkColors, editablePiece, listingKey, lookTotals, pieceRequest, requestKey, runLimited } from '../../lib/look';
 import { detectLook, listStores, maxPhotoBytes, photoTypes, searchLookPiece } from '../../lib/search-client';
 import CountryInput from '../CountryInput';
+import CurrencyOptions from '../CurrencyOptions';
 import form from '../SearchWorkspace.module.scss';
 import LookSection from './LookSection';
 import styles from './LookWorkspace.module.scss';
@@ -34,13 +35,16 @@ export default function LookWorkspace() {
 }
 
 function LookForm({ account }) {
-  const { locale, t } = useInterface();
+  const { locale, browserLocale, t } = useInterface();
   const profile = account.profile ?? defaultProfile;
   const [mode, setMode] = useState(null);
   const [modeError, setModeError] = useState('');
   const [destination, setDestination] = useState(null);
   const country = destination === null ? profile.country : countryCode(destination, locale);
-  const [currency, setCurrency] = useState(profile.currency);
+  const [sessionCurrency, setCurrency] = useState(null);
+  const currency = sessionCurrency ?? accountCurrency(
+    account.profile, browserLocale, destination === null ? account.profile?.country : country,
+  );
   const [audience, setAudience] = useState(profile.audience ?? '');
   const [onlyFavorites, setOnlyFavorites] = useState(account.websites.length > 0);
   const [photo, setPhoto] = useState(null);
@@ -53,6 +57,7 @@ function LookForm({ account }) {
   const [picks, setPicks] = useState({});
   const nextId = useRef(1);
   const requests = useRef(new Map());
+  const previousCurrency = useRef(currency);
   const detection = useRef(null);
   const piecesHeading = useRef(null);
 
@@ -86,6 +91,12 @@ function LookForm({ account }) {
   const shown = included.filter(({ id }) => sections[id]);
   const picked = included.filter(({ id }) => picks[id]);
   const { totals, unpriced, startingAt } = lookTotals(picked.map(({ id }) => picks[id].listing));
+
+  useEffect(() => {
+    if (searching || previousCurrency.current === currency) return;
+    previousCurrency.current = currency;
+    setPieces((current) => current.map((piece) => piece.budget ? { ...piece, budget: '' } : piece));
+  }, [currency, searching]);
 
   function currentKey(piece) {
     try {
@@ -324,7 +335,7 @@ function LookForm({ account }) {
                 <label className={form.field}>
                   <span>{t('Currency')}</span>
                   <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
-                    {currencies.map((code) => <option key={code}>{code}</option>)}
+                    <CurrencyOptions />
                   </select>
                 </label>
                 <label className={form.field}>

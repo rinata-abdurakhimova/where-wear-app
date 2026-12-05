@@ -3,6 +3,7 @@ import { fixtureProvider } from './providers/fixture.js';
 import { geminiProvider } from './providers/gemini.js';
 import { normalizeRequirements } from './requirements.js';
 import { isValidInterpretation } from './validation.js';
+import { shoppingCurrencies } from '../../geo/currencies.js';
 
 const photoTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const maxPhotoBytes = 5 * 1024 * 1024;
@@ -15,7 +16,7 @@ function validateInput({ query, reference, currency }) {
   const input = {};
   if (trimmed) input.query = trimmed;
   if (currency !== undefined) {
-    if (!['UAH', 'EUR', 'PLN', 'GBP', 'USD'].includes(currency)) throw new TypeError('Choose a supported currency.');
+    if (!shoppingCurrencies.includes(currency)) throw new TypeError('Choose a supported currency.');
     input.currency = currency;
   }
   if (reference !== undefined) {

@@ -1,52 +1,67 @@
 'use client';
 
 import { useInterface } from '../../lib/interface-provider';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MapPin, SlidersHorizontal, Store } from 'lucide-react';
 import Link from 'next/link';
 import { MonthlyBudgetSettings } from '../../features/monthly-frog/MonthlyBudget';
 import MyPurchases from '../../features/purchases/MyPurchases';
+import { suggestedCurrency } from '../../../../packages/geo/currencies';
+import { interfaceLocales } from '../../../../packages/i18n/locales';
 import {
-  countryCode, countryInputMessage, countryName, currencies, defaultProfile, departments, nearbyUrl, readBudget, readStoreUrl, splitList,
+  countryCode, countryInputMessage, countryName, defaultProfile, departments, nearbyUrl, readBudget, readStoreUrl, splitList,
   storeDomain,
 } from '../../lib/account-fields';
 import { useAccountActions } from '../../lib/account-provider';
 import { listStores } from '../../lib/search-client';
 import { AccountLoading, AuthForm } from '../AccountAccess';
 import CountryInput from '../CountryInput';
+import CurrencyOptions from '../CurrencyOptions';
 import styles from './AccountWorkspace.module.scss';
 
-function Profile({ profile }) {
-  const { locale, t } = useInterface();
+function Profile({ savedProfile }) {
+  const { locale, browserLocale, t } = useInterface();
+  const profile = savedProfile ?? defaultProfile;
   const { saveSettings } = useAccountActions();
-  const [currency, setCurrency] = useState(profile.currency);
+  const [currency, setCurrency] = useState(profile.currency ?? '');
+  const [language, setLanguage] = useState(profile.language ?? '');
+  const [budget, setBudget] = useState(profile.budget);
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
-  const formRef = useRef(null);
   const profileValue = JSON.stringify(profile);
+  const suggestion = suggestedCurrency(browserLocale, savedProfile?.country);
+  const automaticBudgetCurrency = (profile.budget && (profile.budgetCurrency || profile.currency)) || suggestion;
+  const budgetCurrency = currency || automaticBudgetCurrency;
+  const languageOptions = useMemo(() => {
+    const names = new Intl.DisplayNames(locale, { type: 'language', languageDisplay: 'standard' });
+    return interfaceLocales.map((code) => [code, names.of(code)]).sort(([, a], [, b]) => a.localeCompare(b, locale));
+  }, [locale]);
 
   useEffect(() => {
-    setCurrency(JSON.parse(profileValue).currency);
-    formRef.current?.reset();
-    formRef.current?.elements.country.setCustomValidity('');
+    const saved = JSON.parse(profileValue);
+    setCurrency(saved.currency ?? '');
+    setLanguage(saved.language ?? '');
+    setBudget(saved.budget);
   }, [profileValue]);
 
   async function saveProfile(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const budget = form.get('budget').trim();
+    const amount = budget.trim();
     setBusy(true);
     try {
-      readBudget(budget);
+      readBudget(amount);
       const country = countryCode(form.get('country'), locale);
       if (!country) throw new Error(countryInputMessage);
       await saveSettings({
         profile: {
           country,
           currency,
+          language,
           city: form.get('city').trim(),
           sizes: splitList(form.get('sizes')),
-          budget,
+          budget: amount,
+          budgetCurrency,
           audience: form.get('audience'),
           styles: splitList(form.get('styles')),
           colors: splitList(form.get('colors')),
@@ -63,14 +78,25 @@ function Profile({ profile }) {
   return (
     <section className={styles.panel} aria-labelledby="profile-title">
       <h2 id="profile-title"><SlidersHorizontal aria-hidden size={20} /> {' ' + t('Profile')}</h2>
-      <form ref={formRef} onSubmit={saveProfile} onChange={() => setFeedback(null)}>
+      <form key={profileValue} onSubmit={saveProfile} onChange={() => setFeedback(null)}>
         <div className={styles.fields}>
           <label>{t('Delivery country')}
-            <CountryInput defaultValue={countryName(profile.country, locale)} />
+            <CountryInput key={locale} defaultValue={countryName(profile.country, locale)} />
           </label>
           <label>{t('Preferred currency')}
-            <select name="currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>
-              {currencies.map((code) => <option key={code}>{code}</option>)}
+            <select name="currency" value={currency} onChange={(event) => {
+              const next = event.target.value;
+              if ((next || automaticBudgetCurrency) !== budgetCurrency) setBudget('');
+              setCurrency(next);
+            }}>
+              <option value="">{t('Automatic ({currency})', { currency: suggestion })}</option>
+              <CurrencyOptions />
+            </select>
+          </label>
+          <label>{t('Site language')}
+            <select name="language" value={language} onChange={(event) => setLanguage(event.target.value)}>
+              <option value="">{t('Use browser language')}</option>
+              {languageOptions.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </select>
           </label>
           <label>{t('Usual sizes')}
@@ -82,8 +108,9 @@ function Profile({ profile }) {
               {departments.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
             </select>
           </label>
-          <label>{t('Typical budget ({currency})', { currency })}
-            <input name="budget" inputMode="decimal" defaultValue={profile.budget} placeholder={t('No limit')} />
+          <label>{t('Typical budget ({currency})', { currency: budgetCurrency })}
+            <input name="budget" inputMode="decimal" value={budget} onChange={(event) => setBudget(event.target.value)}
+              placeholder={t('No limit')} />
           </label>
           <label>{t('Favorite styles')}
             <input name="styles" defaultValue={profile.styles.join(', ')} placeholder={t('Relaxed fit, ribbed')} maxLength={300} />
@@ -257,7 +284,7 @@ export default function AccountWorkspace({ initialAuthMode }) {
       </section>
       <MyPurchases />
       <div className={styles.settings}>
-        <Profile key={account.user.id} profile={account.profile ?? defaultProfile} />
+        <Profile key={account.user.id} savedProfile={account.profile} />
         <FavoriteStores account={account} />
       </div>
       <MonthlyBudgetSettings />

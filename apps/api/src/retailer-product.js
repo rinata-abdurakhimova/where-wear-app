@@ -1,4 +1,6 @@
 import { retailerAddress, retailerDomain, retailerWebsite, readRetailerJson } from './retailer-source.js';
+import { currencyForCountry } from '../../../packages/geo/currencies.js';
+import { currencyFromPriceLabel, currencyToken } from './price-currency.js';
 
 export const productTitleKey = (title) => title.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? '';
 
@@ -43,19 +45,17 @@ export async function resolveWooListing(product, retailer, signal) {
   };
 }
 
-const currencyLabels = new Map([
-  ['uah', 'UAH'], ['₴', 'UAH'], ['грн', 'UAH'], ['грн.', 'UAH'], ['eur', 'EUR'], ['€', 'EUR'],
-  ['gbp', 'GBP'], ['£', 'GBP'], ['pln', 'PLN'], ['zł', 'PLN'], ['usd', 'USD'], ['us$', 'USD']
-]);
+const priceNumber = '(\\d[\\d., \\u00a0\\u202f]*?)';
+const pricePrefix = new RegExp(`^(${currencyToken})\\s*${priceNumber}$`, 'iu');
+const priceSuffix = new RegExp(`^${priceNumber}\\s*(${currencyToken})$`, 'iu');
 
 export function publishedPrice(value, country) {
   if (typeof value !== 'string') return null;
-  const token = '(UAH|USD|EUR|GBP|PLN|грн\\.?|zł|₴|€|£|US\\$|\\$)';
-  const number = '(\\d[\\d., \\u00a0\\u202f]*?)';
-  const prefix = new RegExp(`^${token}\\s*${number}$`, 'iu').exec(value.trim());
-  const suffix = new RegExp(`^${number}\\s*${token}$`, 'iu').exec(value.trim());
-  const label = (prefix?.[1] ?? suffix?.[2])?.toLowerCase();
-  const currency = label === '$' && country === 'US' ? 'USD' : currencyLabels.get(label);
+  const prefix = pricePrefix.exec(value.trim());
+  const suffix = priceSuffix.exec(value.trim());
+  const label = prefix?.[1] ?? suffix?.[2];
+  if (!label) return null;
+  const currency = currencyFromPriceLabel(label, currencyForCountry(country));
   if (!currency) return null;
 
   const amountText = (prefix?.[2] ?? suffix[1]).replace(/[\u00a0\u202f]/g, ' ');

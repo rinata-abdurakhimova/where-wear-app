@@ -18,12 +18,13 @@ export async function generateMetadata() {
 }
 
 export default async function RootLayout({ children }) {
-  const { locale, dir, messages } = await getInterface();
+  const { locale, dir, messages, browserLocale, preferredLanguage } = await getInterface();
   return (
     <html lang={locale} dir={dir}>
       <body>
-        <InterfaceProvider locale={locale} messages={messages} version={interfaceVersion}>
-          <AccountProvider>
+        <AccountProvider>
+          <InterfaceProvider locale={locale} messages={messages} version={interfaceVersion}
+            browserLocale={browserLocale} preferredLanguage={preferredLanguage}>
             <PurchasesProvider>
               <MonthlyBudgetProvider>
                 <Header />
@@ -32,8 +33,8 @@ export default async function RootLayout({ children }) {
                 {children}
               </MonthlyBudgetProvider>
             </PurchasesProvider>
-          </AccountProvider>
-        </InterfaceProvider>
+          </InterfaceProvider>
+        </AccountProvider>
       </body>
     </html>
   );

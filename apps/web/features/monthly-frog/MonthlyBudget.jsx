@@ -3,7 +3,8 @@
 import { useInterface } from '../../lib/interface-provider';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { currencies, defaultProfile } from '../../lib/account-fields';
+import CurrencyOptions from '../../app/CurrencyOptions';
+import { accountCurrency } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { formatPrice } from '../../lib/format';
 import FrogOriginTooltip from '../../app/FrogOriginTooltip';
@@ -39,10 +40,11 @@ async function request(owner, method = 'GET', body) {
 
 export function MonthlyBudgetProvider({ children }) {
   const account = useAccount();
+  const { browserLocale } = useInterface();
   const { items } = usePurchases();
   const month = useSyncExternalStore(subscribeToMonth, currentMonth, serverMonth);
   const owner = account?.user?.id;
-  const defaultCurrency = account?.profile?.currency ?? defaultProfile.currency;
+  const defaultCurrency = accountCurrency(account?.profile, browserLocale);
   const [snapshot, setSnapshot] = useState(null);
   const [failure, setFailure] = useState(null);
   const data = owner && snapshot?.owner === owner ? snapshot : null;
@@ -139,7 +141,7 @@ function LimitForm({ settings, defaultCurrency }) {
         <label>{t('Monthly limit')}<input name="limit" inputMode="decimal" maxLength={13}
           defaultValue={settings?.limitMinor == null ? '' : String(settings.limitMinor / 100)} /></label>
         <label>{t('Currency')}<select name="currency" defaultValue={currency}>
-          {currencies.map((value) => <option key={value}>{value}</option>)}
+          <CurrencyOptions />
         </select></label>
       </div>
       <p className={styles.hint}>{t('The frog counts this month’s purchases in the selected currency. Leave the limit blank to hide the frog.')}</p>

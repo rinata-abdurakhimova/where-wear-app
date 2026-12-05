@@ -67,7 +67,7 @@ export const geminiProvider = {
     const instructions = currency && currency !== 'UAH'
       ? interpretationPrompt + '\nFor this request, replace the UAH-only price rules with ' + currency +
         '. Use ' + currency + ' for prices without a currency. Omit prices in any other currency and explain why. ' +
-        'Keep the same price validation and express the upper bound in minor units. Never convert currencies.'
+        'Keep the same price validation and express the upper bound as the amount times 100, including for JPY and KRW. Never convert currencies.'
       : interpretationPrompt;
     return generateGeminiJson({
       instructions,

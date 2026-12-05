@@ -1,15 +1,21 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createTranslator, interfaceLanguageCookie, resolveBrowserInterface } from '../../../packages/i18n/locales.js';
+import {
+  createTranslator, firstBrowserLocale, interfaceLanguageCookie, interfacePreferenceCookie, resolveInterface, siteLanguage,
+} from '../../../packages/i18n/locales.js';
 import preparedLocales from '../../../packages/i18n/dictionaries/available.json';
+import { useAccount } from './account-provider';
 
-const InterfaceContext = createContext({ locale: 'en', t: createTranslator() });
+const InterfaceContext = createContext({ locale: 'en', browserLocale: '', t: createTranslator() });
 
-export function InterfaceProvider({ locale, messages, version, children }) {
+export function InterfaceProvider({ locale, messages, version, browserLocale: initialBrowserLocale, preferredLanguage, children }) {
   const router = useRouter();
-  const value = useMemo(() => ({ locale, t: createTranslator(messages) }), [locale, messages]);
+  const account = useAccount();
+  const preference = !account || account.error ? preferredLanguage : siteLanguage(account.profile?.language);
+  const [browserLocale, setBrowserLocale] = useState(initialBrowserLocale);
+  const value = useMemo(() => ({ locale, browserLocale, t: createTranslator(messages) }), [locale, browserLocale, messages]);
   useEffect(() => {
     let controller;
     let timer;
@@ -17,9 +23,13 @@ export function InterfaceProvider({ locale, messages, version, children }) {
     function readBrowserLanguage() {
       controller?.abort();
       window.clearTimeout(timer);
-      const wanted = resolveBrowserInterface(navigator);
+      const browserLanguages = [navigator.language, ...(navigator.languages ?? [])];
+      const browserTag = firstBrowserLocale(browserLanguages);
+      setBrowserLocale(browserTag);
+      const wanted = resolveInterface([preference, ...browserLanguages]);
       const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-      document.cookie = `${interfaceLanguageCookie}=${wanted.locale}; Path=/; SameSite=Lax${secure}`;
+      document.cookie = `${interfaceLanguageCookie}=${browserTag}; Path=/; SameSite=Lax${secure}`;
+      document.cookie = `${interfacePreferenceCookie}=${preference}; Path=/; SameSite=Lax; Max-Age=${preference ? 31_536_000 : 0}${secure}`;
       if (wanted.locale === locale) return;
       if (wanted.key === 'en' || preparedLocales.includes(wanted.key)) {
         router.refresh();
@@ -53,7 +63,7 @@ export function InterfaceProvider({ locale, messages, version, children }) {
       controller?.abort();
       window.clearTimeout(timer);
     };
-  }, [locale, router, version]);
+  }, [locale, preference, router, version]);
   return <InterfaceContext.Provider value={value}>{children}</InterfaceContext.Provider>;
 }
 

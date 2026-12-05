@@ -14,9 +14,31 @@ export const interfaceLocales = Object.freeze([
 ]);
 
 export const interfaceLanguageCookie = 'wherewear-browser-language';
+export const interfacePreferenceCookie = 'wherewear-site-language';
 
 const supported = new Set(interfaceLocales);
 const rtlScripts = new Set(['Arab', 'Hebr', 'Thaa', 'Nkoo', 'Adlm', 'Rohg', 'Syrc']);
+
+export function siteLanguage(value) {
+  return supported.has(value) ? value : '';
+}
+
+function parseLocale(tag) {
+  if (typeof tag !== 'string' || tag.length > 100) return undefined;
+  try {
+    return new Intl.Locale(tag);
+  } catch {
+    return undefined;
+  }
+}
+
+export function firstBrowserLocale(languages) {
+  for (const tag of languages) {
+    const locale = parseLocale(tag);
+    if (locale) return /^tw(?:-|$)/i.test(tag) ? locale.baseName.replace(/^ak/, 'tw') : locale.baseName;
+  }
+  return '';
+}
 
 export function languagePreferences(header = '') {
   return header.split(',').slice(0, 20).map((part) => {
@@ -29,13 +51,8 @@ export function languagePreferences(header = '') {
 
 export function resolveInterface(languages = []) {
   for (const tag of languages) {
-    if (typeof tag !== 'string' || tag.length > 100) continue;
-    let locale;
-    try {
-      locale = new Intl.Locale(tag);
-    } catch {
-      continue;
-    }
+    const locale = parseLocale(tag);
+    if (!locale) continue;
     const { language, region, script } = locale;
     const twi = /^tw(?:-|$)/i.test(tag);
     const base = { cnr: 'sr-ME', jw: 'jv', no: 'nb', tl: 'fil' }[language] ?? language;

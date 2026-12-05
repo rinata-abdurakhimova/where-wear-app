@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
 import SearchBudgetFrog from '../features/search-frog/SearchBudgetFrog';
-import { countryCode, countryName, currencies, defaultProfile, departments, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
+import { accountCurrency, countryCode, countryName, defaultProfile, departments, nearbyUrl, profileBudget, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
   demoPreferences, demoQuery, demoRequirements, interpretRequest,
@@ -13,6 +13,7 @@ import {
 } from '../lib/search-client';
 import { editableFilters, mergeSearchFilters } from '../lib/search-filters';
 import CountryInput from './CountryInput';
+import CurrencyOptions from './CurrencyOptions';
 import Results from './Results';
 import styles from './SearchWorkspace.module.scss';
 
@@ -85,22 +86,25 @@ export default function SearchWorkspace() {
 }
 
 function SearchForm({ account }) {
-  const { t, locale } = useInterface();
+  const { t, locale, browserLocale } = useInterface();
   const profile = account.profile ?? defaultProfile;
   const [showDemoExample] = useState(() => !account.profile && !account.storeIds.length && !account.websites.length);
   const [destination, setDestination] = useState(null);
   const country = destination === null ? profile.country : countryCode(destination, locale);
-  const [currency, setCurrency] = useState(profile.currency);
+  const [sessionCurrency, setCurrency] = useState(null);
   const [query, setQuery] = useState('');
   const [stores, setStores] = useState(null);
   const [mode, setMode] = useState(null);
+  const currency = sessionCurrency ?? (mode === 'demo' ? 'UAH' : accountCurrency(
+    account.profile, browserLocale, destination === null ? account.profile?.country : country,
+  ));
   const [favoriteStoreIds] = useState(account.storeIds);
   const [onlyFavoriteStores, setOnlyFavoriteStores] = useState(true);
   const [storeIds, setStoreIds] = useState([]);
   const [storeError, setStoreError] = useState('');
   const [storeRequest, setStoreRequest] = useState(0);
   const [filters, setFilters] = useState(() => ({
-    ...editableFilters({ size: profile.sizes[0], audience: profile.audience }), budget: profile.budget,
+    ...editableFilters({ size: profile.sizes[0], audience: profile.audience }), budget: profileBudget(profile, currency),
   }));
   const [personalizing, setPersonalizing] = useState(false);
   const [preferences, setPreferences] = useState([]);
@@ -130,6 +134,7 @@ function SearchForm({ account }) {
   const manualFilters = useRef({});
   const currentOverrides = useRef(new Set());
   const initialMode = useRef(null);
+  const previousCurrency = useRef(currency);
   const live = mode === 'live';
   const exampleQuery = t('Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.');
   const supported = live || (mode === 'demo' && country === 'UA' && currency === 'UAH');
@@ -145,6 +150,27 @@ function SearchForm({ account }) {
   } : response && lastFrogSearch.current?.response === response ? lastFrogSearch.current : null;
 
   useEffect(() => setPersonalizing(false), [account.user?.id]);
+
+  useEffect(() => {
+    if (operation || previousCurrency.current === currency) return;
+    previousCurrency.current = currency;
+    if (sample && mode === 'demo' && sessionCurrency === null) return;
+    delete manualFilters.current.budget;
+    currentOverrides.current.delete('budget');
+    if (live) {
+      setReviewedQuery(null);
+      setCatalogQuery('');
+      setReviewedRequirements({});
+      setPhotoReview(null);
+      setWarnings([]);
+      setFilters(filtersForRequest());
+    } else {
+      setFilters((current) => ({ ...current, budget: profileBudget(profile, currency) }));
+    }
+    setError('');
+    setResponse(null);
+    setSample(false);
+  }, [currency, live, mode, operation, profile, sample, sessionCurrency]);
 
   useEffect(() => {
     let active = true;
@@ -200,10 +226,10 @@ function SearchForm({ account }) {
     setSample(false);
   }
 
-  function filtersForRequest(interpreted, photoFilters, selectedCurrency = currency) {
+  function filtersForRequest(interpreted, photoFilters) {
     const defaults = {
       ...editableFilters({ size: profile.sizes[0], audience: profile.audience }),
-      budget: selectedCurrency === profile.currency ? profile.budget : ''
+      budget: profileBudget(profile, currency),
     };
     return mergeSearchFilters(defaults, manualFilters.current, currentOverrides.current, interpreted, photoFilters);
   }
@@ -482,25 +508,8 @@ function SearchForm({ account }) {
               </label>
               <label className={styles.field}>
                 <span>{t('Currency')}</span>
-                <select value={currency} onChange={(event) => {
-                  const next = event.target.value;
-                  setCurrency(next);
-                  delete manualFilters.current.budget;
-                  currentOverrides.current.delete('budget');
-                  if (live) {
-                    setReviewedQuery(null);
-                    setCatalogQuery('');
-                    setReviewedRequirements({});
-                    setPhotoReview(null);
-                    setFilters(filtersForRequest(undefined, undefined, next));
-                  } else {
-                    setFilters((current) => ({ ...current, budget: next === profile.currency ? profile.budget : '' }));
-                  }
-                  setError('');
-                  setResponse(null);
-                  setSample(false);
-                }}>
-                  {currencies.map((code) => <option key={code}>{code}</option>)}
+                <select value={currency} disabled={Boolean(operation)} onChange={(event) => setCurrency(event.target.value)}>
+                  <CurrencyOptions />
                 </select>
               </label>
               <div className={styles.storeSettings}>
