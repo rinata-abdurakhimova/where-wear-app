@@ -1,4 +1,5 @@
 import { countryCodes } from '../../../packages/geo/countries.js';
+import { accountCurrencies, defaultShoppingCurrency, suggestedCurrency } from '../../../packages/geo/currencies.js';
 
 const countryLists = new Map();
 export function localizedCountries(locale = 'en') {
@@ -28,12 +29,22 @@ export function countryCode(value, locale = 'en') {
     countryInputs.get(normalized);
 }
 
-export const currencies = ['UAH', 'EUR', 'PLN', 'GBP', 'USD'];
+export const currencies = accountCurrencies;
+
+export function accountCurrency(profile, browserLocale, deliveryCountry = profile?.country) {
+  if (currencies.includes(profile?.currency)) return profile.currency;
+  const suggested = suggestedCurrency(browserLocale, deliveryCountry);
+  return currencies.includes(suggested) ? suggested : defaultShoppingCurrency;
+}
+
+export function profileBudget(profile, currency) {
+  return currency === (profile.budgetCurrency || profile.currency) ? profile.budget : '';
+}
 
 export const departments = [['women', 'Women'], ['men', 'Men'], ['kids', 'Kids']];
 
 export const defaultProfile = {
-  audience: '', country: 'UA', currency: 'UAH', city: '', sizes: [], budget: '', styles: [], colors: [],
+  audience: '', country: 'UA', language: '', currency: '', city: '', sizes: [], budget: '', styles: [], colors: [],
 };
 
 export function splitList(value) {
@@ -42,6 +53,7 @@ export function splitList(value) {
 
 export function readBudget(value) {
   if (value === '') return undefined;
+  value = value.replace(',', '.');
   if (!/^\d+(?:\.\d{1,2})?$/.test(value)) {
     throw new Error('Use a nonnegative budget with up to two decimal places.');
   }

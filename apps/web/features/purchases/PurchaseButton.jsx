@@ -5,7 +5,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ShoppingBag } from 'lucide-react';
 import { AuthForm } from '../../app/AccountAccess';
 import accountStyles from '../../app/account/AccountWorkspace.module.scss';
-import { currencies, defaultProfile } from '../../lib/account-fields';
+import CurrencyOptions from '../../app/CurrencyOptions';
+import { accountCurrency, currencies } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
 import { validatedFavorite } from '../../lib/favorites';
 import { normalizePurchaseCard, purchaseCardFromFavorite } from './purchase-card';
@@ -25,7 +26,7 @@ export default function PurchaseButton({ snapshot, card }) {
 }
 
 function PurchaseAction({ product, listing, card }) {
-  const { t } = useInterface();
+  const { t, browserLocale } = useInterface();
   const account = useAccount();
   const { items, error: loadError, markPurchased, saveProductCard, removePurchase, refresh } = usePurchases();
   const [id, setId] = useState(null);
@@ -115,7 +116,7 @@ function PurchaseAction({ product, listing, card }) {
     }
   }
 
-  const currency = currencies.includes(listing.currency) ? listing.currency : account?.profile?.currency ?? defaultProfile.currency;
+  const currency = currencies.includes(listing.currency) ? listing.currency : accountCurrency(account?.profile, browserLocale);
   const initialAmount = listing.startingAt || listing.currency !== currency || !validPurchaseAmount(listing.priceMinor)
     ? '' : String(listing.priceMinor / 100);
   const expanded = Boolean(owner && formOwner === owner && !saved);
@@ -135,8 +136,11 @@ function PurchaseAction({ product, listing, card }) {
       {expanded && <form id={formId} className={styles.form} onSubmit={save}>
         <div className={styles.fields}>
           <label>{t('Amount paid')}<input name="paid" inputMode="decimal" maxLength={13} required autoFocus defaultValue={initialAmount} /></label>
-          <label>{t('Currency')}<select name="currency" defaultValue={currency}>
-            {currencies.map((value) => <option key={value}>{value}</option>)}
+          <label>{t('Currency')}<select name="currency" defaultValue={currency} onChange={(event) => {
+            const amount = event.currentTarget.form.elements.paid;
+            if (amount.value === initialAmount) amount.value = '';
+          }}>
+            <CurrencyOptions />
           </select></label>
         </div>
         <div className={styles.formActions}>

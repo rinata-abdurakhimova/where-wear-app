@@ -3,12 +3,13 @@ import { stat } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { parse } from 'csv-parse';
+import { shoppingCurrencies } from '../../../packages/geo/currencies.js';
 import { catalogRetailers } from './catalog-retailers.js';
 import { writeFeedState } from './feed-store.js';
 import { retailerDomain, retailerWebsite } from './retailer-source.js';
 
 const maxFeedBytes = 100 * 1024 * 1024;
-const currencies = new Set(['UAH', 'EUR', 'PLN', 'GBP', 'USD']);
+const currencies = new Set(shoppingCurrencies);
 const headers = {
   offerId: ['offer_id', 'id'],
   productId: ['product_id', 'item_group_id', 'group_id', 'group'],

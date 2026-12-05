@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { catalogTextRequirements, interpretCatalog, interpretCatalogText } from '../src/interpret-catalog.js';
 import { evaluateListing, searchLiveRetailers } from '../src/live-search.js';
 import { featureStatus, searchFeatures } from '../src/listing-features.js';
+import { publishedPrice } from '../src/retailer-product.js';
 import { editableFilters, mergeSearchFilters } from '../../web/lib/search-filters.js';
 
 const requirements = {
@@ -61,6 +62,16 @@ test('catalog review follows the documented budget, fabric, and decoration seman
   assert.deepEqual(interpretCatalogText('сині джинси від 1500 до 3000 грн').requirements, { color: 'blue', maxPriceMinor: 300000 });
   assert.match(interpretCatalogText('blue jeans under 100').warnings[0], /currency/i);
   assert.match(interpretCatalogText('blue jeans under 100 USD').warnings[0], /UAH/);
+});
+
+test('catalog review and published prices recognize expanded currencies without relabeling amounts', () => {
+  assert.equal(interpretCatalogText('black jeans up to ¥12,000', 'JPY').requirements.maxPriceMinor, 1200000);
+  assert.equal(interpretCatalogText('black jeans up to $60', 'CAD').requirements.maxPriceMinor, 6000);
+  assert.equal(interpretCatalogText('black jeans up to 60 CAD', 'USD').requirements.maxPriceMinor, undefined);
+  assert.equal(interpretCatalogText('black jeans up to 60 KWD', 'USD').requirements.maxPriceMinor, undefined);
+  assert.deepEqual(publishedPrice('125 Kč', 'CZ'), { amount: 125, currency: 'CZK', startingAt: false });
+  assert.deepEqual(publishedPrice('₩25,000', 'KR'), { amount: 25000, currency: 'KRW', startingAt: false });
+  assert.equal(publishedPrice('¥25,000', 'CA'), null);
 });
 
 test('live search filters out a sourced size or budget conflict and reports applied criteria', async () => {

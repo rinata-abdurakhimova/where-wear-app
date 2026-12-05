@@ -1,5 +1,5 @@
-import { shoppingCurrencies } from '../../../packages/geo/currencies.js';
 import { fibers } from '../../../packages/ai/src/catalog-terms.js';
+import { currencyFromPriceLabel, currencyToken } from './price-currency.js';
 
 const localizedFibers = {
   UA: { cotton: 'бавовна', wool: 'вовна', linen: 'льон', cashmere: 'кашемір', silk: 'шовк' },
@@ -37,15 +37,12 @@ export function readCatalogSize(text, warnings = []) {
 }
 
 const money = '[-−+]?\\d+(?:[ ,.]\\d{3})*(?:[.,]\\d{1,2})?';
-const currencyToken = `(?:грн\\.?|грив(?:ень|ні|ня)|zł|₴|€|£|\\$|${shoppingCurrencies.join('|')})`;
+const knownCurrencies = new Set(Intl.supportedValuesOf('currency'));
 const lowerRange = `(?<lower>(?:від|from)\\s+${money}(?:\\s*${currencyToken})?\\s+(?:до|to))`;
 const budgetPattern = new RegExp([
   `(?:^|[^\\p{L}\\p{N}])(?:${lowerRange}|до|максимум|не\\s+дорожче(?:\\s+за)?|up\\s+to|under|at\\s+most|no\\s+more\\s+than|(?:бюджет|budget|(?:max(?:imum)?\\s+)?price)\\s*(?:of|до|up\\s+to|under)?\\s*[:=]?)`,
   `\\s*(?<before>${currencyToken})?\\s*(?<amount>${money})(?:\\s*(?<after>${currencyToken}))?(?![\\p{L}\\p{N}%])`
 ].join(''), 'giu');
-const currencySymbols = new Map([['грн', 'UAH'], ['грн.', 'UAH'], ['гривень', 'UAH'], ['гривні', 'UAH'],
-  ['гривня', 'UAH'], ['₴', 'UAH'], ['€', 'EUR'], ['zł', 'PLN'], ['£', 'GBP'], ['$', 'USD']]);
-
 function priceMinor(value) {
   if (/^[-−]/u.test(value)) return null;
   const amount = value.replace(/^\+/, '');
@@ -58,9 +55,12 @@ function priceMinor(value) {
 
 export function readCatalogBudget(text, currency, warnings) {
   const limits = new Set();
-  const matches = [...text.matchAll(budgetPattern)];
-  for (const { groups: { lower, before, amount, after } } of matches) {
-    const supplied = [before, after].filter(Boolean).map((value) => currencySymbols.get(value) ?? value.toUpperCase());
+  const normalized = text.replace(/[\u00a0\u202f]/g, ' ');
+  const matches = [...normalized.matchAll(budgetPattern)];
+  for (const { groups: { lower, before, amount, after }, index, 0: match } of matches) {
+    const explicitCode = !after && /^\s+([A-Z]{3})(?![\p{L}\p{N}])/u.exec(normalized.slice(index + match.length))?.[1];
+    const supplied = [before, after, explicitCode && knownCurrencies.has(explicitCode) ? explicitCode : undefined]
+      .filter(Boolean).map((value) => currencyFromPriceLabel(value, currency));
     const minor = priceMinor(amount);
     if (minor === null) warnings.push('Enter a positive maximum price.');
     else if (!supplied.length && currency === 'UAH') warnings.push('Specify the budget currency, such as UAH or грн.');

@@ -5,8 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { currencyForCountry, isShoppingCurrency, shoppingCurrencies } from '../../../packages/geo/currencies';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
-import SearchBudgetFrog from '../features/search-frog/SearchBudgetFrog';
-import { countryCode, countryName, defaultProfile, departments, nearbyUrl, readBudget, splitList } from '../lib/account-fields';
+import { accountCurrency, countryCode, countryName, defaultProfile, departments, nearbyUrl, profileBudget, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
   demoPreferences, demoQuery, demoRequirements, interpretRequest,
@@ -86,25 +85,26 @@ export default function SearchWorkspace() {
 }
 
 function SearchForm({ account }) {
-  const { t, locale } = useInterface();
+  const { t, locale, browserLocale } = useInterface();
   const profile = account.profile ?? defaultProfile;
   const [showDemoExample] = useState(() => !account.profile && !account.storeIds.length && !account.websites.length);
   const [destination, setDestination] = useState(null);
   const country = destination === null ? profile.country : countryCode(destination, locale);
-  const [currency, setCurrency] = useState(profile.currency);
-  const [currencyInput, setCurrencyInput] = useState(profile.currency);
-  const lastCountry = useRef(profile.country);
-  const validCurrency = isShoppingCurrency(currencyInput);
+  const [sessionCurrency, setCurrency] = useState(null);
   const [query, setQuery] = useState('');
   const [stores, setStores] = useState(null);
   const [mode, setMode] = useState(null);
+  const validCurrency = sessionCurrency === null || isShoppingCurrency(sessionCurrency);
+  const currency = isShoppingCurrency(sessionCurrency) ? sessionCurrency : (mode === 'demo' ? 'UAH' : accountCurrency(
+    account.profile, browserLocale, destination === null ? account.profile?.country : country,
+  ));
   const [favoriteStoreIds] = useState(account.storeIds);
   const [onlyFavoriteStores, setOnlyFavoriteStores] = useState(true);
   const [storeIds, setStoreIds] = useState([]);
   const [storeError, setStoreError] = useState('');
   const [storeRequest, setStoreRequest] = useState(0);
   const [filters, setFilters] = useState(() => ({
-    ...editableFilters({ size: profile.sizes[0], audience: profile.audience }), budget: profile.budget,
+    ...editableFilters({ size: profile.sizes[0], audience: profile.audience }), budget: profileBudget(profile, currency),
   }));
   const [personalizing, setPersonalizing] = useState(false);
   const [preferences, setPreferences] = useState([]);
@@ -128,27 +128,45 @@ function SearchForm({ account }) {
   const filtersHeading = useRef(null);
   const resultsHeading = useRef(null);
   const lastLiveSearch = useRef(null);
-  const lastFrogSearch = useRef(null);
   const originalSearch = useRef(null);
   const refining = useRef(false);
   const manualFilters = useRef({});
   const currentOverrides = useRef(new Set());
   const initialMode = useRef(null);
+  const previousCurrency = useRef(currency);
+  const lastCountry = useRef(profile.country);
   const live = mode === 'live';
   const exampleQuery = t('Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.');
-  const supported = (live && validCurrency) || (mode === 'demo' && country === 'UA' && currencyInput === 'UAH');
+  const supported = (live && validCurrency) || (mode === 'demo' && country === 'UA' && currency === 'UAH');
   const canReview = supported && Boolean(country) && stores !== null && Boolean(query.trim() || photo) && !operation;
   const demoDestinationUnavailable = mode === 'demo' && Boolean(country) && country !== 'UA';
   const canPersonalize = Boolean(account.user && (profile.styles.length || profile.colors.length || account.wardrobe.length));
   const orderedResponse = useMemo(() => personalizing && canPersonalize
     ? personalizeResults(response, profile, account.wardrobe) : response,
   [personalizing, canPersonalize, response, profile, account.wardrobe]);
-  const frogSearch = sample && exampleResponse && stores?.length ? {
-    request: { country, currency, storeIds: stores.map(({ id }) => id), requirements: demoRequirements, preferences: demoPreferences },
-    response: exampleResponse,
-  } : response && lastFrogSearch.current?.response === response ? lastFrogSearch.current : null;
 
   useEffect(() => setPersonalizing(false), [account.user?.id]);
+
+  useEffect(() => {
+    if (operation || previousCurrency.current === currency) return;
+    previousCurrency.current = currency;
+    if (sample && mode === 'demo' && sessionCurrency === null) return;
+    delete manualFilters.current.budget;
+    currentOverrides.current.delete('budget');
+    if (live) {
+      setReviewedQuery(null);
+      setCatalogQuery('');
+      setReviewedRequirements({});
+      setPhotoReview(null);
+      setWarnings([]);
+      setFilters(filtersForRequest());
+    } else {
+      setFilters((current) => ({ ...current, budget: profileBudget(profile, currency) }));
+    }
+    setError('');
+    setResponse(null);
+    setSample(false);
+  }, [currency, live, mode, operation, profile, sample, sessionCurrency]);
 
   useEffect(() => {
     let active = true;
@@ -197,43 +215,23 @@ function SearchForm({ account }) {
     if (response && !sample) resultsHeading.current?.focus();
   }, [response, sample]);
 
-  function clearSearchResult() {
-    setError('');
-    setResponse(null);
-    setSample(false);
-  }
-
-  function changeCurrency(value) {
-    setCurrencyInput(value);
-    if (isShoppingCurrency(value) && value !== currency) {
-      setCurrency(value);
-      delete manualFilters.current.budget;
-      currentOverrides.current.delete('budget');
-      setReviewedQuery(null);
-      setCatalogQuery('');
-      setReviewedRequirements({});
-      setPhotoReview(null);
-      setFilters(filtersForRequest(undefined, undefined, value));
-    }
-    clearSearchResult();
-  }
-
   function changeCountry(event) {
     const value = event.target.value;
     const selected = countryCode(value, locale);
     setDestination(value);
     if (selected && selected !== lastCountry.current) {
       lastCountry.current = selected;
-      changeCurrency(currencyForCountry(selected) ?? '');
-    } else {
-      clearSearchResult();
+      setCurrency(mode === 'demo' ? 'UAH' : currencyForCountry(selected) ?? '');
     }
+    setError('');
+    setResponse(null);
+    setSample(false);
   }
 
-  function filtersForRequest(interpreted, photoFilters, selectedCurrency = currency) {
+  function filtersForRequest(interpreted, photoFilters) {
     const defaults = {
       ...editableFilters({ size: profile.sizes[0], audience: profile.audience }),
-      budget: selectedCurrency === profile.currency ? profile.budget : ''
+      budget: profileBudget(profile, currency),
     };
     return mergeSearchFilters(defaults, manualFilters.current, currentOverrides.current, interpreted, photoFilters);
   }
@@ -377,10 +375,7 @@ function SearchForm({ account }) {
           favoriteWebsites: onlyFavoriteStores ? account.websites : []
         } : { storeIds })
       };
-      const request = live ? { ...payload, targetCount: searchTargetCount } : payload;
-      const next = await searchMatches(request);
-      lastFrogSearch.current = { request, response: next };
-      setResponse(next);
+      setResponse(await searchMatches(live ? { ...payload, targetCount: searchTargetCount } : payload));
       if (live) {
         lastLiveSearch.current = payload;
         originalSearch.current = payload;
@@ -401,15 +396,13 @@ function SearchForm({ account }) {
       const refinedSearch = await refineSearch({
         search, originalSearch: originalSearch.current, listing, comment,
       });
-      const request = { ...refinedSearch, targetCount: searchTargetCount };
-      const next = await searchMatches(request);
+      const next = await searchMatches({ ...refinedSearch, targetCount: searchTargetCount });
       if (!next.discovery.length && !next.unconfirmed.length) {
         throw new Error(next.publicSearchIssue || 'No similar items found. Try changing your description.');
       }
       const previousSearch = { response: orderedResponse, search: lastLiveSearch.current, cardLimit, page };
       setPreviousSearches((previous) => [previousSearch, ...previous]);
       lastLiveSearch.current = refinedSearch;
-      lastFrogSearch.current = { request, response: next };
       setPage(1);
       setResponse(next);
       setRefinementResult(comment);
@@ -513,9 +506,9 @@ function SearchForm({ account }) {
               <label className={styles.field}>
                 <span>{t('Currency')}</span>
                 <input name="currency" list="search-currencies" maxLength={3} autoComplete="off"
-                  autoCapitalize="characters" spellCheck={false} required value={currencyInput}
-                  aria-invalid={Boolean(currencyInput && !validCurrency)}
-                  onChange={(event) => changeCurrency(event.target.value.trim().toUpperCase())} />
+                  autoCapitalize="characters" spellCheck={false} required value={sessionCurrency ?? currency}
+                  aria-invalid={!validCurrency} disabled={Boolean(operation)}
+                  onChange={(event) => setCurrency(event.target.value.trim().toUpperCase())} />
                 <datalist id="search-currencies">
                   {shoppingCurrencies.map((code) => <option value={code} key={code} />)}
                 </datalist>
@@ -523,7 +516,7 @@ function SearchForm({ account }) {
               <div className={styles.storeSettings}>
                 {demoDestinationUnavailable && <div id="destination-message"><Feedback>{t(unsupportedDestination)}</Feedback></div>}
                 {live && !validCurrency && <Feedback>{t('Enter a valid three-letter currency code, such as EUR.')}</Feedback>}
-                {mode === 'demo' && currencyInput !== 'UAH' && <Feedback>{t('Choose UAH to search the demo catalog.')}</Feedback>}
+                {mode === 'demo' && currency !== 'UAH' && <Feedback>{t('Choose UAH to search the demo catalog.')}</Feedback>}
                 {profile.city && country === profile.country && (
                   <a href={nearbyUrl(profile.city, country)} target="_blank" rel="noopener noreferrer">
                     {t('Find clothing stores near {city} on Maps', { city: profile.city })}
@@ -588,9 +581,7 @@ function SearchForm({ account }) {
                   {profile.sizes.map((size) => <option key={size} value={size} />)}
                 </datalist>}
                 {filterField('color', t('Color'), { placeholder: live ? t('Any color, or red or white') : t('Any color') })}
-                <SearchBudgetFrog request={frogSearch?.request} response={frogSearch?.response} budget={filters.budget} currency={currency}>
-                  {filterField('budget', t('Max. price ({currency})', { currency }), { inputMode: 'decimal', placeholder: t('No limit') })}
-                </SearchBudgetFrog>
+                {filterField('budget', t('Max. price ({currency})', { currency }), { inputMode: 'decimal', placeholder: t('No limit') })}
                 {filterField('fiber', t('Fiber'), { placeholder: t('Any fiber') })}
                 {filterField('percent', t('Minimum fiber (%)'), { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>

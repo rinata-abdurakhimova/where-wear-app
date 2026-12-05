@@ -155,10 +155,29 @@ const territoriesByCurrency = {
   ZWG: 'ZW',
 };
 
-export const shoppingCurrencies = [...new Set([...Object.keys(territoriesByCurrency), 'LSL'])].sort();
+export const shoppingCurrencies = Object.freeze([...Object.keys(territoriesByCurrency), 'LSL'].sort());
+export const accountCurrencies = Object.freeze([
+  'AED', 'ARS', 'AUD', 'BRL', 'CAD', 'CHF', 'CLP', 'CNY', 'COP', 'CZK', 'DKK', 'EGP', 'EUR',
+  'GBP', 'HKD', 'HUF', 'IDR', 'ILS', 'INR', 'ISK', 'JPY', 'KRW', 'MXN', 'MYR', 'NOK', 'NZD',
+  'PEN', 'PHP', 'PLN', 'RON', 'SAR', 'SEK', 'SGD', 'THB', 'TRY', 'TWD', 'UAH', 'USD', 'VND', 'ZAR',
+]);
+export const defaultShoppingCurrency = 'UAH';
 const validCurrencies = new Set(shoppingCurrencies);
 const currencyByTerritory = new Map(Object.entries(territoriesByCurrency).flatMap(([currency, territories]) =>
   territories.split(' ').map((territory) => [territory, currency])));
 
 export const isShoppingCurrency = (code) => validCurrencies.has(code);
 export const currencyForCountry = (country) => currencyByTerritory.get(country);
+
+export function suggestedCurrency(browserLocale, deliveryCountry) {
+  let locale;
+  try {
+    if (browserLocale) locale = new Intl.Locale(browserLocale);
+  } catch {
+    // A malformed locale still allows a suggestion based on delivery country.
+  }
+  return currencyForCountry(locale?.region) ??
+    currencyForCountry(deliveryCountry) ??
+    (!locale?.region ? currencyForCountry(locale?.maximize().region) : undefined) ??
+    defaultShoppingCurrency;
+}
