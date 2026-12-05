@@ -26,12 +26,11 @@ Search works without account setup. To enable **Account**, **My favorites**, and
 
 The root launcher gives the web app and Express API a shared secret for local wardrobe photo analysis. When starting the processes separately or deploying, set the same random `WARDROBE_REVIEW_SECRET` in both environments. Keep the API reachable by the web service and set `WHERE_WEAR_API_ORIGIN` if you use a different API origin. The existing local image model downloads its weights on first use. Wardrobe photos are analyzed in the WhereWear API and the optimized photos are stored in the owning user's database rows.
 
-## Budget frogs
+## Budget frog
 
-- **Search budget frog** is an opt-in on the search form. In the demo, set the maximum price to 2,400 UAH and run the default sweater search. **Check +100 UAH** finds the 2,500 UAH match and preserves the active price limit. The feature lives in [`features/search-frog`](features/search-frog) and hooks into [`SearchWorkspace.jsx`](app/SearchWorkspace.jsx). To remove it, unwrap the price field and remove the `lastFrogSearch` tracking and the `frogSearch` value.
 - **Monthly budget frog** requires the [monthly frog migration](../../supabase/migrations/20261204000000_monthly_frog.sql). Sign in and set a limit under **Account → Monthly shopping budget**. The frog sums this month’s entries from **My Purchases** in the budget currency. With a 3,000 UAH limit and an empty purchase list, record 2,500 UAH using **Mark as purchased** on the demo sweater to see the yellow frog. **Purchased · Undo** restores the 3,000 UAH balance. To remove the frog, remove `MonthlyBudgetProvider` from [`layout.jsx`](app/layout.jsx) and `MonthlyBudgetSettings` from [`AccountWorkspace.jsx`](app/account/AccountWorkspace.jsx). The module owns [`features/monthly-frog`](features/monthly-frog) and the [`/api/monthly-frog` route](app/api/monthly-frog/route.js). Keep an applied migration in the migration history.
 
-Both modules use the same [mascot image](public/frog-mascot.webp) and [tooltip copy](app/FrogOriginTooltip.jsx). The tooltip explains the Ukrainian expression behind the mascot in the visitor’s interface language. Remove the shared image and tooltip files when removing both frogs.
+The frog uses the [mascot image](public/frog-mascot.webp) and [tooltip copy](app/FrogOriginTooltip.jsx). The tooltip explains the Ukrainian expression behind the mascot in the visitor’s interface language.
 
 **My Purchases** saves a copy of the product card with each new entry. Apply the [purchase product cards migration](../../supabase/migrations/20261204010000_purchase_product_snapshots.sql) after the monthly frog migration. Earlier entries link to a Google Shopping search by title. When you find the original product in WhereWear, **Save product card** attaches its details to the existing entry.
 

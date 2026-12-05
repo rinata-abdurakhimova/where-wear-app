@@ -4,7 +4,6 @@ import { useInterface } from '../lib/interface-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { personalizeResults } from '../../../packages/ai/src/wardrobe';
-import SearchBudgetFrog from '../features/search-frog/SearchBudgetFrog';
 import { accountCurrency, countryCode, countryName, defaultProfile, departments, nearbyUrl, profileBudget, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
@@ -128,7 +127,6 @@ function SearchForm({ account }) {
   const filtersHeading = useRef(null);
   const resultsHeading = useRef(null);
   const lastLiveSearch = useRef(null);
-  const lastFrogSearch = useRef(null);
   const originalSearch = useRef(null);
   const refining = useRef(false);
   const manualFilters = useRef({});
@@ -144,10 +142,6 @@ function SearchForm({ account }) {
   const orderedResponse = useMemo(() => personalizing && canPersonalize
     ? personalizeResults(response, profile, account.wardrobe) : response,
   [personalizing, canPersonalize, response, profile, account.wardrobe]);
-  const frogSearch = sample && exampleResponse && stores?.length ? {
-    request: { country, currency, storeIds: stores.map(({ id }) => id), requirements: demoRequirements, preferences: demoPreferences },
-    response: exampleResponse,
-  } : response && lastFrogSearch.current?.response === response ? lastFrogSearch.current : null;
 
   useEffect(() => setPersonalizing(false), [account.user?.id]);
 
@@ -373,10 +367,7 @@ function SearchForm({ account }) {
           favoriteWebsites: onlyFavoriteStores ? account.websites : []
         } : { storeIds })
       };
-      const request = live ? { ...payload, targetCount: searchTargetCount } : payload;
-      const next = await searchMatches(request);
-      lastFrogSearch.current = { request, response: next };
-      setResponse(next);
+      setResponse(await searchMatches(live ? { ...payload, targetCount: searchTargetCount } : payload));
       if (live) {
         lastLiveSearch.current = payload;
         originalSearch.current = payload;
@@ -397,15 +388,13 @@ function SearchForm({ account }) {
       const refinedSearch = await refineSearch({
         search, originalSearch: originalSearch.current, listing, comment,
       });
-      const request = { ...refinedSearch, targetCount: searchTargetCount };
-      const next = await searchMatches(request);
+      const next = await searchMatches({ ...refinedSearch, targetCount: searchTargetCount });
       if (!next.discovery.length && !next.unconfirmed.length) {
         throw new Error(next.publicSearchIssue || 'No similar items found. Try changing your description.');
       }
       const previousSearch = { response: orderedResponse, search: lastLiveSearch.current, cardLimit, page };
       setPreviousSearches((previous) => [previousSearch, ...previous]);
       lastLiveSearch.current = refinedSearch;
-      lastFrogSearch.current = { request, response: next };
       setPage(1);
       setResponse(next);
       setRefinementResult(comment);
@@ -579,9 +568,7 @@ function SearchForm({ account }) {
                   {profile.sizes.map((size) => <option key={size} value={size} />)}
                 </datalist>}
                 {filterField('color', t('Color'), { placeholder: live ? t('Any color, or red or white') : t('Any color') })}
-                <SearchBudgetFrog request={frogSearch?.request} response={frogSearch?.response} budget={filters.budget} currency={currency}>
-                  {filterField('budget', t('Max. price ({currency})', { currency }), { inputMode: 'decimal', placeholder: t('No limit') })}
-                </SearchBudgetFrog>
+                {filterField('budget', t('Max. price ({currency})', { currency }), { inputMode: 'decimal', placeholder: t('No limit') })}
                 {filterField('fiber', t('Fiber'), { placeholder: t('Any fiber') })}
                 {filterField('percent', t('Minimum fiber (%)'), { type: 'number', min: 0, max: 100, step: 'any', placeholder: '0–100' })}
               </div>
