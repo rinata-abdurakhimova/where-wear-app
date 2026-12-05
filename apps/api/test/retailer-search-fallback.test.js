@@ -40,3 +40,20 @@ test('H&M backup cards retain the product URL and published Polish price', () =>
   assert.equal(card.price.amount, 119.99);
   assert.equal(card.price.currency, 'PLN');
 });
+
+test('an unconfigured destination can recover actual offers from grounded retailer search', async () => {
+  const url = 'https://sunnyridge.com.au/products/jeans';
+  const search = createRetailerSearchFallback(async () => ({ checked: false, products: [] }), {
+    discoverProducts: async ({ parts }) => {
+      assert.equal(JSON.parse(parts[0].text).country, 'AU');
+      return url + '\nhttps://sunnyridge.com.au/collections/denim\nhttps://elsewhere.com.au/products/jeans';
+    },
+    readProductPage: async ({ url: location }) => location === url ? {
+      isProduct: true, title: 'Black Jeans', imageUrl: 'https://sunnyridge.com.au/jeans.jpg'
+    } : {}
+  });
+  const result = await search({ query: 'black jeans', country: 'AU', onlySelected: true,
+    retailers: [{ id: 'sunnyridge.com.au' }] });
+  assert.equal(result.retailerFallback, true);
+  assert.deepEqual(result.products.map((product) => product.url), [url]);
+});

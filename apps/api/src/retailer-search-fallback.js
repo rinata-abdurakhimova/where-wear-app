@@ -1,3 +1,5 @@
+import { searchGeminiWeb } from '../../../packages/ai/src/providers/gemini.js';
+import { retailerDomain, retailerWebsite } from './retailer-source.js';
 import { garmentTerms } from '../../../packages/ai/src/garment-terms.js';
 import { enrichProductPages } from './indexed-product-details.js';
 import { readRetailerText } from './retailer-reader.js';
@@ -23,12 +25,12 @@ export function hmCatalogProducts(markdown, limit = 12) {
   return [...results.values()];
 }
 
-export function zalandoCatalogProducts(markdown, limit = 24) {
+export function zalandoCatalogProducts(markdown, limit = 24, origin = 'https://www.zalando.pl') {
   const results = new Map();
   for (const [, alt, photo, link] of markdown.matchAll(productCard)) {
     const url = URL.parse(link);
     const image = URL.parse(photo);
-    const item = url?.origin === 'https://www.zalando.pl' && url.pathname.match(zalandoItem);
+    const item = url?.origin === origin && url.pathname.match(zalandoItem);
     if (!item || !image || !zalandoPhoto.test(image.hostname) || !image.pathname.startsWith('/article/')) continue;
     url.search = '';
     url.hash = '';
@@ -36,7 +38,8 @@ export function zalandoCatalogProducts(markdown, limit = 24) {
       const title = item[1].replaceAll('-', ' ');
       results.set(url.href, {
         title: title.charAt(0).toUpperCase() + title.slice(1),
-        retailerId: 'zalando.pl', merchant: 'Zalando.pl', storeName: 'Zalando.pl',
+        retailerId: retailerDomain(url.hostname), merchant: 'Zalando' + url.hostname.slice(url.hostname.lastIndexOf('.')),
+        storeName: 'Zalando' + url.hostname.slice(url.hostname.lastIndexOf('.')),
         url: url.href, imageUrl: image.href, description: alt.replace(/^Image \d+:\s*/iu, ''),
         indexedSource: 'retailer'
       });
@@ -54,16 +57,50 @@ const plColor = { black: 'czarny', white: 'biały', blue: 'niebieski', red: 'cze
   navy: 'granatowy', beige: 'beżowy', green: 'zielony', brown: 'brązowy', pink: 'różowy' };
 const plDepartment = { women: 'damskie', men: 'męskie', kids: 'dziecięce' };
 
-export function createRetailerSearchFallback(primary, { readText = readRetailerText, readProductPage } = {}) {
-  return async (request) => {
-    const result = await primary?.(request);
-    if (result?.checked || request.country !== 'PL' || request.nextPage) {
-      return result ?? { checked: false, products: [] };
-    }
+const zalandoCatalogs = {
+  PL: 'https://www.zalando.pl/katalog/',
+  DE: 'https://www.zalando.de/katalog/',
+  FR: 'https://www.zalando.fr/catalogue/'
+};
 
-    const { query, requirements = {} } = request;
+async function groundedProducts(request, search, readProductPage) {
+  if (!search || !readProductPage) return [];
+  const { country, query, requirements, onlySelected, retailers = [] } = request;
+  const region = new Intl.DisplayNames('en', { type: 'region' }).of(country);
+  const result = await search({
+    instructions: 'Search the web for current clothing offers using the local language and store versions of the destination. ' +
+      'Return up to ten direct HTTPS product URLs from retailers, one per line. Use only results you actually found. ' +
+      'Skip shopping aggregators, category pages, tracking redirects, and retailers outside the requested store list when supplied.',
+    parts: [{ text: JSON.stringify({ destination: region, country, query, requirements,
+      ...(onlySelected && { allowedStores: retailers.map(({ id }) => id) }) }) }],
+    signal: AbortSignal.timeout(10_000),
+    incompleteMessage: 'No grounded retailer product URLs.'
+  }).catch(() => null);
+  const urls = [...new Set((result ?? '').match(/https:\/\/[^\s<>"'\])]+/g) ?? [])].flatMap((value) => {
+    const url = retailerWebsite(value) && new URL(value);
+    if (!url || url.protocol !== 'https:' || url.pathname === '/') return [];
+    const id = retailerDomain(url.hostname);
+    if (/^(?:google\.|(?:instagram|facebook|pinterest|youtube|tiktok)\.)/i.test(id) ||
+        (onlySelected && !retailers.some((store) => store.id === id))) return [];
+    return [{ url: url.href, retailerId: id, storeName: id, indexedSource: 'retailer' }];
+  }).slice(0, 10);
+  await enrichProductPages(urls, readProductPage, country, 5_000);
+  return urls.flatMap((product) => {
+    const details = product.pageDetails;
+    return details?.isProduct && details.title && (details.imageUrl || details.price)
+      ? [{ ...product, title: details.title, imageUrl: details.imageUrl, price: details.price }] : [];
+  });
+}
+
+export function createRetailerSearchFallback(primary, { readText = readRetailerText, readProductPage,
+  discoverProducts = process.env.GEMINI_API_KEY?.trim() ? searchGeminiWeb : null } = {}) {
+  return async (request) => {
+    const result = await primary?.(request).catch(() => null);
+    if (result?.checked || request.nextPage) return result ?? { checked: false, products: [] };
+
+    const { country, query, requirements = {} } = request;
     const garment = requirements.garment ?? garmentTerms.find(({ pattern }) => pattern.test(query))?.en;
-    const name = polishGarment.get(garment);
+    const name = country === 'PL' && polishGarment.get(garment);
     const color = garment === 'jeans' && requirements.color === 'black' ? 'czarne' : plColor[requirements.color];
     const search = name ? [color, name, plDepartment[requirements.audience]].filter(Boolean).join(' ')
       : query?.trim().slice(0, 180);
@@ -71,22 +108,24 @@ export function createRetailerSearchFallback(primary, { readText = readRetailerT
 
     const allowed = (id) => !request.onlySelected || request.retailers?.some((store) => store.id === id);
     const catalogs = [];
-    if (allowed('zalando.pl')) {
-      const url = new URL('https://www.zalando.pl/katalog/');
-      url.searchParams.set('q', search);
-      catalogs.push([url, zalandoCatalogProducts]);
+    const zalando = URL.parse(zalandoCatalogs[country]);
+    if (zalando && allowed(retailerDomain(zalando.hostname))) {
+      zalando.searchParams.set('q', search);
+      catalogs.push([zalando, (content) => zalandoCatalogProducts(content, 24, zalando.origin)]);
     }
     // This published collection is used only when the jeans query and market match it.
-    if (allowed('hm.com') && garment === 'jeans' && requirements.color === 'black' && requirements.audience === 'women') {
+    if (country === 'PL' && allowed('hm.com') && garment === 'jeans' &&
+        requirements.color === 'black' && requirements.audience === 'women') {
       catalogs.push([new URL('https://www2.hm.com/pl_pl/ona/produkty/dzinsy.html?colorWithNames=czarny_000000'), hmCatalogProducts]);
     }
     const groups = await Promise.all(catalogs.map(async ([url, parse]) => {
-      const text = await readText(url, AbortSignal.timeout(12_000), { fresh: false }).catch(() => null);
-      return text ? parse(text) : [];
+      const content = await readText(url, AbortSignal.timeout(12_000), { fresh: false }).catch(() => null);
+      return content ? parse(content) : [];
     }));
     const products = groups.flat();
-    if (!products.length) return result ?? { checked: false, products: [] };
-    await enrichProductPages(products.slice(0, 6), readProductPage, request.country, 1_400);
-    return { checked: true, retailerFallback: true, products };
+    if (products.length) await enrichProductPages(products.slice(0, 6), readProductPage, country, 1_400);
+    else products.push(...await groundedProducts(request, discoverProducts, readProductPage));
+    return products.length ? { checked: true, retailerFallback: true, products }
+      : result ?? { checked: false, products: [] };
   };
 }

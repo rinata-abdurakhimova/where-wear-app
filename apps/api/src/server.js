@@ -94,7 +94,7 @@ const app = createApp({
   loadCatalog: () => catalog,
   devRevision: process.env.WHERE_WEAR_DEV_REVISION,
   deliveryJobs: useLiveCatalog ? createDeliveryJobs({
-    forSearch: createDeliveryVerifier({ useGemini: geminiReady }),
+    forSearch: createDeliveryVerifier({ useGemini: geminiReady, findPolicyUrls: searchPrimary?.policyUrls }),
     readPhotoColors: createPhotoColorReader(geminiReady ? {} : { generate: null })
   }) : undefined,
   loadInterface: geminiReady ? createInterfaceTranslations() : undefined,

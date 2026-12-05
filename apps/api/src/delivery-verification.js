@@ -1,5 +1,6 @@
 import { load } from 'cheerio/slim';
 import { extractGeminiUrl, generateGeminiJson, searchGeminiWeb } from '../../../packages/ai/src/providers/gemini.js';
+import { countryCodes } from '../../../packages/geo/countries.js';
 import { catalogRetailers } from './catalog-retailers.js';
 import { polishProductPageFacts, readIndexedCardFacts } from './card-details.js';
 import { readRetailerText } from './retailer-reader.js';
@@ -7,7 +8,8 @@ import { documentText } from './delivery-evidence.js';
 import { readProductMarkup } from './indexed-product-details.js';
 import { retailerAddress, retailerDomain, retailerWebsite, readRetailerDocument } from './retailer-source.js';
 
-const policyLink = /(?:shipp?ing|deliver|versand|liefer|dostaw|wysy[łl]|regulamin|livraison|entrega|env[ií]o|spedizion|levering|verzend|bezorg|配送|発送|배송|الشحن|достав|faq|terms|legal|condiciones)/iu;
+const policyLink = /(?:hilfe|assistance|aide|conditions|terms|versand|shipp?ing|deliver|versand|liefer|dostaw|wysy[łl]|regulamin|livraison|entrega|env[ií]o|spedizion|levering|verzend|bezorg|配送|発送|배송|الشحن|достав|faq|terms|legal|condiciones)/iu;
+const hmTerms = '/customer-service/legal-and-privacy/terms-and-conditions.html';
 const marketPath = /^\/(?:[a-z]{2}[-_/])?[a-z]{2}(?=\/|$)/i;
 const marketplaceHost = /^(?:ebay|amazon|etsy|allegro|vinted)(?:\.[a-z]{2,3}){1,2}$/i;
 const marketplaceName = /^(?:ebay|amazon|etsy|allegro|vinted)(?:\s|\.|$)/i;
@@ -32,7 +34,11 @@ const policySources = new Map([
     'https://www2.hm.com/en_gb/customer-service/legal-and-privacy/terms-and-conditions.html',
     'https://www2.hm.com/en_gb/customer-service/legal-and-privacy/terms-and-conditions.modal.html'
   ]],
+  ['hm.com/fr_fr', ['https://www2.hm.com/fr_fr' + hmTerms]],
+  ['hm.com/en_au', ['https://www2.hm.com/en_au' + hmTerms]],
   ['hm.com/en_ca', ['https://www2.hm.com/en_ca/customer-service/legal-and-privacy/terms-and-conditions.html']],
+  ['cos.com/de-de', ['https://www.cos.com/de-de/customer-service/delivery']],
+  ['aboutyou.de', ['https://www.aboutyou.de/h/versand-lieferung-/q-360014777420']],
   ['zalando.de', ['https://www.zalando.de/legal/', 'https://www.zalando.de/faq/Delivery/which-countries-does-zalando-deliver-to.html']],
   ['zalando.fr', ['https://www.zalando.fr/legal']],
   ['zalando.nl', ['https://www.zalando.nl/zalando-terms', 'https://www.zalando.nl/faq/Delivery/which-countries-does-zalando-deliver-to.html']],
@@ -46,15 +52,17 @@ const polishMerchantDomains = new Map([
   ['aboutyou', 'aboutyou.pl'], ['renee', 'renee.pl'], ['cropp', 'cropp.com'], ['house', 'housebrand.com'],
   ['housebrand', 'housebrand.com'], ['bigstar', 'bigstar.pl']
 ]);
-const hmMarkets = { PL: '/pl_pl', DE: '/de_de', GB: '/en_gb', CA: '/en_ca', US: '/en_us', FR: '/fr_fr', NL: '/nl_nl' };
+const marketLanguage = (country) => new Intl.Locale('und-' + country).maximize().language;
+const marketName = (country, language) => new Intl.DisplayNames(language, { type: 'region' }).of(country);
+const hmMarket = (country) => '/' + marketLanguage(country) + '_' + country.toLowerCase();
 const zalandoMarkets = { PL: 'zalando.pl', DE: 'zalando.de', FR: 'zalando.fr', NL: 'zalando.nl',
   GB: 'zalando.co.uk', ES: 'zalando.es', IT: 'zalando.it', AT: 'zalando.at', BE: 'zalando.be' };
-const countryLabels = new Map([
-  ['pl', 'PL'], ['poland', 'PL'], ['polska', 'PL'], ['de', 'DE'], ['germany', 'DE'], ['deutschland', 'DE'],
-  ['gb', 'GB'], ['uk', 'GB'], ['united kingdom', 'GB'], ['ca', 'CA'], ['canada', 'CA'],
-  ['us', 'US'], ['usa', 'US'], ['united states', 'US'], ['fr', 'FR'], ['france', 'FR'],
-  ['nl', 'NL'], ['netherlands', 'NL'], ['nederland', 'NL']
-]);
+const countryLabels = new Map([['uk', 'GB'], ['usa', 'US']]);
+for (const country of countryCodes) {
+  for (const label of [country, marketName(country, 'en'), marketName(country, marketLanguage(country))]) {
+    countryLabels.set(label.toLowerCase(), country);
+  }
+}
 const policyPriority = [...policySources.keys()];
 const polishPolicy = [
   /\bZamówienia realizujemy na terenie Polski\./iu,
@@ -72,6 +80,8 @@ const polishPolicy = [
 const publishedCountryPolicy = {
   PL: polishPolicy,
   DE: [
+    /\bBestellungen können nur an Personen ab 18 Jahren mit einer Adresse in Deutschland geliefert werden\./iu,
+    /\bBestellungen über aboutyou\.de können ausschließlich innerhalb Deutschland geliefert werden\./iu,
     /\bBestellungen liefern wir Ihnen innerhalb Deutschlands aus\./iu,
     /\bBestellungen auf Zalando\.de können innerhalb Deutschlands geliefert werden\./iu,
     /\bH&M bearbeitet alle Bestellungen[^.!?]{0,260}\bliefert\b[^.!?]{0,240}\binnerhalb Deutschlands\./iu
@@ -80,8 +90,9 @@ const publishedCountryPolicy = {
     /\bYou must also have a valid email address and a delivery address in the UK\b[^.!?]*\./iu,
     /\bWe endeavour to deliver your order to an address in the UK\b[^.!?]*\./iu
   ],
+  AU: [/\bH&M exercises the utmost diligence[^.!?]{0,200}\bdeliver your order to your chosen address in Australia\b[^.!?]*\./iu],
   CA: [/\bH&M exercises the utmost diligence[^.!?]{0,200}\bdeliver your order to an address in Canada\b[^.!?]*\./iu],
-  FR: [/\bNous livrons exclusivement en France Métropolitaine, en Corse et à Monaco\./iu],
+  FR: [/\bVous devez également disposer d'une adresse e-mail valide et d'une adresse de livraison en France métropolitaine ou en Corse[^.!?]*\./iu, /\bNous livrons exclusivement en France Métropolitaine, en Corse et à Monaco\./iu],
   NL: [/\bWij leveren alleen binnen Nederland\./iu, /\bBestellingen op Zalando\.nl kunnen alleen binnen Nederland geleverd worden\./iu]
 };
 const proofSchema = {
@@ -103,7 +114,7 @@ const proofInstructions = 'Extract delivery to the requested country from the su
 
 const compact = (value) => value.normalize('NFKC').replace(/\s+/gu, ' ').trim();
 const nameKey = (value) => compact(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const countryName = (country) => new Intl.DisplayNames('en', { type: 'region' }).of(country);
+const countryName = (country) => marketName(country, 'en');
 const secureUrl = (value) => retailerWebsite(value) && URL.parse(value)?.protocol === 'https:' ? new URL(value) : null;
 const domainOf = (url) => retailerDomain(url.hostname);
 const marketOf = (url) => url?.pathname.match(marketPath)?.[0].toLowerCase() ?? '';
@@ -118,13 +129,14 @@ function publishedStoreProof(text, url, country, via) {
   const clean = compact(text.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gu, '$1').replace(/\*\*|__/gu, ''));
   const quote = publishedCountryPolicy[country]?.map((pattern) => clean.match(pattern)?.[0]).find(Boolean);
   return quote ? { quote, status: 'confirmed', scope: 'retailer', sourceUrl: url.href,
-    ...(/France Métropolitaine/iu.test(quote) && { limitedArea: true }), ...(via && { retrievedVia: via }) } : null;
+    ...((/France Métropolitaine/iu.test(quote) || (country === 'DE' && /Helgoland|Büsingen/iu.test(clean))) && { limitedArea: true }), ...(via && { retrievedVia: via }) } : null;
 }
 
 function officialMarket(listing, country) {
   const direct = secureUrl(listing.retailerUrl ?? (listing.googleShopping ? undefined : listing.url));
   const product = direct && !externalIndex.test(domainOf(direct)) ? direct : null;
   const merchant = listing.shippingMerchant || listing.storeName || '';
+  const brandName = localBrand(merchant, country);
   const hmName = /^h\s*&\s*m(?:(?:\s*[-–.|]\s*|\s+)(.+))?$/iu.exec(merchant.trim());
   const namedMarket = hmName?.[1] && countryLabels.get(hmName[1].trim().toLowerCase());
   const brand = nameKey(merchant).replace(/(?:poland|polska|pl)$/u, '');
@@ -132,14 +144,16 @@ function officialMarket(listing, country) {
   const explicitDomain = secureUrl('https://' + merchant.trim());
   const id = product ? domainOf(product) : listing.retailerId ? retailerDomain(listing.retailerId.toLowerCase())
     : (explicitDomain && domainOf(explicitDomain)) ??
-      (hmName ? 'hm.com' : /^zalando$/iu.test(merchant.trim()) ? zalandoMarkets[country] : localizedDomain);
+      (hmName ? 'hm.com' : /^zalando$/iu.test(brandName) ? zalandoMarkets[country]
+        : /^cos$/iu.test(brandName) ? 'cos.com' : localizedDomain);
   const store = catalogRetailers.get(id);
   const homepage = product ? new URL(product.origin) : secureUrl(id && 'https://' + (store?.host ?? id));
   let market = marketOf(product);
-  if (id === 'hm.com' && !market && (namedMarket || !hmName?.[1])) market = hmMarkets[namedMarket || country] ?? '';
+  if (id === 'hm.com' && !market && (namedMarket || !hmName?.[1])) market = hmMarket(namedMarket || country);
+  if (country === 'DE' && id === 'cos.com' && !market) market = '/de-de';
   if (country === 'PL' && !market && (id === 'cropp.com' || id === 'housebrand.com')) market = '/pl/pl';
   if (homepage && market) homepage.pathname = market + '/';
-  return { product, merchant, id, homepage, market, marketplace: Boolean(listing.seller || store?.marketplace ||
+  return { product, merchant, brandName, id, homepage, market, marketplace: Boolean(listing.seller || store?.marketplace ||
     marketplaceHost.test(id ?? '') || marketplaceName.test(merchant)) };
 }
 
@@ -161,11 +175,21 @@ function sameMarket(url, store) {
     (!store.market || marketOf(url) === store.market || (!marketOf(url) && /\.[a-z]{2}$/i.test(url.hostname)));
 }
 
+function localBrand(merchant, country) {
+  const name = merchant.trim();
+  for (const { index } of name.matchAll(/\s+/gu)) {
+    const suffix = name.slice(index + 1).replace(/^[-–|]\s*/u, '').trim().toLowerCase();
+    if (countryLabels.get(suffix) === country) return name.slice(0, index).replace(/\s*[-–|]$/u, '').trim();
+  }
+  return name;
+}
+
 function matchesMerchant(url, store) {
   if (store.id) return sameMarket(url, store);
-  const brand = nameKey(store.merchant);
-  const domainBrand = nameKey(domainOf(url).split('.')[0]);
-  return domainBrand.length >= 4 && (brand === domainBrand || brand === domainBrand + 'shop');
+  const brand = nameKey(store.brandName);
+  const labels = domainOf(url).split('.');
+  const domainBrand = nameKey(labels.at(-(/^(?:com|co|net|org)$/u.test(labels.at(-2)) ? 3 : 2)) ?? '');
+  return domainBrand.length >= 4 && [brand, brand.replace(/(?:official|shop|store)$/u, '')].includes(domainBrand);
 }
 
 async function readFreshPage(start, signal) {
@@ -189,6 +213,17 @@ async function readFreshPage(start, signal) {
   return null;
 }
 
+const deliveryLink = /(?:shipp?ing|deliver|versand|liefer|dostaw|wysy[łl]|livraison|entrega|env[ií]o|spedizion|levering|verzend|достав)/iu;
+const policyRank = (value) => Number(deliveryLink.test(new URL(value).pathname));
+
+function policyQuery(store, country) {
+  const language = marketLanguage(country);
+  const terms = { de: 'Versand Lieferung', fr: 'livraison pays', pl: 'wysyłka dostawa', nl: 'bezorging levering',
+    it: 'spedizione consegna', es: 'envíos entrega', pt: 'envio entrega', ja: '配送 発送', uk: 'доставка країни' };
+  const identity = store.id ? 'site:' + store.id + store.market : '"' + store.merchant.replace(/["\r\n]/g, ' ').slice(0, 80) + '"';
+  return [identity, marketName(country, language), terms[language] ?? 'shipping delivery'].join(' ');
+}
+
 function relevantLinks({ $, url }, store) {
   const links = $('a[href]').toArray().flatMap((link) => {
     const target = secureUrl(URL.parse($(link).attr('href'), url)?.href);
@@ -197,12 +232,12 @@ function relevantLinks({ $, url }, store) {
     target.hash = '';
     return [target.href];
   });
-  return [...new Set(links)].slice(0, 3);
+  return [...new Set(links)].sort((a, b) => policyRank(b) - policyRank(a)).slice(0, 5);
 }
 
 function destinationNames(country, lang) {
-  const language = new Intl.Locale('und-' + country).maximize().language;
-  const localized = [...new Set([lang, language, 'en'])].filter(Boolean).flatMap((locale) => {
+  const language = marketLanguage(country);
+  const localized = [...new Set([lang, language, 'en', 'de', 'fr', 'es', 'it', 'nl', 'pl'])].filter(Boolean).flatMap((locale) => {
     try {
       return [new Intl.DisplayNames(locale, { type: 'region' }).of(country)];
     } catch {
@@ -214,7 +249,7 @@ function destinationNames(country, lang) {
     UA: ['України', 'Україну', 'Україні', 'Ukrainy', 'Ukrainę'],
     GB: ['UK', 'Great Britain', 'Großbritannien'],
     US: ['USA', 'U.S.', 'United States of America'],
-    DE: ['Niemiec', 'Niemczech', 'Німеччини', 'Німеччину']
+    DE: ['Deutschlands', 'Niemiec', 'Niemczech', 'Німеччини', 'Німеччину']
   }[country] ?? [])];
   return [...new Set(names)].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 }
@@ -228,12 +263,15 @@ function explicitCountryProof(text, url, country, lang, scope) {
   const names = destinationNames(country, lang);
   if (!names.length) return null;
   const destination = '(?:the )?(?:' + names.join('|') + ')';
-  const positive = '(?:we (?:ship|deliver)(?: orders)? (?:only )?(?:to|within)|wir liefern (?:nur )?(?:nach|innerhalb)|' +
-    'nous livrons (?:uniquement )?(?:en|au|aux)|wij leveren (?:alleen )?(?:in|binnen|naar)|enviamos (?:solo )?a|spediamo (?:solo )?in)';
+  const positive = '(?:we (?:ship|deliver)(?: (?:your )?orders)? (?:only )?(?:to|within|throughout)|' +
+    '(?:delivery|shipping) is available (?:in|to)|wir liefern (?:nur )?(?:nach|innerhalb)|' +
+    'lieferungen sind nur an eine lieferadresse in|nous livrons (?:uniquement )?(?:en|au|aux)|' +
+    'wij leveren (?:alleen )?(?:in|binnen|naar)|enviamos (?:solo )?a|spediamo (?:solo )?in|' +
+    'wysyłamy (?:tylko )?do|dostarczamy (?:tylko )?do|доставляємо (?:лише )?(?:до|в|у))';
   const negative = '(?:we (?:do not|don[’\']t) (?:ship|deliver)(?: orders)? to|wir liefern nicht nach|' +
     'nous ne livrons pas (?:en|au|aux)|wij leveren niet (?:in|naar)|no enviamos a|non spediamo in)';
   const sentence = new RegExp('(?:^|\n|[.!?]\\s+)(?<quote>(?<negative>' + negative + ') ' + destination +
-    '\\.|' + positive + ' ' + destination + '(?: only)?\\.)', 'giu');
+    '\\.|' + positive + ' ' + destination + '(?: only| möglich)?\\.)', 'giu');
   const matches = [...text.matchAll(sentence)];
   if (!matches.length || new Set(matches.map(({ groups }) => Boolean(groups.negative))).size > 1) return null;
   const { quote, negative: denied } = matches[0].groups;
@@ -248,7 +286,7 @@ function policyText($) {
 }
 
 export function createDeliveryVerifier({ readPage = readFreshPage, ask = generateGeminiJson, search = searchGeminiWeb,
-  extractUrl = extractGeminiUrl, readPolicyText = readPage === readFreshPage ? readRetailerText : null, useGemini = false } = {}) {
+  extractUrl = extractGeminiUrl, findPolicyUrls, readPolicyText = readPage === readFreshPage ? readRetailerText : null, useGemini = false } = {}) {
   // Delivery uses a small number of concurrent Gemini calls even when several searches are active.
   const modelSlots = Array.from({ length: 3 }, () => Promise.resolve());
   let nextSlot = 0;
@@ -336,19 +374,26 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       if (!url || !matchesMerchant(url, store) || !isPolicyPage(url)) return null;
       const context = { merchant: store.merchant, market: store.market };
       const page = await read(value);
-      if (!page) {
-        const proof = await officialText(url);
+      if (page && (!matchesMerchant(page.url, store) || !isPolicyPage(page.url))) return null;
+      if (page) {
+        const proof = await evidence(policyText(page.$), page, 'retailer', context);
         if (proof) return proof;
-        return indexedEvidence(url, 'retailer', context);
       }
-      if (!matchesMerchant(page.url, store) || !isPolicyPage(page.url)) return null;
-      return evidence(policyText(page.$), page, 'retailer', context);
+      const proof = await officialText(url, store);
+      return proof ?? indexedEvidence(url, 'retailer', context);
     }
 
-    async function officialText(url) {
-      if (!listedPolicy(url) || !readPolicyText || signal.aborted) return null;
-      const text = await readPolicyText(url, AbortSignal.any([signal, AbortSignal.timeout(11_000)])).catch(() => null);
-      return deterministicEvidence(text, url, 'retailer', undefined, 'reader');
+    async function officialText(url, store) {
+      // Apply the same public-host checks before handing a discovered URL to the reader.
+      if (!readPolicyText || signal.aborted || !matchesMerchant(url, store) || !isPolicyPage(url)) return null;
+      if (readPage === readFreshPage && !await retailerAddress(url.hostname).catch(() => null)) return null;
+      const text = await readPolicyText(url, AbortSignal.any([signal, AbortSignal.timeout(8_000)])).catch(() => null);
+      const proof = deterministicEvidence(text, url, 'retailer', undefined, 'reader');
+      if (proof || !text || !useGemini) return proof;
+      const clean = compact(text).slice(0, 30_000);
+      if (!containsDestination(clean, country)) return null;
+      const result = await askModel(ask, excerptOptions('retailer', { merchant: store.merchant }, { text: clean }));
+      return validProof(result, url, 'retailer', undefined, clean);
     }
 
     async function quickOfficialPolicy(value, store) {
@@ -357,7 +402,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       const page = await read(value);
       if (page && (!sameMarket(page.url, store) || !listedPolicy(page.url))) return null;
       return (page && deterministicEvidence(policyText(page.$), page.url, 'retailer', page.$('html').attr('lang'))) ||
-        officialText(url);
+        officialText(url, store);
     }
 
     async function retailerEvidence(store, productPage) {
@@ -375,13 +420,22 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         const proof = await indexedEvidence(new URL(known[0]), 'retailer', { merchant: store.merchant, market: store.market });
         if (proof) return proof;
       }
+      const directory = findPolicyUrls && Promise.resolve().then(() =>
+        findPolicyUrls({ query: policyQuery(store, country), country, signal })).catch(() => []);
       const pages = [productPage, await read(store.homepage?.href)].filter((page) => page && matchesMerchant(page.url, store));
-      const links = [...new Set(pages.flatMap((page) => relevantLinks(page, store)))].filter((link) => !known.includes(link));
-      for (const url of links.slice(0, 3)) {
-        const proof = await readPolicy(url, store);
-        if (proof) return proof;
-      }
-      if (!useGemini || signal.aborted || !store.merchant) return null;
+      const brandPolicy = store.id === 'hm.com' && store.market ? 'https://www2.hm.com' + store.market + hmTerms : null;
+      const links = [...new Set([brandPolicy, ...pages.flatMap((page) => relevantLinks(page, store)), ...(await directory ?? [])])]
+        .filter((value) => {
+          const url = secureUrl(value);
+          return url && matchesMerchant(url, store) && isPolicyPage(url) && !known.includes(value);
+        });
+      const check = async (urls) => Promise.any(urls.map(async (value) => {
+        const proof = await readPolicy(value, store);
+        if (!proof) throw new Error('No delivery evidence');
+        return proof;
+      })).catch(() => null);
+      const proof = await check(links.slice(0, 4));
+      if (proof || !useGemini || signal.aborted || !store.merchant) return proof;
       const found = await askModel(search, {
         instructions: 'Search the web for the current official retailer delivery policy, shipping FAQ or terms. ' +
           'Search in the retailer market language and the language of the destination. Look for official pages rather than search snippets. ' +
@@ -392,13 +446,10 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         incompleteMessage: 'Gemini did not return policy links.'
       });
       const urls = (found ?? '').match(/https:\/\/[^\s<>"'\])]+/g) ?? [];
-      for (const value of [...new Set(urls)].slice(0, 3)) {
+      return check([...new Set(urls)].filter((value) => {
         const url = secureUrl(value);
-        if (!url || !matchesMerchant(url, store) || !isPolicyPage(url) || known.includes(url.href) || links.includes(url.href)) continue;
-        const proof = await readPolicy(url.href, store);
-        if (proof) return proof;
-      }
-      return null;
+        return url && matchesMerchant(url, store) && isPolicyPage(url) && !known.includes(url.href) && !links.includes(url.href);
+      }).slice(0, 3));
     }
 
     async function productEvidence(store, page, reportDetails) {
@@ -423,7 +474,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
 
     function policyTarget(listing) {
       const store = officialMarket(listing, country);
-      const key = (store.id ?? nameKey(store.merchant)) + store.market;
+      const key = (store.id ?? nameKey(store.brandName)) + store.market;
       if (store.marketplace || !key) return null;
       const priority = policyPriority.indexOf(store.id + store.market);
       return { store, key, priority, known: priority >= 0 };

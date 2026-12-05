@@ -216,3 +216,29 @@ test('the search route returns the original order before delivery finishes, and 
   assert.deepEqual(source.discovery.map((listing) => listing.id), ['2', '1']);
   assert.equal((await fetch(base + '/api/delivery-checks/unknown')).status, 404);
 });
+
+test('localized policy discovery checks a Shopping merchant with no product URL once per search', async () => {
+  const policy = 'https://help.sunnyridge.com.au/shipping';
+  const lookups = [];
+  const visits = [];
+  const makeCheck = createDeliveryVerifier({
+    findPolicyUrls: async ({ country, query }) => {
+      lookups.push({ country, query });
+      return ['https://wrongbrand.com.au/shipping', policy];
+    },
+    readPage: async (url) => {
+      visits.push(url.href);
+      return null;
+    },
+    readPolicyText: async (url) => url.href === policy ? '## Delivery\nWe ship orders throughout Australia.' : null
+  });
+  const australia = (id) => ({ ...hmShopCard(id), storeName: 'Sunny Ridge Australia' });
+  const search = makeCheck('AU', AbortSignal.timeout(1000));
+  const proofs = await Promise.all([search(australia(1)), search(australia(2))]);
+  assert.ok(proofs.every((proof) => proof?.status === 'confirmed' && proof.sourceUrl === policy && proof.scope === 'retailer'));
+  assert.equal(lookups.length, 1);
+  assert.match(lookups[0].query, /Australia shipping delivery/);
+  assert.deepEqual(visits, [policy]);
+  assert.equal(await makeCheck('NZ', AbortSignal.timeout(1000))(australia(3)), null);
+  assert.equal(lookups.length, 2);
+});
