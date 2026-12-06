@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describeCard } from './card-details.js';
 import { createDeliveryVerifier, knownDeliveryPolicy, matchesLocalStorefront } from './delivery-verification.js';
 
+const storeKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\.(?:com\.)?ua$|[^\p{L}\p{N}]/gu, '');
 const jobLifetime = 5 * 60_000;
 const checkTimeout = 60_000;
 const workersPerSearch = 5;
@@ -41,6 +42,16 @@ export function createDeliveryJobs({ forSearch = createDeliveryVerifier(), readP
     const candidates = new Map();
     for (const listing of Object.values(groups).flat()) {
       candidates.set(listing.id ?? listing.url, listing);
+    }
+    // Shopping offers often name only their store, while another card of the same store links to its website.
+    const websites = new Map();
+    for (const listing of candidates.values()) {
+      const site = !listing.googleShopping && URL.parse(listing.retailerUrl ?? listing.url);
+      if (site?.protocol === 'https:') websites.set(storeKey(site.hostname.replace(/^www\./u, '').split('.')[0]), site.origin);
+    }
+    for (const [key, listing] of candidates) {
+      const website = listing.googleShopping && !listing.retailerUrl && websites.get(storeKey(listing.storeName ?? ''));
+      if (website) candidates.set(key, { ...listing, storeWebsite: website });
     }
     const described = { ...result, ...groups };
     if (!candidates.size) return described;
