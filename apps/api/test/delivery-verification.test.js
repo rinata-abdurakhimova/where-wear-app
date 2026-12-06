@@ -334,3 +334,37 @@ test('delivery checks reuse a store website found on another card of the same se
   for (let attempt = 0; attempt < 50 && seen.length < 2; attempt++) await delay(10);
   assert.equal(seen.find(({ id }) => id === 'b')?.storeWebsite, 'https://natalibolgar.com');
 });
+
+test('Polish domestic delivery wording and carriers confirm delivery to Poland on Polish storefronts only', async () => {
+  const check = async (origin, path, text) => {
+    const policy = origin + path;
+    const forSearch = createDeliveryVerifier({ readPage: async (url) => url.href === origin + '/'
+      ? homepage(url, `<a href="${path}">Dostawa</a>`) : url.href === policy ? homepage(url, `<p>${text}</p>`) : null });
+    const proof = await forSearch('PL', AbortSignal.timeout(1000))({ storeName: 'Shop', url: origin + '/', retailerUrl: origin + '/' });
+    return proof && [proof.status, proof.quote];
+  };
+  assert.deepEqual(await check('https://lou.pl', '/pl/terms/wysylka-14.html', 'DARMOWA DOSTAWA ZAMÓWIEŃ NA TERENIE POLSKI'),
+    ['confirmed', 'DARMOWA DOSTAWA ZAMÓWIEŃ NA TERENIE POLSKI']);
+  assert.deepEqual(await check('https://www.topsecret.pl', '/a/koszty-wysylki', 'Możesz wybrać Paczkomaty InPost lub kuriera DPD.'),
+    ['confirmed', 'Możesz wybrać Paczkomaty InPost lub kuriera DPD.']);
+  // The national market path marks an international domain as the Polish storefront.
+  assert.equal((await check('https://www.mohito.com', '/pl/pl/help-sposoby-dostawy', 'Paczki wysyłamy za pośrednictwem kuriera firmy InPost oraz DPD.'))?.[0], 'confirmed');
+  assert.equal(await check('https://shop-example.com', '/dostawa', 'Paczki wysyłamy za pośrednictwem kuriera firmy InPost oraz DPD.'), null);
+  assert.equal(await check('https://shop-example.pl', '/dostawa', 'Zamówienia poza Polskę wysyłamy kurierem DPD.'), null);
+  assert.equal(await check('https://shop-example.pl', '/dostawa', 'Nie wysyłamy zamówień na terenie Polski.'), null);
+});
+
+test('a model quote that only names the destination, such as a country menu entry, is not delivery evidence', async () => {
+  const policy = 'https://www.example-shop.pl/dostawa';
+  let quote = 'Polska (Poland)';
+  const forSearch = createDeliveryVerifier({
+    useGemini: true,
+    readPage: async (url) => url.href === policy ? page(url, '<p>Wybierz kraj: ' + quote + '</p><p>Wysyłka kurierem.</p>') : null,
+    ask: async () => ({ status: 'confirmed', quote }),
+    search: async () => policy
+  });
+  const listing = { storeName: 'Example Shop', retailerId: 'example-shop.pl', url: 'https://www.google.com/search' };
+  assert.equal(await forSearch('PL', AbortSignal.timeout(1000))(listing), null);
+  quote = 'Realizujemy wysyłkę kurierem do klientów w Polska';
+  assert.equal((await forSearch('PL', AbortSignal.timeout(1000))(listing))?.status, 'confirmed');
+});

@@ -5,7 +5,8 @@ import { createDeliveryVerifier, knownDeliveryPolicy, matchesLocalStorefront } f
 const storeKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\.(?:com\.)?ua$|[^\p{L}\p{N}]/gu, '');
 const jobLifetime = 5 * 60_000;
 const checkTimeout = 60_000;
-const workersPerSearch = 5;
+// A search shows up to about 40 cards from 30 or more stores, and each store policy can take several seconds.
+const workersPerSearch = 8;
 const maxJobs = 100;
 const maxActiveJobs = 10;
 

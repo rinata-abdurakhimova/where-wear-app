@@ -282,19 +282,35 @@ function explicitCountryProof(text, url, country, lang, scope) {
   return { quote, status: denied ? 'unavailable' : 'confirmed', scope, sourceUrl: url.href };
 }
 
-// Ukrainian stores state delivery as "доставка по всій Україні" rather than naming a country they ship to.
-const ukrainianDelivery = /(?:доставк|доставля|відправ|надсила)\p{L}*/iu;
-const withinUkraine = /(?:по\s+(?:всій\s+)?|[ув]\s+межах\s+|на\s+території\s+|територією\s+)Україн[іи](?!\p{L})/iu;
-// Pickup branches of the national carriers are domestic delivery when the store itself is Ukrainian.
-const domesticBranch = /(?:відділенн|поштомат)\p{L}*[^.!?]{0,60}(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)|(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)\p{L}*[^.!?]{0,60}(?:відділенн|поштомат)/iu;
-const ukrainianRefusal = /(?:^|[^\p{L}])(?:не|ні)\s+(?:здійсн|достав|відправ|надсила|працю)|за\s+межі|за\s+кордон|міжнародн|крім\s+України|не\s+на\s+території/iu;
+// Local stores describe domestic delivery, as in "доставка по всій Україні" or "darmowa dostawa na terenie Polski",
+// rather than naming a country they ship to. National carriers and domestic shipping count only on a local domain.
+const domesticDelivery = {
+  UA: {
+    domain: /\.ua$/iu,
+    delivery: /(?:доставк|доставля|відправ|надсила)\p{L}*/iu,
+    within: /(?:по\s+(?:всій\s+)?|[ув]\s+межах\s+|на\s+території\s+|територією\s+)Україн[іи](?!\p{L})/iu,
+    carriers: /(?:відділенн|поштомат)\p{L}*[^.!?]{0,60}(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)|(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)\p{L}*[^.!?]{0,60}(?:відділенн|поштомат)/iu,
+    refusal: /(?:^|[^\p{L}])(?:не|ні)\s+(?:здійсн|достав|відправ|надсила|працю)|за\s+межі|за\s+кордон|міжнародн|крім\s+України|не\s+на\s+території/iu
+  },
+  PL: {
+    domain: /\.pl$/iu,
+    delivery: /(?:dostaw|wysy[łl]|przesy[łl]|dostarcz|doręcz)\p{L}*/iu,
+    within: /(?:na\s+teren(?:ie)?|na\s+terytorium|w\s+obrębie|w\s+granicach|po\s+całej|w\s+całej|do\s+całej)\s+(?:Polski|Polsce|Rzeczy?pospolitej(?:\s+Polskiej)?|RP)(?!\p{L})|(?:^|[^\p{L}])(?:w|po)\s+Polsce(?!\p{L})|\(Polska\)/iu,
+    carriers: /(?:przesy[łl]k|wysy[łl]k|dostaw)\p{L}*\s+krajow|(?:^|[^\p{L}])(?:InPost|Paczkomat\p{L}*|Poczt[aąy]\s+Polsk\p{L}*)(?!\p{L})/iu,
+    refusal: /(?:^|[^\p{L}])nie\s+(?:wysy|dostarcz|realizuj|prowadzimy|obsługuj)|poza\s+(?:granic|Polsk|teren)|za\s*granic|zagraniczn|międzynarodow/iu
+  }
+};
 
-function ukrainianProof(text, url, scope) {
-  const ukrainianStore = /\.ua$/iu.test(url.hostname);
+function domesticProof(text, url, scope, country) {
+  const rules = domesticDelivery[country];
+  if (!rules) return null;
+  // A store is local on the national domain or on its national market path, as in mohito.com/pl/pl.
+  const localStore = rules.domain.test(url.hostname) || marketOf(url).split(/[/_-]/u).at(-1)?.toUpperCase() === country;
   for (const sentence of text.split(/(?<=[.!?])\s+|\n+/u)) {
-    const quote = compact(sentence.replace(/[*_#>]+/gu, ' ').replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1'));
-    if (quote.length < 12 || quote.length > 300 || ukrainianRefusal.test(quote) || !ukrainianDelivery.test(quote)) continue;
-    if (withinUkraine.test(quote) || (ukrainianStore && domesticBranch.test(quote))) {
+    const quote = compact(sentence.replace(/!\[[^\]]*\]\([^)]*\)/gu, ' ').replace(/[*_#>]+/gu, ' ')
+      .replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1'));
+    if (quote.length < 12 || quote.length > 300 || rules.refusal.test(quote)) continue;
+    if ((rules.delivery.test(quote) && rules.within.test(quote)) || (localStore && rules.carriers.test(quote))) {
       return { quote, status: 'confirmed', scope, sourceUrl: url.href };
     }
   }
@@ -344,6 +360,9 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       const quote = compact(result.quote);
       if (quote.length < 12 || quote.length > 750 || (text !== undefined && !text.includes(quote)) ||
           !containsDestination(quote, country, lang)) return null;
+      // A country selector entry such as "Polska (Poland)" names the destination without stating any delivery.
+      const names = new RegExp('(?:' + destinationNames(country, lang).join('|') + ')', 'giu');
+      if ((quote.replace(names, ' ').match(/\p{L}{2,}/gu) ?? []).length < 3) return null;
       return { status: result.status, quote, scope, sourceUrl: url.href };
     }
 
@@ -360,7 +379,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       if (!text) return null;
       const lines = text.split(/\r?\n/u).map(compact).join('\n');
       const proof = (scope === 'retailer' && publishedStoreProof(text, url, country, via)) ||
-        explicitCountryProof(lines, url, country, lang, scope) || (country === 'UA' && ukrainianProof(lines, url, scope));
+        explicitCountryProof(lines, url, country, lang, scope) || domesticProof(lines, url, scope, country);
       return proof && { ...proof, ...(via && { retrievedVia: via }) };
     }
 
@@ -442,11 +461,12 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         officialText(url, store);
     }
 
-    // A Ukrainian store named only by Google Shopping usually lives at its own name under .com.ua or .ua.
+    // A local store named only by Google Shopping usually lives at its own name under the national domain.
     async function guessedStorefront(store) {
       const brand = nameKey(store.brandName);
-      if (country !== 'UA' || store.id || !/^[a-z\d]{4,30}$/u.test(brand)) return store;
-      for (const host of [brand + '.com.ua', brand + '.ua']) {
+      const domains = { UA: ['.com.ua', '.ua'], PL: ['.pl', '.com.pl'] }[country];
+      if (!domains || store.id || !/^[a-z\d]{4,30}$/u.test(brand)) return store;
+      for (const host of domains.map((domain) => brand + domain)) {
         const page = await read('https://' + host + '/');
         const title = page && nameKey(page.$('title').first().text() + ' ' + (page.$('meta[property="og:site_name"]').attr('content') ?? ''));
         if (title?.includes(brand) && domainOf(page.url) === host) {
