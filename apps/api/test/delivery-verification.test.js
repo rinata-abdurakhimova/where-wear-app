@@ -368,3 +368,15 @@ test('a model quote that only names the destination, such as a country menu entr
   quote = 'Realizujemy wysyłkę kurierem do klientów w Polska';
   assert.equal((await forSearch('PL', AbortSignal.timeout(1000))(listing))?.status, 'confirmed');
 });
+
+test('returns, complaints and product offers are not domestic delivery evidence', async () => {
+  const check = async (path, text) => {
+    const policy = 'https://shop-example.pl' + path;
+    const forSearch = createDeliveryVerifier({ readPage: async (url) => url.href === 'https://shop-example.pl/'
+      ? homepage(url, `<a href="${path}">Dostawa</a>`) : url.href === policy ? homepage(url, `<p>${text}</p>`) : null });
+    return (await forSearch('PL', AbortSignal.timeout(1000))({ storeName: 'Shop', url: 'https://shop-example.pl/', retailerUrl: 'https://shop-example.pl/' }))?.status ?? null;
+  };
+  assert.equal(await check('/dostawa', 'Klient może odesłać wadliwy Towar kurierem InPost.'), null);
+  assert.equal(await check('/offer/laptop-tania-dostawa', 'Laptop edukacyjny - PACZKOMAT, POCZTA POLSKA.'), null);
+  assert.equal(await check('/dostawa', 'Wysyłamy kurierem InPost.'), 'confirmed');
+});

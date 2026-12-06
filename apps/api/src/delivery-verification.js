@@ -123,7 +123,9 @@ const externalIndex = /^(?:(?:www\.)?google\.[a-z.]+|bing\.com|yahoo\.com|facebo
 const policyIdentity = (url) => url.origin + url.pathname.replace(/\/$/u, '');
 const officialPolicyUrls = new Set([...policySources.values()].flat().map((value) => policyIdentity(new URL(value))));
 const listedPolicy = (url) => officialPolicyUrls.has(policyIdentity(url));
-const isPolicyPage = (url) => listedPolicy(url) || policyLink.test(url.pathname);
+// A product offer such as /offer/...-tania-dostawa names delivery in its slug without being a store policy.
+const productPath = /\/(?:offer|offers|product|products|produkt|produkty|item|itm)\//iu;
+const isPolicyPage = (url) => listedPolicy(url) || (policyLink.test(url.pathname) && !productPath.test(url.pathname));
 
 function publishedStoreProof(text, url, country, via) {
   if (!listedPolicy(url) || !text) return null;
@@ -290,14 +292,14 @@ const domesticDelivery = {
     delivery: /(?:доставк|доставля|відправ|надсила)\p{L}*/iu,
     within: /(?:по\s+(?:всій\s+)?|[ув]\s+межах\s+|на\s+території\s+|територією\s+)Україн[іи](?!\p{L})/iu,
     carriers: /(?:відділенн|поштомат)\p{L}*[^.!?]{0,60}(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)|(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)\p{L}*[^.!?]{0,60}(?:відділенн|поштомат)/iu,
-    refusal: /(?:^|[^\p{L}])(?:не|ні)\s+(?:здійсн|достав|відправ|надсила|працю)|за\s+межі|за\s+кордон|міжнародн|крім\s+України|не\s+на\s+території/iu
+    refusal: /(?:^|[^\p{L}])(?:не|ні)\s+(?:здійсн|достав|відправ|надсила|працю)|за\s+межі|за\s+кордон|міжнародн|крім\s+України|не\s+на\s+території|поверн|обмін/iu
   },
   PL: {
     domain: /\.pl$/iu,
     delivery: /(?:dostaw|wysy[łl]|przesy[łl]|dostarcz|doręcz)\p{L}*/iu,
     within: /(?:na\s+teren(?:ie)?|na\s+terytorium|w\s+obrębie|w\s+granicach|po\s+całej|w\s+całej|do\s+całej)\s+(?:Polski|Polsce|Rzeczy?pospolitej(?:\s+Polskiej)?|RP)(?!\p{L})|(?:^|[^\p{L}])(?:w|po)\s+Polsce(?!\p{L})|\(Polska\)/iu,
     carriers: /(?:przesy[łl]k|wysy[łl]k|dostaw)\p{L}*\s+krajow|(?:^|[^\p{L}])(?:InPost|Paczkomat\p{L}*|Poczt[aąy]\s+Polsk\p{L}*)(?!\p{L})/iu,
-    refusal: /(?:^|[^\p{L}])nie\s+(?:wysy|dostarcz|realizuj|prowadzimy|obsługuj)|poza\s+(?:granic|Polsk|teren)|za\s*granic|zagraniczn|międzynarodow/iu
+    refusal: /(?:^|[^\p{L}])nie\s+(?:wysy|dostarcz|realizuj|prowadzimy|obsługuj)|poza\s+(?:granic|Polsk|teren)|za\s*granic|zagraniczn|międzynarodow|zwrot|odesła|reklamac/iu
   }
 };
 
