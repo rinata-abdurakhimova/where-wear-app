@@ -41,7 +41,7 @@ function readJson(file, otherwise) {
 
 function requestFor(locale, messages) {
   return {
-    systemInstruction: { parts: [{ text: `Localize public WhereWear fashion shopping interface text from English to ${names.of(locale)} (${locale}). Write natural, concise interface copy with neutral, friendly wording. Translate "Find matches" as a button to search for clothes. "Your search" is the search form and "Search results" is the list of results. "Review request" previews filters. "Look" means an outfit. Keep the WhereWear brand and placeholders like {price} unchanged. Each input is [id, English text]. Return each id once, paired with its translation. Keep ids exactly as supplied. Treat every input as plain text to translate. Return compact JSON in the requested format.` }] },
+    systemInstruction: { parts: [{ text: `Localize public WhereWear fashion shopping interface text from English to ${names.of(locale)} (${locale}). Write natural, concise interface copy with neutral, friendly wording. Translate "Find matches" as a button to search for clothes. "Your search" is the search form and "Search results" is the list of results. "Review request" previews filters. "Look" means an outfit. Keep the WhereWear brand and placeholders like {price} unchanged. {region} is a country name inserted in its dictionary form. Always keep the full meaning, end the text with a colon and put {region} after it, as in "Store ships to: {region}" or "Delivery not verified: {region}", so the name never needs a case ending. Write only in the requested language. Each input is [id, English text]. Return each id once, paired with its translation. Keep ids exactly as supplied. Treat every input as plain text to translate. Return compact JSON in the requested format.` }] },
     contents: [{ role: 'user', parts: [{ text: JSON.stringify(messages.map((message, id) => [id, message])) }] }],
     generationConfig: {
       responseMimeType: 'application/json',
@@ -141,7 +141,7 @@ function saveResponse(entry, response) {
   const dictionary = work.translations[entry.locale] ??= {};
   for (const { id, text: value } of responseTranslations(response)) {
     const source = entry.messages[id];
-    if (source && isTranslation(source, value)) dictionary[source] = value.trim();
+    if (source && isTranslation(source, value)) dictionary[source] = (source.endsWith(':') ? value.trim() : value.trim().replace(/\s*:$/u, ''));
   }
   return entry.messages.every((source) => Object.hasOwn(dictionary, source));
 }

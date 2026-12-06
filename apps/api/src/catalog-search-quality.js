@@ -5,6 +5,19 @@ import { createPieceDescription, rankByTraits } from './look-search.js';
 import { isPreferredFashionRetailer } from './retailer-source.js';
 import { pieceSearchText } from './live-search.js';
 
+const marketLanguage = (country) => new Intl.Locale('und-' + country).maximize().language;
+const englishWords = new Set(['with', 'without', 'for', 'and', 'the', 'women', 'woman', 'men', 'man', 'kids', 'long', 'short',
+  'sleeve', 'sleeves', 'sleeveless', 'size', 'black', 'white', 'red', 'blue', 'green', 'pink', 'grey', 'gray', 'brown', 'beige',
+  'navy', 'yellow', 'purple', 'cotton', 'linen', 'wool', 'leather', 'dress', 'trousers', 'pants', ...pieceTerms.map(({ en }) => en)]);
+
+/** A shopper abroad may describe the item in English, or in Latin script for a Cyrillic market, as in "white shirt" for Ukraine. */
+function foreignToMarket(query, country) {
+  const language = marketLanguage(country);
+  if (language === 'en' || !/\p{L}/u.test(query)) return false;
+  if (['uk', 'ru', 'be', 'bg', 'sr', 'mk', 'kk'].includes(language) && !/\p{Script=Cyrillic}/u.test(query)) return true;
+  return (query.toLowerCase().match(/[a-z]+(?:'s)?/gu) ?? []).some((word) => englishWords.has(word.replace(/'s$/u, '')));
+}
+
 function describeCatalogPiece({ query, preferences, requirements, referenceCuts = [] }) {
   const category = requirements.garment ?? pieceTerms.find(({ pattern }) => pattern.test(query))?.en;
   if (!category) return null;
@@ -48,7 +61,7 @@ export function createCatalogSearch(searchLive, { localize } = {}) {
         'джинси ' + (requirements.audience === 'men' ? 'чоловічі' : requirements.audience === 'women' ? 'жіночі' : '') + ' (Reserved OR Cropp OR Sinsay OR Mango OR Zara)']
       : ['blue dark wash jeans', 'black jeans', 'jeans (Mango OR Zara OR H&M)']) : [];
     // A query in another language finds shops that do not deliver to the market, so the localized wording leads.
-    const foreignQuery = !refined && country === 'UA' && /\p{L}/u.test(query) && !/\p{Script=Cyrillic}/u.test(query) && queries.length;
+    const foreignQuery = !refined && queries.length && foreignToMarket(query, country);
     // Grouped alternatives keep their own search terms and filter combinations.
     const request = requirements.alternatives?.length ? search : {
       ...search, ...(foreignQuery && { searchText: queries[0] }),
