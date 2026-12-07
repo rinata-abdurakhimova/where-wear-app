@@ -1,4 +1,5 @@
 import { currencies, readBudget } from '../../lib/account-fields.js';
+import { defaultRateCurrency, loadComparisonRates } from '../../lib/comparison-currency.js';
 
 const maxAmountMinor = 999_999_999_999;
 
@@ -14,6 +15,18 @@ export function readAmount(value) {
 
 export function validCurrency(value) {
   return currencies.includes(value);
+}
+
+export async function loadBudgetRates(currency, options) {
+  if (currency === defaultRateCurrency) return loadComparisonRates(currency, options);
+  const defaultRates = await loadComparisonRates(defaultRateCurrency, options).catch(() => null);
+  const baseRate = defaultRates?.get(currency);
+  if (!baseRate) return loadComparisonRates(currency, options);
+
+  // Rebase Frankfurter's default table to the saved budget currency.
+  const rates = new Map([[defaultRateCurrency, 1 / baseRate]]);
+  for (const [quote, rate] of defaultRates) rates.set(quote, rate / baseRate);
+  return rates;
 }
 
 export function budgetSummary(settings, purchases, month, rates, displayCurrency) {

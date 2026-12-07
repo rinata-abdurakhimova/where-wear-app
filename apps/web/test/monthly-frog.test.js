@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { budgetSummary, readAmount, validAmount, validCurrency } from '../features/monthly-frog/budget.js';
+import { budgetSummary, loadBudgetRates, readAmount, validAmount, validCurrency } from '../features/monthly-frog/budget.js';
 import { localPurchaseDay } from '../features/purchases/purchases.js';
 import { accountCurrencies } from '../../../packages/geo/currencies.js';
 
@@ -127,4 +127,25 @@ test('free purchases and purchases outside the month do not need an exchange rat
   for (const invalidRate of [0, -1, Infinity, NaN]) {
     assert.equal(budgetSummary(settings, [{ ...purchases[0], amountMinor: 10 }], month, new Map([['EUR', invalidRate]])), null);
   }
+});
+
+test('budget conversion reuses the default EUR table and falls back to direct quotes when needed', async (t) => {
+  const calls = [];
+  let defaultResponse = Response.json([{ base: 'EUR', quote: 'UAH', rate: 50 }, { base: 'EUR', quote: 'USD', rate: 1.25 }]);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const currency = url.searchParams.get('base');
+    calls.push(currency);
+    if (!currency) return defaultResponse.clone();
+    return Response.json([{ base: currency, quote: 'EUR', rate: 0.02 }]);
+  });
+  assert.equal((await loadBudgetRates('UAH')).get('EUR'), 0.02);
+  assert.equal((await loadBudgetRates('UAH')).get('USD'), 0.025);
+  assert.equal((await loadBudgetRates('EUR')).get('UAH'), 50);
+  assert.deepEqual(calls, [null]);
+
+  assert.equal((await loadBudgetRates('PLN')).get('EUR'), 0.02);
+  assert.deepEqual(calls, [null, 'PLN']);
+  defaultResponse = new Response(null, { status: 503 });
+  assert.equal((await loadBudgetRates('UAH', { refresh: true })).get('EUR'), 0.02);
+  assert.deepEqual(calls, [null, 'PLN', null, 'UAH']);
 });

@@ -7,12 +7,11 @@ import { usePathname } from 'next/navigation';
 import CurrencyOptions from '../../app/CurrencyOptions';
 import { accountCurrency } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
-import { loadComparisonRates } from '../../lib/comparison-currency';
 import { formatPrice } from '../../lib/format';
 import FrogOriginTooltip from '../../app/FrogOriginTooltip';
 import { usePurchases } from '../purchases/PurchasesProvider';
 import { localPurchaseDay } from '../purchases/purchases';
-import { budgetSummary, readAmount } from './budget';
+import { budgetSummary, loadBudgetRates, readAmount } from './budget';
 import MonthlyFrogArt from './MonthlyFrogArt';
 import styles from './MonthlyBudget.module.scss';
 
@@ -197,7 +196,7 @@ function MonthlyFrogCorner({ settings, purchases, purchaseError, refreshPurchase
     const attempt = ++rateRevision.current;
     setRateState((current) => ({ ...current, loadingRates: true }));
     try {
-      const result = await loadComparisonRates(settings.currency, { refresh });
+      const result = await loadBudgetRates(settings.currency, { refresh });
       if (rateRevision.current === attempt) setRateState({ rates: result, loadingRates: false });
     } catch {
       if (rateRevision.current === attempt) setRateState((current) => ({ ...current, loadingRates: false }));

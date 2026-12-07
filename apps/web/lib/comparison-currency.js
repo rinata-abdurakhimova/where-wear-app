@@ -1,6 +1,7 @@
 const rateCache = new Map();
 const cacheDuration = 60 * 60 * 1000;
 const currencyCode = /^[A-Z]{3}$/u;
+export const defaultRateCurrency = 'EUR';
 
 export function hasComparisonPrice({ amount, currency }) {
   return Number.isFinite(amount) && amount >= 0 && currencyCode.test(currency ?? '');
@@ -11,7 +12,7 @@ export function loadComparisonRates(currency, { refresh = false } = {}) {
   if (!refresh && cached?.expires > Date.now()) return cached.promise;
 
   const url = new URL('https://api.frankfurter.dev/v2/rates');
-  url.searchParams.set('base', currency);
+  if (currency !== defaultRateCurrency) url.searchParams.set('base', currency);
   const promise = fetch(url, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' }).then(async (response) => {
     if (!response.ok) throw new Error('Could not load exchange rates.');
     const rows = await response.json();
