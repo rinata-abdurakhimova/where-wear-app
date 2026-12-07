@@ -12,7 +12,7 @@ import { formatPrice } from '../../lib/format';
 import FrogOriginTooltip from '../../app/FrogOriginTooltip';
 import { usePurchases } from '../purchases/PurchasesProvider';
 import { localPurchaseDay } from '../purchases/purchases';
-import { budgetSummary, convertBudget, readAmount } from './budget';
+import { budgetSummary, readAmount } from './budget';
 import MonthlyFrogArt from './MonthlyFrogArt';
 import styles from './MonthlyBudget.module.scss';
 
@@ -90,12 +90,13 @@ export function MonthlyBudgetProvider({ children }) {
     setFailure(null);
   }
 
-  const budget = budgetSummary(data?.settings, items, month);
+  const settings = data?.settings;
   return (
     <Context.Provider value={{ data, error, refresh, defaultCurrency, saveLimit, setCatalogCurrency }}>
       {children}
-      {budget && <MonthlyFrogCorner key={`${owner}:${month}:${budget.currency}`} budget={budget}
-        catalogCurrency={pathname === '/search' ? catalogCurrency : null} />}
+      {settings?.limitMinor != null && items && month &&
+        <MonthlyFrogCorner key={`${owner}:${month}:${settings.currency}`}
+          settings={settings} purchases={items} month={month} catalogCurrency={pathname === '/search' ? catalogCurrency : null} />}
     </Context.Provider>
   );
 }
@@ -153,47 +154,53 @@ function LimitForm({ settings, defaultCurrency }) {
   return (
     <form onSubmit={save} className={styles.limitForm}>
       <div className={styles.fields} key={`${currency}:${settings?.limitMinor ?? ''}`}>
-        <label>{t('Monthly limit')}<input name="limit" inputMode="decimal" maxLength={13}
+        <label>{t('Monthly limit')}<input name="limit" inputMode="decimal" maxLength={13} placeholder={t('No limit')}
           defaultValue={settings?.limitMinor == null ? '' : String(settings.limitMinor / 100)} /></label>
         <label>{t('Currency')}<select name="currency" defaultValue={currency}>
           <CurrencyOptions />
         </select></label>
       </div>
-      <p className={styles.hint}>{t('The frog counts this month’s purchases in the selected currency. Leave the limit blank to hide the frog.')}</p>
       <button type="submit" className={styles.button} disabled={busy}>{t('Save monthly budget')}</button>
       {status && <p role={status.error ? 'alert' : 'status'}>{t(status.message)}</p>}
     </form>
   );
 }
 
-function MonthlyFrogCorner({ budget, catalogCurrency }) {
+function MonthlyFrogCorner({ settings, purchases, month, catalogCurrency }) {
   const { locale, t } = useInterface();
   const dialog = useRef(null);
-  const { tone } = budget;
-  const targetCurrency = catalogCurrency !== budget.currency ? catalogCurrency : null;
-  const [rateResult, setRateResult] = useState(null);
-  const currentResult = targetCurrency && rateResult?.currency === targetCurrency ? rateResult : null;
-  const converted = currentResult && convertBudget(budget, targetCurrency, currentResult.rates);
-  const { currency, limitMinor, spent, remaining } = converted ?? budget;
-  const formatAmount = (amount) => `${converted ? '≈ ' : ''}${formatPrice(amount, currency, locale)}`;
-  const previousTone = useRef(tone);
-  const [animation, setAnimation] = useState(0);
-  const playing = tone === 'limit' && animation > 0;
-  const overBudget = budget.remaining < 0;
-  const label = t(overBudget ? '{amount} over budget' : '{amount} left', { amount: formatAmount(Math.abs(remaining)) });
+  const [rates, setRates] = useState();
+  const [retry, setRetry] = useState(0);
+  const targetCurrency = catalogCurrency !== settings.currency ? catalogCurrency : null;
+  const budget = budgetSummary(settings, purchases, month, rates, targetCurrency);
+  const needsRates = Boolean(targetCurrency || !budget);
+  const showRateStatus = !budget || (targetCurrency && budget.currency !== targetCurrency);
+  const rateStatus = t(rates === undefined ? 'Getting exchange rates…' : 'Could not load exchange rates.');
+  const tone = budget?.tone ?? 'pending';
+  const formatAmount = (amount) =>
+    `${budget.currency === settings.currency ? '' : '≈ '}${formatPrice(amount, budget.currency, locale)}`;
+  const previousTone = useRef(budget?.tone);
+  const [showPuff, setShowPuff] = useState(false);
+  const playing = tone === 'limit' && showPuff;
+  const overBudget = budget?.remaining < 0;
+  const label = budget
+    ? t(overBudget ? '{amount} over budget' : '{amount} left', { amount: formatAmount(Math.abs(budget.remaining)) })
+    : rateStatus;
 
   useEffect(() => {
-    if (!targetCurrency) return;
+    if (!needsRates) return;
     let active = true;
-    loadComparisonRates(targetCurrency).then(
-      (rates) => { if (active) setRateResult({ currency: targetCurrency, rates }); },
-      () => { if (active) setRateResult({ currency: targetCurrency, rates: null }); },
+    loadComparisonRates(settings.currency, { refresh: retry > 0 }).then(
+      (result) => { if (active) setRates(result); },
+      () => { if (active) setRates(null); },
     );
     return () => { active = false; };
-  }, [targetCurrency]);
+  }, [needsRates, settings.currency, retry]);
 
   useEffect(() => {
-    if (tone === 'limit' && previousTone.current !== 'limit') setAnimation((count) => count + 1);
+    if (tone !== 'limit') setShowPuff(false);
+    if (tone === 'pending') return;
+    if (tone === 'limit' && previousTone.current && previousTone.current !== 'limit') setShowPuff(true);
     previousTone.current = tone;
   }, [tone]);
 
@@ -208,9 +215,9 @@ function MonthlyFrogCorner({ budget, catalogCurrency }) {
                 dismiss();
                 dialog.current.showModal();
               }}>
-              <span className={styles.frogStage} key={animation} data-puff={playing}>
+              <span className={styles.frogStage} data-puff={playing}>
                 <MonthlyFrogArt />
-                {playing && <span className={styles.puff} aria-hidden="true" />}
+                {playing && <span className={styles.puff} aria-hidden="true" onAnimationEnd={() => setShowPuff(false)} />}
               </span>
               <span aria-live="polite">{label}</span>
             </button>
@@ -223,14 +230,18 @@ function MonthlyFrogCorner({ budget, catalogCurrency }) {
           <form method="dialog"><button type="submit" className={styles.button}>{t('Close')}</button></form>
         </div>
         <div className={styles.budgetDetails}>
-          <dl className={styles.totals}>
-            <div><dt>{t('Monthly limit')}</dt><dd>{formatAmount(limitMinor)}</dd></div>
-            <div><dt>{t('Spent')}</dt><dd>{formatAmount(spent)}</dd></div>
-            <div><dt>{t(overBudget ? 'Over budget' : 'Remaining')}</dt><dd>{formatAmount(Math.abs(remaining))}</dd></div>
-          </dl>
-          {targetCurrency && !converted && <p role="status">
-            {t(currentResult ? 'Could not load exchange rates.' : 'Getting exchange rates…')}
-          </p>}
+          {budget && <dl className={styles.totals} data-tone={tone}>
+            <div><dt>{t('Monthly limit')}</dt><dd>{formatAmount(budget.limitMinor)}</dd></div>
+            <div><dt>{t('Spent')}</dt><dd>{formatAmount(budget.spent)}</dd></div>
+            <div><dt>{t(overBudget ? 'Over budget' : 'Remaining')}</dt><dd>{formatAmount(Math.abs(budget.remaining))}</dd></div>
+          </dl>}
+          {showRateStatus && <div className={styles.rateStatus}>
+            <p role="status">{rateStatus}</p>
+            {rates !== undefined && <button className={styles.button} type="button" onClick={() => {
+              setRates(undefined);
+              setRetry((attempt) => attempt + 1);
+            }}>{t('Retry exchange rates')}</button>}
+          </div>}
           <Link href="/account#my-purchases" onClick={() => dialog.current.close()}>{t('My Purchases')}</Link>
         </div>
       </dialog>

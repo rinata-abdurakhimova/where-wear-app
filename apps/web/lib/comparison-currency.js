@@ -6,9 +6,9 @@ export function hasComparisonPrice({ amount, currency }) {
   return Number.isFinite(amount) && amount >= 0 && currencyCode.test(currency ?? '');
 }
 
-export function loadComparisonRates(currency) {
+export function loadComparisonRates(currency, { refresh = false } = {}) {
   const cached = rateCache.get(currency);
-  if (cached?.expires > Date.now()) return cached.promise;
+  if (!refresh && cached?.expires > Date.now()) return cached.promise;
 
   const url = new URL('https://api.frankfurter.dev/v2/rates');
   url.searchParams.set('base', currency);
