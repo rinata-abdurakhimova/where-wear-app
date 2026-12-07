@@ -59,7 +59,7 @@ The refined matches appear at the top of the results. Your previous selections a
 
 ### Budget Frog
 
-Set a monthly shopping limit in your WhereWear account. The frog in the corner shows what is left after adding up the purchases you recorded this month in the selected currency.
+Set a monthly shopping limit in your WhereWear account. The frog in the corner adds up this month’s recorded purchases, converting currencies as needed. In Search Catalog it shows the totals in the search currency.
 
 The frog turns yellow when 20% or less of the limit is left. When purchases reach or cross the limit, it turns red, disappears in a puff, and hops back. Click the frog to see the limit, spending, and remaining budget.
 

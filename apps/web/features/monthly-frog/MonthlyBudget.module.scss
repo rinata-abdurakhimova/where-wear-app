@@ -16,7 +16,7 @@
 }
 
 .fields, .dialogHeading { display: flex; flex-wrap: wrap; align-items: center; gap: t.$space-2; }
-.hint { font-size: 0.85rem; color: t.$text-secondary; }
+.fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 
 .fields label {
   display: grid;
@@ -78,6 +78,7 @@
   &[data-tone='near'] .frog { filter: hue-rotate(-44deg) saturate(1.3); }
   &[data-tone='limit'] { border-color: #dfadae; background-color: #fff0ee; color: #842d35; }
   &[data-tone='limit'] .frog { filter: hue-rotate(-105deg) saturate(1.3); }
+  &[data-tone='pending'] { border-color: t.$border-color; background-color: t.$bg-surface; color: t.$text-secondary; }
 }
 
 .frogStage { position: relative; display: grid; width: 32px; flex: 0 0 32px; place-items: center; }
@@ -130,6 +131,7 @@
 
 .dialogHeading { justify-content: space-between; margin-block-end: t.$space-3; }
 .budgetDetails { justify-items: stretch; overflow-wrap: anywhere; }
+.rateStatus { display: flex; flex-wrap: wrap; align-items: center; gap: t.$space-2; color: t.$text-secondary; }
 
 .totals {
   display: grid;
@@ -137,7 +139,10 @@
   gap: t.$space-2;
   margin-block: t.$space-2;
 
-  div { padding: t.$space-2; border-radius: t.$button-radius; background: t.$success-bg; color: t.$success-text; }
+  div { padding: t.$space-2; border-radius: t.$button-radius; background: t.$bg-subtle; }
+  div:last-child { background: t.$success-bg; color: t.$success-text; }
+  &[data-tone='near'] div:last-child { background: #fff5d9; color: #714a12; }
+  &[data-tone='limit'] div:last-child { background: #fff0ee; color: #842d35; }
   dt { font-size: 0.8rem; }
   dd { font-weight: 750; overflow-wrap: anywhere; }
 }
