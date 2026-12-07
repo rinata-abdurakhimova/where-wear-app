@@ -8,6 +8,7 @@ import { favoriteSnapshot } from '../lib/favorites';
 import { describeAlternatives } from '../lib/search-filters';
 import { formatDate, formatPrice } from '../lib/format';
 import { useDeliveryChecks } from '../lib/use-delivery-checks';
+import { liveCatalogCards as liveCards } from '../../../packages/ai/src/wardrobe';
 import CardsPerRow, { useCardColumns } from './CardsPerRow';
 import FavoriteButton from './FavoriteButton';
 import PriceComparison from './PriceComparison';
@@ -320,16 +321,7 @@ export function LiveListing({ listing, match, destination, requestedFeatures = [
   );
 }
 
-export function liveCards(response, cardLimit = Infinity) {
-  const discovery = response.discovery.slice(0, cardLimit);
-  const unconfirmed = (response.unconfirmed ?? []).slice(0, cardLimit - discovery.length);
-  const similar = (response.similar ?? []).slice(0, cardLimit - discovery.length - unconfirmed.length);
-  return [
-    ...discovery.map((listing) => ({ listing, match: 'confirmed' })),
-    ...unconfirmed.map((listing) => ({ listing, match: 'possible' })),
-    ...similar.map((listing) => ({ listing, match: 'similar' })),
-  ];
-}
+export { liveCards };
 
 function LiveResults({ response, cards, comparison, onRefine, busy }) {
   const { locale, t } = useInterface();

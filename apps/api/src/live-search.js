@@ -3,7 +3,7 @@ import { listedMaterial, localizedSearchFiber, normalizeCatalogSize } from './ca
 import { catalogRetailers, defaultCatalogRetailers } from './catalog-retailers.js';
 import { interpretCatalogText } from './interpret-catalog.js';
 import { garmentTerms, pieceTerms } from '../../../packages/ai/src/garment-terms.js';
-import { listingStyleTags } from '../../../packages/ai/src/wardrobe.js';
+import { listingStyleTags, listingTraits } from '../../../packages/ai/src/wardrobe.js';
 import { catalogProductFacts, enrichProductPages, indexedProductDetails } from './indexed-product-details.js';
 import { audienceKeyword, listingAudience } from './listing-audience.js';
 import { denimCuts, featureStatus, featureTerms, refinementFeatureStatus, searchFeatures, sleeveLengths } from './listing-features.js';
@@ -480,7 +480,7 @@ function mergePageProduct(previous, product) {
 
 export async function searchLiveRetailers({
   query, country, currency, requirements, preferences, favoriteWebsites, queryReviewed = false, refined = false, targetCount,
-  searchText, alternateSearchTexts = [], fallbackSearchText, keepSimilar = false, referenceCuts = []
+  searchText, alternateSearchTexts = [], fallbackSearchText, keepSimilar = false, referenceCuts = [], preferredColor
 },
   { loadFeedCatalogs = () => new Map(), useGeminiSuggestions = false, searchPublicWeb, readProductPage, verifyRefinementPhotos, minimumMatches = 1 } = {}) {
   const typed = interpretCatalogText(query, currency);
@@ -688,8 +688,17 @@ export async function searchLiveRetailers({
       Number(Boolean(a.unconfirmedFields?.includes('referenceCut'))) - Number(Boolean(b.unconfirmedFields?.includes('referenceCut'))) ||
       Number(Boolean(a.conflicts?.includes('size'))) - Number(Boolean(b.conflicts?.includes('size'))) ||
       (a.unconfirmedFields?.length ?? 0) - (b.unconfirmedFields?.length ?? 0) || listingDetailCount(b) - listingDetailCount(a));
-  const firstCards = diversifyStores(discovery.sort((a, b) => textureRank(a, b) || hasDelivery(b) - hasDelivery(a)), liveResultLimit);
-  const possibleCards = diversifyStores(possibleMatches, liveResultLimit - firstCards.length);
+  const usePreferredColor = preferredColor && !refined && !reviewedRequirements.color && !reviewedRequirements.alternatives?.length;
+  const candidateLimit = usePreferredColor ? Infinity : liveResultLimit;
+  const candidates = [...diversifyStores(discovery.sort((a, b) => textureRank(a, b) || hasDelivery(b) - hasDelivery(a)), candidateLimit),
+    ...diversifyStores(possibleMatches, candidateLimit)];
+  if (usePreferredColor) {
+    const matchesColor = new Set(candidates.filter((listing) => listingTraits(listing).colors.has(preferredColor)));
+    candidates.sort((a, b) => Number(matchesColor.has(b)) - Number(matchesColor.has(a)));
+  }
+  const cards = candidates.slice(0, liveResultLimit);
+  const firstCards = cards.filter(({ filterStatus }) => filterStatus === 'supported');
+  const possibleCards = cards.filter(({ filterStatus }) => filterStatus === 'unconfirmed');
   const similar = refined || hasAlternatives ? [] : diversifyStores(listings.filter((listing) => listing.filterStatus === 'similar' ||
     (listing.filterStatus === 'unconfirmed' && !isPossibleMatch(listing))),
   liveResultLimit - firstCards.length - possibleCards.length);

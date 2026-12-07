@@ -1,5 +1,6 @@
 import { retailerWebsite } from './retailer-source.js';
 import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
+import { colors } from '../../../packages/ai/src/catalog-terms.js';
 import { isCountryCode } from '../../../packages/geo/countries.js';
 import { shoppingCurrencies } from '../../../packages/geo/currencies.js';
 import { denimCuts, sleeveLengths } from './listing-features.js';
@@ -84,7 +85,7 @@ export function validateSearch(body, stores, { live = false } = {}) {
     throw new InputError('Preferences must be an array of nonblank strings.');
   }
   if (live) {
-    const { query = '', favoriteWebsites = [], queryReviewed = false, refined = false, targetCount = 20 } = body;
+    const { query = '', favoriteWebsites = [], queryReviewed = false, refined = false, targetCount = 20, preferredColor } = body;
     if (typeof queryReviewed !== 'boolean' || typeof refined !== 'boolean') throw new InputError('Use a boolean review status.');
     if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > liveResultLimit) {
       throw new InputError(`Choose a result count from 1 to ${liveResultLimit}.`);
@@ -108,7 +109,9 @@ export function validateSearch(body, stores, { live = false } = {}) {
         !favoriteWebsites.every(retailerWebsite)) {
       throw new InputError('Save up to 20 valid public store websites in Account.');
     }
-    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed, targetCount, ...(refined && { refined, ...(referenceCuts.length && { referenceCuts }), ...(alternateSearchTexts.length && { alternateSearchTexts: alternateSearchTexts.map((text) => text.trim()) }) }) };
+    return { country, currency, requirements, preferences, query: query.trim(), favoriteWebsites, queryReviewed, targetCount,
+      ...(preferredColor && colors.get(preferredColor) === preferredColor && { preferredColor }),
+      ...(refined && { refined, ...(referenceCuts.length && { referenceCuts }), ...(alternateSearchTexts.length && { alternateSearchTexts: alternateSearchTexts.map((text) => text.trim()) }) }) };
   }
   return { country, currency, storeIds, requirements, preferences };
 }

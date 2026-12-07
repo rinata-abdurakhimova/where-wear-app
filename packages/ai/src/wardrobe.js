@@ -52,6 +52,7 @@ export const measurementLabels = {
 export const label = (value) => value && value[0].toUpperCase() + value.slice(1);
 
 const normalize = (text) => text.toLowerCase().replace(/[‐‑–—-]/gu, ' ').replace(/\s+/gu, ' ').trim();
+const canonicalColor = (value) => value && (colors.get(value.toLowerCase().trim()) ?? colors.get(normalize(value)));
 const matches = (text, value) => {
   const words = text.split(/[^\p{L}\p{N}]+/u).join(' ');
   return (' ' + words.trim() + ' ').includes(' ' + normalize(value) + ' ');
@@ -102,7 +103,7 @@ export function listingTraits({ title = '', styleTags = [], colors: listed = [],
   const category = garmentTerms.find(({ pattern }) => pattern.test(title))?.en ??
     Object.keys(otherCategories).find((key) => otherCategories[key].some((alias) => matches(normalizedTitle, alias)));
   const description = [title, ...styleTags, ...features].map(normalize).join(' ');
-  const listedColors = [...listed, color].filter(Boolean).map((value) => colors.get(normalize(value))).filter(Boolean);
+  const listedColors = [...listed, color].map(canonicalColor).filter(Boolean);
   const titleColors = [...colors].filter(([alias]) => matches(normalizedTitle, alias));
   const colorMatches = titleColors.filter(([alias]) => !titleColors.some(([longer]) =>
     longer !== alias && matches(normalize(longer), alias))).map(([, canonical]) => canonical);
@@ -112,39 +113,59 @@ export function listingTraits({ title = '', styleTags = [], colors: listed = [],
     cuts, patterns, styles: new Set([...cuts, ...patterns, ...styleTags.map(styleTerm), ...features.map(styleTerm)]), description };
 }
 
+export function wardrobeSearchColor(query, garment, wardrobe) {
+  const category = garment ?? listingTraits({ title: query }).category;
+  const savedColors = new Set(wardrobe.filter((item) => item.category === category)
+    .map((item) => canonicalColor(item.color)).filter(Boolean));
+  return savedColors.size === 1 ? savedColors.values().next().value : undefined;
+}
+
 function score(listing, preferences, wardrobe) {
   const traits = listingTraits(listing);
   const explicit = preferences.styles.filter((style) => traits.styles.has(style) || matches(traits.description, style)).length +
     preferences.colors.filter((color) => traits.colors.has(color)).length;
   let similar = 0;
   let pairs = 0;
+  let wardrobeColorMatch = false;
   const group = categoryGroup(traits.category);
   for (const item of wardrobe) {
-    const colorMatch = traits.colors.has(item.color);
+    const color = canonicalColor(item.color);
+    const colorMatch = traits.colors.has(color);
     if (traits.category === item.category) {
+      wardrobeColorMatch ||= colorMatch;
       similar = Math.max(similar, Number(colorMatch) + Number(traits.cuts.includes(item.cut)) +
         Number(traits.patterns.includes(item.pattern)));
     }
     const complementary = layers[group]?.includes(categoryGroup(item.category));
-    const colorPair = item.color && traits.colors.size &&
-      (colorMatch || neutral.has(item.color) || [...traits.colors].some((color) => neutral.has(color)));
+    const colorPair = color && traits.colors.size &&
+      (colorMatch || neutral.has(color) || [...traits.colors].some((listedColor) => neutral.has(listedColor)));
     const patternsClash = item.pattern && item.pattern !== 'solid' &&
       traits.patterns.some((pattern) => pattern !== 'solid' && pattern !== item.pattern);
     if (complementary && colorPair && !patternsClash) pairs += 1;
   }
-  return { explicit, similar, pairs };
+  return { explicit, similar, pairs, wardrobeColorMatch };
 }
 
 export function personalizeResults(response, profile, wardrobe) {
   if (!response) return response;
   const preferences = {
     styles: [...new Set((profile?.styles ?? []).filter(Boolean).map(styleTerm))],
-    colors: [...new Set((profile?.colors ?? []).map((value) => colors.get(normalize(value))).filter(Boolean))],
+    colors: [...new Set((profile?.colors ?? []).map(canonicalColor).filter(Boolean))],
   };
-  const order = (listings) => listings.map((listing) => ({ listing, ...score(listing, preferences, wardrobe) }))
-    .sort((left, right) => right.explicit - left.explicit || right.similar - left.similar || right.pairs - left.pairs)
-    .map(({ listing }) => listing);
+  const order = (listings, markColorMatch = false) => listings.map((listing) => ({ listing, ...score(listing, preferences, wardrobe) }))
+    .sort((left, right) => Number(right.wardrobeColorMatch) - Number(left.wardrobeColorMatch) ||
+      right.explicit - left.explicit || right.similar - left.similar || right.pairs - left.pairs)
+    .map(({ listing, wardrobeColorMatch }) => markColorMatch && wardrobeColorMatch ? { ...listing, wardrobeColorMatch } : listing);
   if (response.mode !== 'live') return { ...response, results: order(response.results) };
-  return { ...response, discovery: order(response.discovery), unconfirmed: order(response.unconfirmed ?? []),
+  return { ...response, discovery: order(response.discovery, true), unconfirmed: order(response.unconfirmed ?? [], true),
     similar: order(response.similar ?? []) };
+}
+
+export function liveCatalogCards(response, limit = Infinity) {
+  const matches = [
+    ...response.discovery.map((listing) => ({ listing, match: 'confirmed' })),
+    ...(response.unconfirmed ?? []).map((listing) => ({ listing, match: 'possible' })),
+  ];
+  matches.sort((left, right) => Number(Boolean(right.listing.wardrobeColorMatch)) - Number(Boolean(left.listing.wardrobeColorMatch)));
+  return [...matches, ...(response.similar ?? []).map((listing) => ({ listing, match: 'similar' }))].slice(0, limit);
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { measurementFields, personalizeResults } from '../src/wardrobe.js';
+import { liveCatalogCards, measurementFields, personalizeResults, wardrobeSearchColor } from '../src/wardrobe.js';
 
 test('wardrobe ranking changes order within live groups and preserves listing evidence', () => {
   const skinny = { title: 'Skinny jeans', id: 'skinny', colors: ['black'], price: { amount: 1200 }, filterStatus: 'supported' };
@@ -12,9 +12,28 @@ test('wardrobe ranking changes order within live groups and preserves listing ev
   const ordered = personalizeResults(baseline, { styles: ['wide-leg'], colors: ['Сині'] }, [
     { category: 'jeans', cut: 'straight leg', color: 'blue', size_on_label: 'XL', measurements: { inseam: 85 } },
   ]);
-  assert.deepEqual(ordered, { ...baseline, discovery: [wide, straight, skinny] });
+  assert.deepEqual(ordered, { ...baseline, discovery: [
+    { ...wide, wardrobeColorMatch: true }, { ...straight, wardrobeColorMatch: true }, skinny
+  ] });
   assert.deepEqual(baseline.discovery, [skinny, straight, wide]);
-  assert.equal(ordered.discovery[0], wide);
+  assert.equal(ordered.discovery[0].delivery, wide.delivery);
+});
+
+test('black jeans in the wardrobe put a possible black pair above confirmed blue pairs', () => {
+  const wardrobe = [{ category: 'jeans', color: 'black', cut: 'wide leg', pattern: 'solid' }];
+  const blue = { title: 'Сині широкі однотонні джинси', colors: ['blue'] };
+  const black = { title: 'Чорні джинси', unconfirmedFields: ['stock'] };
+  const alternative = { title: 'Чорні джинси зі стразами', similarReason: 'Different size' };
+  const response = { mode: 'live', discovery: [blue], unconfirmed: [black], similar: [alternative] };
+  const ranked = personalizeResults(response, { colors: ['blue'] }, wardrobe);
+  assert.deepEqual(liveCatalogCards(ranked), [
+    { listing: { ...black, wardrobeColorMatch: true }, match: 'possible' },
+    { listing: blue, match: 'confirmed' },
+    { listing: alternative, match: 'similar' },
+  ]);
+  assert.deepEqual(liveCatalogCards(response, 1), [{ listing: blue, match: 'confirmed' }]);
+  assert.equal(wardrobeSearchColor('джинси', undefined, wardrobe), 'black');
+  assert.equal(wardrobeSearchColor('джинси', undefined, [...wardrobe, { category: 'jeans', color: 'navy' }]), undefined);
 });
 
 test('complementary pieces break ties and unknown traits retain the original order', () => {
