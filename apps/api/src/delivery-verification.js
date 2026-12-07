@@ -8,7 +8,8 @@ import { documentText } from './delivery-evidence.js';
 import { readProductMarkup } from './indexed-product-details.js';
 import { retailerAddress, retailerDomain, retailerWebsite, readRetailerDocument } from './retailer-source.js';
 
-const policyLink = /(?:hilfe|assistance|aide|conditions|terms|versand|shipp?ing|deliver|versand|liefer|dostaw|wysy[łl]|regulamin|livraison|entrega|env[ií]o|spedizion|levering|verzend|bezorg|配送|発送|배송|الشحن|достав|faq|terms|legal|condiciones)/iu;
+// Ukrainian shops often transliterate their paths, as in /oplata-i-dostavka.
+const policyLink = /(?:hilfe|assistance|aide|conditions|terms|versand|shipp?ing|deliver|versand|liefer|dosta[wv]|oplat[ay]|wysy[łl]|regulamin|livraison|entrega|env[ií]o|spedizion|levering|verzend|bezorg|配送|発送|배송|الشحن|достав|faq|terms|legal|condiciones)/iu;
 const hmTerms = '/customer-service/legal-and-privacy/terms-and-conditions.html';
 const marketPath = /^\/(?:[a-z]{2}[-_/])?[a-z]{2}(?=\/|$)/i;
 const marketplaceHost = /^(?:ebay|amazon|etsy|allegro|vinted)(?:\.[a-z]{2,3}){1,2}$/i;
@@ -122,7 +123,9 @@ const externalIndex = /^(?:(?:www\.)?google\.[a-z.]+|bing\.com|yahoo\.com|facebo
 const policyIdentity = (url) => url.origin + url.pathname.replace(/\/$/u, '');
 const officialPolicyUrls = new Set([...policySources.values()].flat().map((value) => policyIdentity(new URL(value))));
 const listedPolicy = (url) => officialPolicyUrls.has(policyIdentity(url));
-const isPolicyPage = (url) => listedPolicy(url) || policyLink.test(url.pathname);
+// A product offer such as /offer/...-tania-dostawa names delivery in its slug without being a store policy.
+const productPath = /\/(?:offer|offers|product|products|produkt|produkty|item|itm)\//iu;
+const isPolicyPage = (url) => listedPolicy(url) || (policyLink.test(url.pathname) && !productPath.test(url.pathname));
 
 function publishedStoreProof(text, url, country, via) {
   if (!listedPolicy(url) || !text) return null;
@@ -141,7 +144,8 @@ function officialMarket(listing, country) {
   const namedMarket = hmName?.[1] && countryLabels.get(hmName[1].trim().toLowerCase());
   const brand = nameKey(merchant).replace(/(?:poland|polska|pl)$/u, '');
   const localizedDomain = country === 'PL' ? polishMerchantDomains.get(brand) : null;
-  const explicitDomain = secureUrl('https://' + merchant.trim());
+  // A store website found on another card of the same search identifies a Shopping offer that only names its store.
+  const explicitDomain = secureUrl('https://' + merchant.trim()) ?? (listing.storeWebsite ? secureUrl(listing.storeWebsite) : null);
   const id = product ? domainOf(product) : listing.retailerId ? retailerDomain(listing.retailerId.toLowerCase())
     : (explicitDomain && domainOf(explicitDomain)) ??
       (hmName ? 'hm.com' : /^zalando$/iu.test(brandName) ? zalandoMarkets[country]
@@ -213,7 +217,7 @@ async function readFreshPage(start, signal) {
   return null;
 }
 
-const deliveryLink = /(?:shipp?ing|deliver|versand|liefer|dostaw|wysy[łl]|livraison|entrega|env[ií]o|spedizion|levering|verzend|достав)/iu;
+const deliveryLink = /(?:shipp?ing|deliver|versand|liefer|dosta[wv]|wysy[łl]|livraison|entrega|env[ií]o|spedizion|levering|verzend|достав)/iu;
 const policyRank = (value) => Number(deliveryLink.test(new URL(value).pathname));
 
 function policyQuery(store, country) {
@@ -280,6 +284,41 @@ function explicitCountryProof(text, url, country, lang, scope) {
   return { quote, status: denied ? 'unavailable' : 'confirmed', scope, sourceUrl: url.href };
 }
 
+// Local stores describe domestic delivery, as in "доставка по всій Україні" or "darmowa dostawa na terenie Polski",
+// rather than naming a country they ship to. National carriers and domestic shipping count only on a local domain.
+const domesticDelivery = {
+  UA: {
+    domain: /\.ua$/iu,
+    delivery: /(?:доставк|доставля|відправ|надсила)\p{L}*/iu,
+    within: /(?:по\s+(?:всій\s+)?|[ув]\s+межах\s+|на\s+території\s+|територією\s+)Україн[іи](?!\p{L})/iu,
+    carriers: /(?:відділенн|поштомат)\p{L}*[^.!?]{0,60}(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)|(?:Нов(?:а|ої|у)\s+Пошт|Укрпошт)\p{L}*[^.!?]{0,60}(?:відділенн|поштомат)/iu,
+    refusal: /(?:^|[^\p{L}])(?:не|ні)\s+(?:здійсн|достав|відправ|надсила|працю)|за\s+межі|за\s+кордон|міжнародн|крім\s+України|не\s+на\s+території|поверн|обмін/iu
+  },
+  PL: {
+    domain: /\.pl$/iu,
+    delivery: /(?:dostaw|wysy[łl]|przesy[łl]|dostarcz|doręcz)\p{L}*/iu,
+    within: /(?:na\s+teren(?:ie)?|na\s+terytorium|w\s+obrębie|w\s+granicach|po\s+całej|w\s+całej|do\s+całej)\s+(?:Polski|Polsce|Rzeczy?pospolitej(?:\s+Polskiej)?|RP)(?!\p{L})|(?:^|[^\p{L}])(?:w|po)\s+Polsce(?!\p{L})|\(Polska\)/iu,
+    carriers: /(?:przesy[łl]k|wysy[łl]k|dostaw)\p{L}*\s+krajow|(?:^|[^\p{L}])(?:InPost|Paczkomat\p{L}*|Poczt[aąy]\s+Polsk\p{L}*)(?!\p{L})/iu,
+    refusal: /(?:^|[^\p{L}])nie\s+(?:wysy|dostarcz|realizuj|prowadzimy|obsługuj)|poza\s+(?:granic|Polsk|teren)|za\s*granic|zagraniczn|międzynarodow|zwrot|odesła|reklamac/iu
+  }
+};
+
+function domesticProof(text, url, scope, country) {
+  const rules = domesticDelivery[country];
+  if (!rules) return null;
+  // A store is local on the national domain or on its national market path, as in mohito.com/pl/pl.
+  const localStore = rules.domain.test(url.hostname) || marketOf(url).split(/[/_-]/u).at(-1)?.toUpperCase() === country;
+  for (const sentence of text.split(/(?<=[.!?])\s+|\n+/u)) {
+    const quote = compact(sentence.replace(/!\[[^\]]*\]\([^)]*\)/gu, ' ').replace(/[*_#>]+/gu, ' ')
+      .replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1'));
+    if (quote.length < 12 || quote.length > 300 || rules.refusal.test(quote)) continue;
+    if ((rules.delivery.test(quote) && rules.within.test(quote)) || (localStore && rules.carriers.test(quote))) {
+      return { quote, status: 'confirmed', scope, sourceUrl: url.href };
+    }
+  }
+  return null;
+}
+
 function policyText($) {
   const main = $('main, [role="main"], #main').first();
   const content = (main.length ? main : $('body')).clone();
@@ -323,6 +362,9 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       const quote = compact(result.quote);
       if (quote.length < 12 || quote.length > 750 || (text !== undefined && !text.includes(quote)) ||
           !containsDestination(quote, country, lang)) return null;
+      // A country selector entry such as "Polska (Poland)" names the destination without stating any delivery.
+      const names = new RegExp('(?:' + destinationNames(country, lang).join('|') + ')', 'giu');
+      if ((quote.replace(names, ' ').match(/\p{L}{2,}/gu) ?? []).length < 3) return null;
       return { status: result.status, quote, scope, sourceUrl: url.href };
     }
 
@@ -339,7 +381,7 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       if (!text) return null;
       const lines = text.split(/\r?\n/u).map(compact).join('\n');
       const proof = (scope === 'retailer' && publishedStoreProof(text, url, country, via)) ||
-        explicitCountryProof(lines, url, country, lang, scope);
+        explicitCountryProof(lines, url, country, lang, scope) || domesticProof(lines, url, scope, country);
       return proof && { ...proof, ...(via && { retrievedVia: via }) };
     }
 
@@ -398,6 +440,20 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
       return validProof(result, url, 'retailer', undefined, clean);
     }
 
+    async function readerLinks(url, store) {
+      if (!readPolicyText || signal.aborted) return [];
+      if (readPage === readFreshPage && !await retailerAddress(url.hostname).catch(() => null)) return [];
+      const text = await readPolicyText(url, AbortSignal.any([signal, AbortSignal.timeout(8_000)])).catch(() => null);
+      const links = [...(text ?? '').matchAll(/\[([^\]\n]{1,80})\]\((https:\/\/[^)\s]+)\)/gu)].flatMap(([, label, value]) => {
+        const target = secureUrl(value);
+        if (!target || target.pathname === url.pathname || !matchesMerchant(target, store) ||
+            !policyLink.test(target.pathname + ' ' + label)) return [];
+        target.hash = '';
+        return [target.href];
+      });
+      return [...new Set(links)].sort((a, b) => policyRank(b) - policyRank(a)).slice(0, 5);
+    }
+
     async function quickOfficialPolicy(value, store) {
       const url = secureUrl(value);
       if (!url || !sameMarket(url, store)) return null;
@@ -407,7 +463,23 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         officialText(url, store);
     }
 
-    async function retailerEvidence(store, productPage) {
+    // A local store named only by Google Shopping usually lives at its own name under the national domain.
+    async function guessedStorefront(store) {
+      const brand = nameKey(store.brandName);
+      const domains = { UA: ['.com.ua', '.ua'], PL: ['.pl', '.com.pl'] }[country];
+      if (!domains || store.id || !/^[a-z\d]{4,30}$/u.test(brand)) return store;
+      for (const host of domains.map((domain) => brand + domain)) {
+        const page = await read('https://' + host + '/');
+        const title = page && nameKey(page.$('title').first().text() + ' ' + (page.$('meta[property="og:site_name"]').attr('content') ?? ''));
+        if (title?.includes(brand) && domainOf(page.url) === host) {
+          return { ...store, id: host, homepage: new URL(page.url.origin + '/') };
+        }
+      }
+      return store;
+    }
+
+    async function retailerEvidence(named, productPage) {
+      const store = await guessedStorefront(named);
       const known = policySources.get(store.id + store.market) ?? [];
       if (known.length) {
         const primary = await quickOfficialPolicy(known[0], store);
@@ -445,9 +517,13 @@ export function createDeliveryVerifier({ readPage = readFreshPage, ask = generat
         findPolicyUrls({ query: policyQuery(store, country), country, signal }))
         .then((urls) => check(urls, 3));
       const local = read(store.homepage?.href);
-      const storefront = Promise.resolve(local).then((homepage) =>
-        check([brandPolicy, ...[productPage, homepage].filter((page) => page && matchesMerchant(page.url, store))
-          .flatMap((page) => relevantLinks(page, store))], 4));
+      const storefront = Promise.resolve(local).then(async (homepage) => {
+        const links = [productPage, homepage].filter((page) => page && matchesMerchant(page.url, store))
+          .flatMap((page) => relevantLinks(page, store));
+        // A storefront rendered in the browser has no links in its HTML, so its policy links come from the reader.
+        if (!links.length && store.homepage) links.push(...await readerLinks(store.homepage, store));
+        return check([brandPolicy, ...links], 4);
+      });
       const proof = await Promise.any([storefront, ...(indexed ? [indexed] : [])]).catch(() => null);
       if (proof || !useGemini || signal.aborted || !store.merchant) return proof;
       const found = await askModel(search, {

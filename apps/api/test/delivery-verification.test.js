@@ -262,3 +262,121 @@ test('a destination-specific delivery page is checked even when the storefront h
   });
   assert.equal(await verifier('DE', AbortSignal.timeout(1000))(listing), null);
 });
+
+const homepage = (url, links, title = '') => ({ url, html: `<!doctype html><html lang="uk"><head><title>${title}</title></head><body><main>${links}</main></body></html>` });
+
+test('Ukrainian delivery wording on a transliterated delivery page confirms delivery to Ukraine', async () => {
+  const pages = {
+    'https://tsevau.com/': '<a href="/p/oplata-i-dostavka">Оплата та доставка</a><a href="/blog">Блог</a>',
+    'https://tsevau.com/p/oplata-i-dostavka': '<h1>Оплата та доставка</h1><p>TSEVAU здійснює доставку поштовим сервісом «Нова пошта» по всій Україні.</p>'
+  };
+  const forSearch = createDeliveryVerifier({ readPage: async (url) => pages[url.href] ? homepage(url, pages[url.href]) : null });
+  const proof = await forSearch('UA', AbortSignal.timeout(1000))({ storeName: 'tsevau.com', url: 'https://tsevau.com/', retailerUrl: 'https://tsevau.com/' });
+  assert.deepEqual(proof, { status: 'confirmed', scope: 'retailer', sourceUrl: 'https://tsevau.com/p/oplata-i-dostavka',
+    quote: 'TSEVAU здійснює доставку поштовим сервісом «Нова пошта» по всій Україні.' });
+});
+
+test('carrier branches confirm delivery only for Ukrainian stores, and refusals or international terms do not', async () => {
+  const check = async (host, text) => {
+    const policy = `https://${host}/oplata-i-dostavka/`;
+    const forSearch = createDeliveryVerifier({ readPage: async (url) => url.href === `https://${host}/`
+      ? homepage(url, '<a href="/oplata-i-dostavka/">Доставка</a>') : url.href === policy ? homepage(url, `<p>${text}</p>`) : null });
+    return (await forSearch('UA', AbortSignal.timeout(1000))({ storeName: host, url: `https://${host}/`, retailerUrl: `https://${host}/` }))?.status ?? null;
+  };
+  assert.equal(await check('yuki.ua', 'Доставка у відділення або поштомат «Нова Пошта» від 1 до 3 днів.'), 'confirmed');
+  assert.equal(await check('shop-example.com', 'Доставка у відділення або поштомат «Нова Пошта» від 1 до 3 днів.'), null);
+  assert.equal(await check('shop-example.ua', 'Ми не здійснюємо доставку по Україні.'), null);
+  assert.equal(await check('shop-example.ua', 'Міжнародна доставка за межі України здійснюється Укрпоштою.'), null);
+});
+
+test('a storefront rendered in the browser finds its delivery page through the reader', async () => {
+  const policy = 'https://unionstreet.com.ua/oplata-i-dostavka/';
+  const forSearch = createDeliveryVerifier({
+    readPage: async (url) => url.href === policy ? homepage(url, '<p>Вартість доставки по Україні зі складу на склад — за тарифами перевізника.</p>')
+      : url.href === 'https://unionstreet.com.ua/' ? homepage(url, '') : null,
+    readPolicyText: async (url) => url.href === 'https://unionstreet.com.ua/'
+      ? '* [Каталог](https://unionstreet.com.ua/catalog/)\n* [Оплата і доставка](https://unionstreet.com.ua/oplata-i-dostavka/)' : null
+  });
+  const proof = await forSearch('UA', AbortSignal.timeout(1000))({ storeName: 'unionstreet.com.ua', url: 'https://www.google.com/search?q=x', googleShopping: true });
+  assert.equal(proof?.status, 'confirmed');
+  assert.equal(proof.sourceUrl, policy);
+});
+
+test('a Shopping offer that names only its store is checked on that store website', async () => {
+  const visits = [];
+  const pages = {
+    'https://stimma.com.ua/': null,
+    'https://stimma.ua/': ['<a href="/pro-nas/dostavka-ta-oplata/">Доставка та оплата</a>', 'Stimma — жіночий одяг'],
+    'https://stimma.ua/pro-nas/dostavka-ta-oplata/': ['<p>Безкоштовна доставка по Україні від 1 500 грн.</p>', 'Доставка'],
+    'https://natalibolgar.com/': ['<a href="/ua/delivery_payment/">Доставка</a>', 'Natali Bolgar'],
+    'https://natalibolgar.com/ua/delivery_payment/': ['<p>Відправляємо «Новою поштою» по всій Україні.</p>', 'Доставка']
+  };
+  const forSearch = createDeliveryVerifier({ readPage: async (url) => {
+    visits.push(url.href);
+    return pages[url.href] ? homepage(url, ...pages[url.href]) : null;
+  } });
+  const verify = forSearch('UA', AbortSignal.timeout(1000));
+  const shopping = (storeName, extra) => ({ storeName, url: 'https://www.google.com/search?q=x', googleShopping: true, ...extra });
+  assert.equal((await verify(shopping('Stimma')))?.sourceUrl, 'https://stimma.ua/pro-nas/dostavka-ta-oplata/');
+  assert.equal((await verify(shopping('Natali Bolgar', { storeWebsite: 'https://natalibolgar.com' })))?.sourceUrl,
+    'https://natalibolgar.com/ua/delivery_payment/');
+  // A guessed website counts only when its own title names the store.
+  assert.equal(await verify(shopping('Feolla')), null);
+});
+
+test('delivery checks reuse a store website found on another card of the same search', async () => {
+  const seen = [];
+  const jobs = createDeliveryJobs({ forSearch: () => async (listing) => { seen.push(listing); return null; } });
+  jobs.start({ mode: 'live', country: 'UA', discovery: [
+    { id: 'a', title: 'Сукня', storeName: 'natalibolgar.com', url: 'https://natalibolgar.com/ua/p/1' },
+    { id: 'b', title: 'Сукня', storeName: 'Natali Bolgar', url: 'https://www.google.com/search?q=x', googleShopping: true }
+  ], unconfirmed: [], similar: [] });
+  for (let attempt = 0; attempt < 50 && seen.length < 2; attempt++) await delay(10);
+  assert.equal(seen.find(({ id }) => id === 'b')?.storeWebsite, 'https://natalibolgar.com');
+});
+
+test('Polish domestic delivery wording and carriers confirm delivery to Poland on Polish storefronts only', async () => {
+  const check = async (origin, path, text) => {
+    const policy = origin + path;
+    const forSearch = createDeliveryVerifier({ readPage: async (url) => url.href === origin + '/'
+      ? homepage(url, `<a href="${path}">Dostawa</a>`) : url.href === policy ? homepage(url, `<p>${text}</p>`) : null });
+    const proof = await forSearch('PL', AbortSignal.timeout(1000))({ storeName: 'Shop', url: origin + '/', retailerUrl: origin + '/' });
+    return proof && [proof.status, proof.quote];
+  };
+  assert.deepEqual(await check('https://lou.pl', '/pl/terms/wysylka-14.html', 'DARMOWA DOSTAWA ZAMÓWIEŃ NA TERENIE POLSKI'),
+    ['confirmed', 'DARMOWA DOSTAWA ZAMÓWIEŃ NA TERENIE POLSKI']);
+  assert.deepEqual(await check('https://www.topsecret.pl', '/a/koszty-wysylki', 'Możesz wybrać Paczkomaty InPost lub kuriera DPD.'),
+    ['confirmed', 'Możesz wybrać Paczkomaty InPost lub kuriera DPD.']);
+  // The national market path marks an international domain as the Polish storefront.
+  assert.equal((await check('https://www.mohito.com', '/pl/pl/help-sposoby-dostawy', 'Paczki wysyłamy za pośrednictwem kuriera firmy InPost oraz DPD.'))?.[0], 'confirmed');
+  assert.equal(await check('https://shop-example.com', '/dostawa', 'Paczki wysyłamy za pośrednictwem kuriera firmy InPost oraz DPD.'), null);
+  assert.equal(await check('https://shop-example.pl', '/dostawa', 'Zamówienia poza Polskę wysyłamy kurierem DPD.'), null);
+  assert.equal(await check('https://shop-example.pl', '/dostawa', 'Nie wysyłamy zamówień na terenie Polski.'), null);
+});
+
+test('a model quote that only names the destination, such as a country menu entry, is not delivery evidence', async () => {
+  const policy = 'https://www.example-shop.pl/dostawa';
+  let quote = 'Polska (Poland)';
+  const forSearch = createDeliveryVerifier({
+    useGemini: true,
+    readPage: async (url) => url.href === policy ? page(url, '<p>Wybierz kraj: ' + quote + '</p><p>Wysyłka kurierem.</p>') : null,
+    ask: async () => ({ status: 'confirmed', quote }),
+    search: async () => policy
+  });
+  const listing = { storeName: 'Example Shop', retailerId: 'example-shop.pl', url: 'https://www.google.com/search' };
+  assert.equal(await forSearch('PL', AbortSignal.timeout(1000))(listing), null);
+  quote = 'Realizujemy wysyłkę kurierem do klientów w Polska';
+  assert.equal((await forSearch('PL', AbortSignal.timeout(1000))(listing))?.status, 'confirmed');
+});
+
+test('returns, complaints and product offers are not domestic delivery evidence', async () => {
+  const check = async (path, text) => {
+    const policy = 'https://shop-example.pl' + path;
+    const forSearch = createDeliveryVerifier({ readPage: async (url) => url.href === 'https://shop-example.pl/'
+      ? homepage(url, `<a href="${path}">Dostawa</a>`) : url.href === policy ? homepage(url, `<p>${text}</p>`) : null });
+    return (await forSearch('PL', AbortSignal.timeout(1000))({ storeName: 'Shop', url: 'https://shop-example.pl/', retailerUrl: 'https://shop-example.pl/' }))?.status ?? null;
+  };
+  assert.equal(await check('/dostawa', 'Klient może odesłać wadliwy Towar kurierem InPost.'), null);
+  assert.equal(await check('/offer/laptop-tania-dostawa', 'Laptop edukacyjny - PACZKOMAT, POCZTA POLSKA.'), null);
+  assert.equal(await check('/dostawa', 'Wysyłamy kurierem InPost.'), 'confirmed');
+});
