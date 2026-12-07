@@ -2,18 +2,12 @@
 
 The [Blueprint](../render.yaml) creates two Free web services in Frankfurt using Node.js 24. `wherewear-web` runs Next.js and `wherewear-api` runs Express. The Blueprint connects them over the API's public HTTPS URL, sets the site's HTTPS origin, and shares a generated secret for wardrobe photo review. Render assigns both ports and both `onrender.com` URLs.
 
-## 1. Connect the private repository
+## 1. Connect the repository
 
-1. Publish the deployment branch to GitHub if it is still local. For the initial deployment branch, run this from the repository root:
-
-   ```sh
-   git push -u origin codex/render-free-deploy
-   ```
-
-2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint**. Connect GitHub and grant the Render GitHub App access to the private `where-wear-app` repository. If the repo is missing from the list, check the app's repository access in GitHub.
-3. Select the repository and the `codex/render-free-deploy` branch. Use `render.yaml` as the Blueprint path.
-4. Confirm the plan shows exactly two **Free** web services, then click **Deploy Blueprint**. Keep both services pointed at the deployment branch until it is merged. Pushes to the linked branch can trigger new deploys.
-5. Wait for both services to show **Live**. Copy their actual `onrender.com` URLs from the service pages. Keep the site URL for sharing and the API URL for the health check.
+1. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint**. Connect GitHub and grant the Render GitHub App access to the `where-wear-app` repository.
+2. Select the repository and the branch you want to deploy. Use `render.yaml` as the Blueprint path.
+3. Confirm the plan shows two **Free** web services, then click **Deploy Blueprint**. Pushes to the linked branch can trigger new deploys.
+4. Wait for both services to show **Live**. Use the web service URL for sharing and the API service URL for the health check.
 
 The build commands run from the repository root so Express can import `packages/ai`. The Next.js build reads `WHERE_WEAR_API_ORIGIN`, so if you change that value later, choose **Save, rebuild, and deploy** on the web service. [Render Blueprints](https://render.com/docs/infrastructure-as-code) · [Render environment variables](https://render.com/docs/configure-environment-variables)
 
@@ -40,4 +34,4 @@ The Blueprint starts the API in live mode. The site can open and the health chec
 1. Open `<api-url>/healthz` and confirm it returns `{"status":"ok"}`.
 2. Open `<web-url>/api/stores?country=UA` and confirm it returns `{"mode":"live","stores":[]}`. This verifies the Next.js rewrite reaches Express. An empty store list is expected in this mode.
 3. Open `<web-url>/search` and run a text search with the Serper key configured. If you added Gemini, open **Shop the Look** and try an outfit photo.
-4. If you connected Supabase, sign in and save a favorite. Reload the page to check it persists. With the Gemini key configured, upload a wardrobe photo and check the suggestions. On Render, the API uses Gemini for photo analysis to fit the Free plan's 512 MB of RAM. If suggestions are unavailable, enter the wardrobe item details manually. [Render compute plans](https://render.com/docs/compute-plans)
+4. If you connected Supabase, sign in and save a favorite. Reload the page to check it persists. With the Gemini key configured, upload a wardrobe photo and check the suggestions. On Render, the API uses Gemini for photo analysis to fit the Free plan's memory limit. If suggestions are unavailable, enter the wardrobe item details manually. [Render compute plans](https://render.com/docs/compute-plans)

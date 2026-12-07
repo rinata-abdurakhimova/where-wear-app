@@ -69,7 +69,7 @@ For the synthetic demo, run `npm run dev` from `apps/api` and `npm run dev -- --
 
 ## Integration
 
-The web app handles `/api/account/*` and forwards search API requests to `http://127.0.0.1:3000`. If you change the API's `PORT`, set `WHERE_WEAR_API_ORIGIN` in the web app's environment to the matching origin before starting development or building for production. Browser requests use the [shared contract](../../docs/contracts.md) for store lookup, multipart interpretation, and JSON search. The demo catalog page provides working links for the synthetic listings and their evidence.
+The web app handles `/api/account/*` and forwards search API requests to `http://127.0.0.1:3000`. If you change the API's `PORT`, set `WHERE_WEAR_API_ORIGIN` in the web app's environment to the matching origin before starting development or building for production. See the [Search API documentation](../api/README.md) for store lookup, interpretation, and search requests. The demo catalog page provides working links for the synthetic listings and their evidence.
 
 ## Product photograph
 

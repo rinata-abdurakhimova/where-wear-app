@@ -1,6 +1,6 @@
 # WhereWear AI interpreter
 
-This server-side Node.js 22.12+ module turns a sweater request and an optional reference photo into `{ requirements, preferences, warnings }`. Gemini accepts English and Ukrainian text. The local fixture provider recognizes a fixed set of examples. See the [shared contract](../../docs/contracts.md#interpret-text-and-photo).
+This server-side Node.js 22.12+ module turns a clothing request and an optional reference photo into `{ requirements, preferences, warnings }`. The local fixture provider recognizes a fixed set of examples. For the current multilingual catalog flow, see the [Search API documentation](../../apps/api/README.md#live-retailer-search).
 
 ## Install, test, and run the fixture demo
 
