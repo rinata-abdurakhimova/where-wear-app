@@ -3,14 +3,16 @@
 import { useInterface } from '../../lib/interface-provider';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import CurrencyOptions from '../../app/CurrencyOptions';
 import { accountCurrency } from '../../lib/account-fields';
 import { useAccount } from '../../lib/account-provider';
+import { loadComparisonRates } from '../../lib/comparison-currency';
 import { formatPrice } from '../../lib/format';
 import FrogOriginTooltip from '../../app/FrogOriginTooltip';
 import { usePurchases } from '../purchases/PurchasesProvider';
 import { localPurchaseDay } from '../purchases/purchases';
-import { budgetSummary, readAmount } from './budget';
+import { budgetSummary, convertBudget, readAmount } from './budget';
 import MonthlyFrogArt from './MonthlyFrogArt';
 import styles from './MonthlyBudget.module.scss';
 
@@ -42,6 +44,8 @@ export function MonthlyBudgetProvider({ children }) {
   const account = useAccount();
   const { browserLocale } = useInterface();
   const { items } = usePurchases();
+  const pathname = usePathname();
+  const [catalogCurrency, setCatalogCurrency] = useState(null);
   const month = useSyncExternalStore(subscribeToMonth, currentMonth, serverMonth);
   const owner = account?.user?.id;
   const defaultCurrency = accountCurrency(account?.profile, browserLocale);
@@ -88,15 +92,26 @@ export function MonthlyBudgetProvider({ children }) {
 
   const budget = budgetSummary(data?.settings, items, month);
   return (
-    <Context.Provider value={{ data, error, refresh, defaultCurrency, saveLimit }}>
+    <Context.Provider value={{ data, error, refresh, defaultCurrency, saveLimit, setCatalogCurrency }}>
       {children}
-      {budget && <MonthlyFrogCorner key={`${owner}:${month}:${budget.currency}`} budget={budget} />}
+      {budget && <MonthlyFrogCorner key={`${owner}:${month}:${budget.currency}`} budget={budget}
+        catalogCurrency={pathname === '/search' ? catalogCurrency : null} />}
     </Context.Provider>
   );
 }
 
 function useMonthlyBudget() {
   return useContext(Context);
+}
+
+export function useCatalogBudgetCurrency(currency) {
+  const setCatalogCurrency = useMonthlyBudget()?.setCatalogCurrency;
+
+  useEffect(() => {
+    if (!setCatalogCurrency) return;
+    setCatalogCurrency(currency);
+    return () => setCatalogCurrency(null);
+  }, [currency, setCatalogCurrency]);
 }
 
 export function MonthlyBudgetSettings() {
@@ -151,15 +166,31 @@ function LimitForm({ settings, defaultCurrency }) {
   );
 }
 
-function MonthlyFrogCorner({ budget }) {
+function MonthlyFrogCorner({ budget, catalogCurrency }) {
   const { locale, t } = useInterface();
   const dialog = useRef(null);
-  const { currency, limitMinor, spent, remaining, tone } = budget;
+  const { tone } = budget;
+  const targetCurrency = catalogCurrency !== budget.currency ? catalogCurrency : null;
+  const [rateResult, setRateResult] = useState(null);
+  const currentResult = targetCurrency && rateResult?.currency === targetCurrency ? rateResult : null;
+  const converted = currentResult && convertBudget(budget, targetCurrency, currentResult.rates);
+  const { currency, limitMinor, spent, remaining } = converted ?? budget;
+  const formatAmount = (amount) => `${converted ? '≈ ' : ''}${formatPrice(amount, currency, locale)}`;
   const previousTone = useRef(tone);
   const [animation, setAnimation] = useState(0);
   const playing = tone === 'limit' && animation > 0;
-  const label = t(remaining < 0 ? '{amount} over budget' : '{amount} left',
-    { amount: formatPrice(Math.abs(remaining), currency, locale) });
+  const overBudget = budget.remaining < 0;
+  const label = t(overBudget ? '{amount} over budget' : '{amount} left', { amount: formatAmount(Math.abs(remaining)) });
+
+  useEffect(() => {
+    if (!targetCurrency) return;
+    let active = true;
+    loadComparisonRates(targetCurrency).then(
+      (rates) => { if (active) setRateResult({ currency: targetCurrency, rates }); },
+      () => { if (active) setRateResult({ currency: targetCurrency, rates: null }); },
+    );
+    return () => { active = false; };
+  }, [targetCurrency]);
 
   useEffect(() => {
     if (tone === 'limit' && previousTone.current !== 'limit') setAnimation((count) => count + 1);
@@ -193,10 +224,13 @@ function MonthlyFrogCorner({ budget }) {
         </div>
         <div className={styles.budgetDetails}>
           <dl className={styles.totals}>
-            <div><dt>{t('Monthly limit')}</dt><dd>{formatPrice(limitMinor, currency, locale)}</dd></div>
-            <div><dt>{t('Spent')}</dt><dd>{formatPrice(spent, currency, locale)}</dd></div>
-            <div><dt>{remaining < 0 ? t('Over budget') : t('Remaining')}</dt><dd>{formatPrice(Math.abs(remaining), currency, locale)}</dd></div>
+            <div><dt>{t('Monthly limit')}</dt><dd>{formatAmount(limitMinor)}</dd></div>
+            <div><dt>{t('Spent')}</dt><dd>{formatAmount(spent)}</dd></div>
+            <div><dt>{t(overBudget ? 'Over budget' : 'Remaining')}</dt><dd>{formatAmount(Math.abs(remaining))}</dd></div>
           </dl>
+          {targetCurrency && !converted && <p role="status">
+            {t(currentResult ? 'Could not load exchange rates.' : 'Getting exchange rates…')}
+          </p>}
           <Link href="/account#my-purchases" onClick={() => dialog.current.close()}>{t('My Purchases')}</Link>
         </div>
       </dialog>

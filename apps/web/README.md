@@ -32,6 +32,8 @@ On loopback, the web app and Express API share an automatically generated wardro
 
 The frog uses the [mascot image](public/frog-mascot.webp) and [tooltip copy](app/FrogOriginTooltip.jsx). The tooltip explains the Ukrainian expression behind the mascot in the visitor’s interface language.
 
+In **Search catalog**, the frog shows an approximate conversion into the active search currency when the exchange rate is available. Removing the frog also requires removing the `useCatalogBudgetCurrency` call from [`SearchWorkspace.jsx`](app/SearchWorkspace.jsx).
+
 **My Purchases** saves a copy of the product card with each new entry. Apply the [purchase product cards migration](../../supabase/migrations/20261204010000_purchase_product_snapshots.sql) after the monthly frog migration. Earlier entries link to a Google Shopping search by title. When you find the original product in WhereWear, **Save product card** attaches its details to the existing entry.
 
 ## Try live retailer search
