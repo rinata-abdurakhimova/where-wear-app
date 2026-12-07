@@ -30,3 +30,13 @@ export function budgetSummary(settings, purchases, month) {
   const tone = remaining <= 0 ? 'limit' : remaining <= limitMinor / 5 ? 'near' : 'comfortable';
   return { currency, limitMinor, spent, remaining, tone };
 }
+
+export function convertBudget(budget, currency, rates) {
+  // Each quote specifies how much of the original currency equals one unit of the display currency.
+  const rate = rates?.get(budget.currency);
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+  const limitMinor = Math.round(budget.limitMinor / rate);
+  const spent = Math.round(budget.spent / rate);
+  if (!Number.isSafeInteger(limitMinor) || !Number.isSafeInteger(spent)) return null;
+  return { ...budget, currency, limitMinor, spent, remaining: limitMinor - spent };
+}

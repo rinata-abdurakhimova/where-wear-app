@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { currencyForCountry, isShoppingCurrency, shoppingCurrencies } from '../../../packages/geo/currencies';
 import { personalizeResults, wardrobeSearchColor } from '../../../packages/ai/src/wardrobe';
+import { useCatalogBudgetCurrency } from '../features/monthly-frog/MonthlyBudget';
 import { accountCurrency, countryCode, countryName, defaultProfile, departments, nearbyUrl, profileBudget, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
@@ -138,6 +139,7 @@ function SearchForm({ account }) {
   const live = mode === 'live';
   const exampleQuery = t('Find a red, relaxed-fit sweater in M, 100% cotton, up to 2,500 UAH.');
   const supported = (live && validCurrency) || (mode === 'demo' && country === 'UA' && currency === 'UAH');
+  useCatalogBudgetCurrency(supported ? currency : null);
   const canReview = supported && Boolean(country) && stores !== null && Boolean(query.trim() || photo) && !operation;
   const demoDestinationUnavailable = mode === 'demo' && Boolean(country) && country !== 'UA';
   const canPersonalize = Boolean(account.user && (profile.styles.length || profile.colors.length || account.wardrobe.length));

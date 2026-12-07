@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { budgetSummary } from '../features/monthly-frog/budget.js';
+import { budgetSummary, convertBudget } from '../features/monthly-frog/budget.js';
 
 const settings = { currency: 'UAH', limitMinor: 500000 };
 const month = '2026-12';
@@ -27,4 +27,15 @@ test('the frog counts its current month and currency and flags the budget limit'
   assert.equal(budgetSummary(settings, purchases, '2027-01').tone, 'comfortable');
   assert.equal(budgetSummary(settings, [...purchases, { ...currentPurchase, amountMinor: 10000 }], month).remaining, -10000);
   assert.equal(budgetSummary(settings, undefined, month), null);
+});
+
+test('converts the displayed limit, spending and balance using the catalog currency', () => {
+  const budget = budgetSummary(settings, [{ currency: 'UAH', amountMinor: 525000, purchasedOn: '2026-12-04' }], month);
+  const rates = new Map([['UAH', 50]]);
+  assert.deepEqual(convertBudget(budget, 'EUR', rates), {
+    currency: 'EUR', limitMinor: 10000, spent: 10500, remaining: -500, tone: 'limit',
+  });
+  assert.equal(convertBudget(budget, 'EUR', new Map()), null);
+  assert.equal(budget.currency, 'UAH');
+  assert.equal(budget.remaining, -25000);
 });
