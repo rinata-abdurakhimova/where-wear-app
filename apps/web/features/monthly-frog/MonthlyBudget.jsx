@@ -43,7 +43,7 @@ async function request(owner, method = 'GET', body) {
 export function MonthlyBudgetProvider({ children }) {
   const account = useAccount();
   const { browserLocale } = useInterface();
-  const { items } = usePurchases();
+  const { items, error: purchaseError, refresh: refreshPurchases } = usePurchases();
   const pathname = usePathname();
   const [catalogCurrency, setCatalogCurrency] = useState(null);
   const month = useSyncExternalStore(subscribeToMonth, currentMonth, serverMonth);
@@ -94,9 +94,10 @@ export function MonthlyBudgetProvider({ children }) {
   return (
     <Context.Provider value={{ data, error, refresh, defaultCurrency, saveLimit, setCatalogCurrency }}>
       {children}
-      {settings?.limitMinor != null && items && month &&
+      {settings?.limitMinor != null && month &&
         <MonthlyFrogCorner key={`${owner}:${month}:${settings.currency}`}
-          settings={settings} purchases={items} month={month} catalogCurrency={pathname === '/search' ? catalogCurrency : null} />}
+          settings={settings} purchases={items} purchaseError={purchaseError} refreshPurchases={refreshPurchases}
+          month={month} catalogCurrency={pathname === '/search' ? catalogCurrency : null} />}
     </Context.Provider>
   );
 }
@@ -153,49 +154,68 @@ function LimitForm({ settings, defaultCurrency }) {
 
   return (
     <form onSubmit={save} className={styles.limitForm}>
-      <div className={styles.fields} key={`${currency}:${settings?.limitMinor ?? ''}`}>
+      <fieldset className={styles.fields} disabled={busy} key={`${currency}:${settings?.limitMinor ?? ''}`}>
         <label>{t('Monthly limit')}<input name="limit" inputMode="decimal" maxLength={13} placeholder={t('No limit')}
           defaultValue={settings?.limitMinor == null ? '' : String(settings.limitMinor / 100)} /></label>
         <label>{t('Currency')}<select name="currency" defaultValue={currency}>
           <CurrencyOptions />
         </select></label>
-      </div>
+      </fieldset>
       <button type="submit" className={styles.button} disabled={busy}>{t('Save monthly budget')}</button>
       {status && <p role={status.error ? 'alert' : 'status'}>{t(status.message)}</p>}
     </form>
   );
 }
 
-function MonthlyFrogCorner({ settings, purchases, month, catalogCurrency }) {
+function MonthlyFrogCorner({ settings, purchases, purchaseError, refreshPurchases, month, catalogCurrency }) {
   const { locale, t } = useInterface();
   const dialog = useRef(null);
-  const [rates, setRates] = useState();
-  const [retry, setRetry] = useState(0);
+  const rateRevision = useRef(0);
+  const [{ rates, loadingRates }, setRateState] = useState({ rates: undefined, loadingRates: true });
   const targetCurrency = catalogCurrency !== settings.currency ? catalogCurrency : null;
-  const budget = budgetSummary(settings, purchases, month, rates, targetCurrency);
-  const needsRates = Boolean(targetCurrency || !budget);
+  const purchasesReady = Boolean(purchases) && !purchaseError;
+  const budget = purchasesReady ? budgetSummary(settings, purchases, month, rates, targetCurrency) : null;
+  const needsRates = purchasesReady && Boolean(targetCurrency || !budget || budget.approximate);
   const showRateStatus = !budget || (targetCurrency && budget.currency !== targetCurrency);
-  const rateStatus = t(rates === undefined ? 'Getting exchange rates…' : 'Could not load exchange rates.');
+  const status = !purchasesReady ? t(purchaseError || 'Loading your purchases…')
+    : showRateStatus && t(loadingRates ? 'Getting exchange rates…' : 'Could not load exchange rates.');
   const tone = budget?.tone ?? 'pending';
   const formatAmount = (amount) =>
-    `${budget.currency === settings.currency ? '' : '≈ '}${formatPrice(amount, budget.currency, locale)}`;
+    `${budget.approximate ? '≈ ' : ''}${formatPrice(amount, budget.currency, locale)}`;
   const previousTone = useRef(budget?.tone);
   const [showPuff, setShowPuff] = useState(false);
   const playing = tone === 'limit' && showPuff;
-  const overBudget = budget?.remaining < 0;
+  const overBudget = budget?.balanceSign < 0;
+  const balanceAmount = budget && (budget.remaining === 0 && budget.balanceSign !== 0
+    ? `< ${formatPrice(1, budget.currency, locale)}`
+    : formatAmount(Math.abs(budget.remaining)));
   const label = budget
-    ? t(overBudget ? '{amount} over budget' : '{amount} left', { amount: formatAmount(Math.abs(budget.remaining)) })
-    : rateStatus;
+    ? t(overBudget ? '{amount} over budget' : '{amount} left', { amount: balanceAmount })
+    : status;
+
+  const refreshRates = useCallback(async (refresh = false) => {
+    const attempt = ++rateRevision.current;
+    setRateState((current) => ({ ...current, loadingRates: true }));
+    try {
+      const result = await loadComparisonRates(settings.currency, { refresh });
+      if (rateRevision.current === attempt) setRateState({ rates: result, loadingRates: false });
+    } catch {
+      if (rateRevision.current === attempt) setRateState((current) => ({ ...current, loadingRates: false }));
+    }
+  }, [settings.currency]);
 
   useEffect(() => {
     if (!needsRates) return;
-    let active = true;
-    loadComparisonRates(settings.currency, { refresh: retry > 0 }).then(
-      (result) => { if (active) setRates(result); },
-      () => { if (active) setRates(null); },
-    );
-    return () => { active = false; };
-  }, [needsRates, settings.currency, retry]);
+    const reload = () => { void refreshRates(); };
+    reload();
+    window.addEventListener('focus', reload);
+    window.addEventListener('online', reload);
+    return () => {
+      rateRevision.current += 1;
+      window.removeEventListener('focus', reload);
+      window.removeEventListener('online', reload);
+    };
+  }, [needsRates, refreshRates]);
 
   useEffect(() => {
     if (tone !== 'limit') setShowPuff(false);
@@ -233,14 +253,13 @@ function MonthlyFrogCorner({ settings, purchases, month, catalogCurrency }) {
           {budget && <dl className={styles.totals} data-tone={tone}>
             <div><dt>{t('Monthly limit')}</dt><dd>{formatAmount(budget.limitMinor)}</dd></div>
             <div><dt>{t('Spent')}</dt><dd>{formatAmount(budget.spent)}</dd></div>
-            <div><dt>{t(overBudget ? 'Over budget' : 'Remaining')}</dt><dd>{formatAmount(Math.abs(budget.remaining))}</dd></div>
+            <div><dt>{t(overBudget ? 'Over budget' : 'Remaining')}</dt><dd>{balanceAmount}</dd></div>
           </dl>}
-          {showRateStatus && <div className={styles.rateStatus}>
-            <p role="status">{rateStatus}</p>
-            {rates !== undefined && <button className={styles.button} type="button" onClick={() => {
-              setRates(undefined);
-              setRetry((attempt) => attempt + 1);
-            }}>{t('Retry exchange rates')}</button>}
+          {status && <div className={styles.rateStatus}>
+            <p role="status">{status}</p>
+            {purchaseError && <button className={styles.button} type="button" onClick={refreshPurchases}>{t('Retry')}</button>}
+            {purchasesReady && !loadingRates && <button className={styles.button} type="button"
+              onClick={() => void refreshRates(true)}>{t('Retry exchange rates')}</button>}
           </div>}
           <Link href="/account#my-purchases" onClick={() => dialog.current.close()}>{t('My Purchases')}</Link>
         </div>

@@ -16,6 +16,7 @@
 }
 
 .fields, .dialogHeading { display: flex; flex-wrap: wrap; align-items: center; gap: t.$space-2; }
+.fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 
 .fields label {
   display: grid;
