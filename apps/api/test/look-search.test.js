@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createLookSearch, lookSearchInput, rankByTraits } from '../src/look-search.js';
+import { createLookSearch, excludeWinterOuterwear, lookSearchInput, rankByTraits } from '../src/look-search.js';
 import { searchLiveRetailers } from '../src/live-search.js';
 import { indexedGarmentMatches } from '../src/listing-relevance.js';
 import { pieceTerms } from '../../../packages/ai/src/garment-terms.js';
@@ -170,4 +170,20 @@ test('accessory traits match other word forms but not the item name alone', () =
   const traits = [{ trait: 'pearl', group: 'pearl', terms: ['перлина', 'перлові сережки'] }, { trait: 'small hoop', group: 'small hoop', terms: ['маленькі кільця'] }];
   const ranked = rankByTraits([{ title: 'Сережки жіночі' }, { title: 'Сережки-кільця з перлами' }], traits, [], 'accessory', [earrings]);
   assert.deepEqual(ranked.map(({ styleScore }) => styleScore), [4, 0]);
+});
+
+test('a jacket search never returns puffers, parkas or coats', () => {
+  const titles = [
+    'Куртка жіноча шкіряна оверсайз на блискавці коричнева', 'Матовий оверсайз пуховик коричневий',
+    'Жіноча Демісезонна Коричнева Куртка Дутік на Блискавці', 'Куртка жіноча пуффер оверсайз',
+    'Kurtka zimowa damska brązowa', 'Brown parka with hood', 'Шкіряне пальто коричневе', 'Wool coat',
+    'Coated denim jacket', 'Утеплена куртка', 'Кожаная куртка бомбер'
+  ];
+  const listings = titles.map((title) => ({ title }));
+  const jacket = { name: 'Jacket', categories: ['jacket'], cuts: ['oversized'], patterns: ['solid'], details: ['leather', 'zipper'] };
+  assert.deepEqual(excludeWinterOuterwear(listings, jacket).map(({ title }) => title), [
+    'Куртка жіноча шкіряна оверсайз на блискавці коричнева', 'Coated denim jacket', 'Кожаная куртка бомбер'
+  ]);
+  assert.equal(excludeWinterOuterwear(listings, { ...jacket, details: ['puffer', 'hood'] }).length, titles.length);
+  assert.equal(excludeWinterOuterwear(listings, { ...jacket, categories: ['coat'] }).length, titles.length);
 });

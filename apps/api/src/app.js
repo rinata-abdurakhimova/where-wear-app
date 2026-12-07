@@ -198,7 +198,8 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
       try {
         const result = await searchLook(input);
         return response.json(deliveryJobs ? deliveryJobs.start(result) : result);
-      } catch {
+      } catch (error) {
+        console.warn('Look piece search failed:', error.name === 'InterpretationUnavailableError' ? error.message : `${error.name}: ${error.message}`);
         return response.status(503).json({ error: {
           code: 'LIVE_SEARCH_UNAVAILABLE', message: 'Live retailer search is unavailable. Try again shortly.'
         } });

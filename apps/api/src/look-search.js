@@ -94,6 +94,21 @@ export function rankByTraits(listings, traits, avoid = [], kind = null, pieceWor
   }).sort((a, b) => a.contrary - b.contrary || b.score - a.score).map(({ listing }) => listing);
 }
 
+// Word starts that name warm or long outerwear in Ukrainian, Russian, Polish and English.
+const winterOuterwear = new RegExp('(?<!\\p{L})(?:' + [
+  'пухов', 'пуфер', 'пуффер', 'дут[иі]к', 'зимн', 'зимов', 'утепл', 'парк[аиуі]?(?!\\p{L})', 'шуб', 'пальт', 'дублянк', 'кожух',
+  'puchow', 'zimow', 'ociepl', 'płaszcz', 'plaszcz', 'kożuch', 'kozuch', 'futr',
+  'puffer', 'padded', 'down jacket', 'parka', 'winter', 'coat(?!ed)', 'overcoat', 'shearling', 'fur coat'
+].join('|') + ')', 'iu');
+
+/** A jacket is never a winter coat: drops puffers, parkas, coats and other warm outerwear unless the piece itself is described as one. */
+export function excludeWinterOuterwear(listings, piece) {
+  if (!piece.categories.includes('jacket') || piece.categories.includes('coat')) return listings;
+  const described = [piece.name, ...piece.cuts, ...piece.patterns, ...piece.details].join(' ');
+  if (winterOuterwear.test(described)) return listings;
+  return listings.filter((listing) => !winterOuterwear.test(listing.title ?? ''));
+}
+
 export function createPieceDescription(localize = localizePiece) {
   // Reuse the same wording when a section loads more cards, so its search stays stable and cached.
   const wording = localize && createSearchSnapshots((request) => localize(request), {
@@ -127,7 +142,7 @@ export function createLookSearch(searchLive, { localize = localizePiece } = {}) 
     const counted = kind ? traits.filter(({ trait }) => trait !== 'solid') : traits;
     const pieceWords = pieceTerms.filter(({ en }) => input.piece.categories.includes(en)).map(({ pattern }) => pattern);
     const groups = Object.fromEntries(['discovery', 'unconfirmed', 'similar'].map((key) =>
-      [key, rankByTraits(result[key] ?? [], counted, avoid, kind, pieceWords)]));
+      [key, rankByTraits(excludeWinterOuterwear(result[key] ?? [], input.piece), counted, avoid, kind, pieceWords)]));
     // With enough accessories that show the described details, leave out the ones that show none.
     if (kind === 'accessory' && Object.values(groups).flat().filter(({ styleMatch }) => styleMatch).length >= 6) {
       for (const key of Object.keys(groups)) groups[key] = groups[key].filter(({ styleMatch }) => styleMatch);
