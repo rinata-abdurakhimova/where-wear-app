@@ -30,7 +30,9 @@ export function createCatalogSearch(searchLive, { localize } = {}) {
     if (!piece) return searchLive(search);
 
     const { queries, simpler, traits, avoid } = await describe({ piece, search });
-    const { query, requirements, country, refined } = search;
+    const { query, requirements, country, refined, preferredColor } = search;
+    const wardrobeColor = !refined && !requirements.color && preferredColor
+      ? pieceSearchText(piece.categories[0], country, { ...requirements, color: preferredColor }, [...piece.cuts, ...piece.patterns]) : null;
     const broadDenim = !refined && piece.categories[0] === 'jeans' && !requirements.color &&
       !requirements.alternatives?.length && !piece.cuts.length && !piece.patterns.length && !piece.details.length;
     const sparkleDenim = refined && piece.categories[0] === 'jeans' && requirements.features?.includes('sparkle');
@@ -50,8 +52,9 @@ export function createCatalogSearch(searchLive, { localize } = {}) {
     // Grouped alternatives keep their own search terms and filter combinations.
     const request = requirements.alternatives?.length ? search : {
       ...search, ...(foreignQuery && { searchText: queries[0] }),
-      alternateSearchTexts: [...new Set([...targetedDenim, ...sparkleQueries, ...(search.alternateSearchTexts ?? []), ...queries])]
-        .filter((value) => value.toLowerCase() !== query.toLowerCase()).slice(0, 4),
+      alternateSearchTexts: [...new Set([wardrobeColor, ...targetedDenim.map((text) => text.trim()), ...sparkleQueries,
+        ...(search.alternateSearchTexts ?? []), ...queries])]
+        .filter((value) => value && value.toLowerCase() !== query.toLowerCase()).slice(0, 4),
       fallbackSearchText: simpler || pieceSearchText(piece.categories[0], country, requirements,
         [...piece.cuts, ...piece.patterns.filter((pattern) => pattern !== 'solid')])
     };

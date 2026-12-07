@@ -4,7 +4,7 @@ import { useInterface } from '../lib/interface-provider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, ImagePlus, SlidersHorizontal, Store, X } from 'lucide-react';
 import { currencyForCountry, isShoppingCurrency, shoppingCurrencies } from '../../../packages/geo/currencies';
-import { personalizeResults } from '../../../packages/ai/src/wardrobe';
+import { personalizeResults, wardrobeSearchColor } from '../../../packages/ai/src/wardrobe';
 import { accountCurrency, countryCode, countryName, defaultProfile, departments, nearbyUrl, profileBudget, readBudget, splitList } from '../lib/account-fields';
 import { useAccount } from '../lib/account-provider';
 import {
@@ -363,6 +363,8 @@ function SearchForm({ account }) {
       if (!live) delete requirements.audience;
       if (photoGarment) requirements.garment = photoGarment;
       const preferred = [...new Set(searchPreferences.map((value) => value.toLowerCase()))];
+      const preferredColor = live && personalizing && canPersonalize && !requirements.color && !requirements.alternatives?.length
+        ? wardrobeSearchColor(searchQuery, requirements.garment, account.wardrobe) : undefined;
       if (live && !searchQuery && !preferred.length && !Object.keys(requirements).length) {
         throw new Error('Describe the garment, add a reference photo, or enter a search filter.');
       }
@@ -372,7 +374,8 @@ function SearchForm({ account }) {
         ...(live ? {
           query: reviewedCatalogQuery || searchQuery,
           queryReviewed: true,
-          favoriteWebsites: onlyFavoriteStores ? account.websites : []
+          favoriteWebsites: onlyFavoriteStores ? account.websites : [],
+          ...(preferredColor && { preferredColor })
         } : { storeIds })
       };
       setResponse(await searchMatches(live ? { ...payload, targetCount: searchTargetCount } : payload));
@@ -605,7 +608,10 @@ function SearchForm({ account }) {
 
             {account.user && <label className={styles.personalize}>
               <input type="checkbox" checked={personalizing && canPersonalize} disabled={!canPersonalize}
-                onChange={(event) => setPersonalizing(event.target.checked)} />
+                onChange={(event) => {
+                  setPersonalizing(event.target.checked);
+                  setPage(1);
+                }} />
               {t('Use my wardrobe and style preferences')}
             </label>}
             {error && <Feedback error>{t(error)}</Feedback>}

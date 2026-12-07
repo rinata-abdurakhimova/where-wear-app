@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { catalogPhotoHints, createCatalogSearch } from '../src/catalog-search-quality.js';
+import { searchLiveRetailers } from '../src/live-search.js';
+import { validateSearch } from '../src/validation.js';
 
 test('catalog and refinement reuse retail localization and rank listings by their stated cut', async () => {
   const requests = [];
@@ -52,6 +54,29 @@ test('broad jeans search queries multiple retailers and ranks common denim ahead
   }, { localize: null });
   const results = await find({ query: 'Jeans', preferences: [], country: 'UA', requirements });
   assert.deepEqual(results.unconfirmed.map(({ id }) => id), ['plain', 'pink', 'pattern']);
+});
+
+test('a wardrobe color helps find and retain jeans without becoming a required color', async () => {
+  const calls = [];
+  const black = { title: 'Чорні джинси', url: 'https://answear.ua/p/black-jeans', retailerId: 'answear.ua' };
+  const blue = Array.from({ length: 42 }, (_, index) => ({
+    title: 'Сині джинси', url: `https://answear.ua/p/blue-jeans-${index}`, retailerId: 'answear.ua', indexedStock: true,
+    pageDetails: { delivery: { status: 'confirmed' } }
+  }));
+  const find = createCatalogSearch((request) => searchLiveRetailers(request, {
+    searchPublicWeb: async ({ query, requirements, onlySelected }) => {
+      calls.push(query);
+      assert.equal(requirements.color, undefined);
+      assert.equal(onlySelected, true);
+      return { checked: true, products: query.includes('чорні') ? [black] : blue };
+    }
+  }), { localize: null });
+  const response = await find(validateSearch({ query: 'джинси', queryReviewed: true, country: 'UA', currency: 'UAH',
+    favoriteWebsites: ['https://answear.ua'], preferredColor: 'black' }, [], { live: true }));
+  assert.ok(calls.includes('чорні джинси'));
+  assert.equal(response.appliedRequirements.color, undefined);
+  assert.equal(response.discovery.length, 39);
+  assert.deepEqual(response.unconfirmed.map(({ url }) => url), [black.url]);
 });
 
 test('an English description searches Ukrainian shops in Ukrainian and keeps its own traits', async () => {
