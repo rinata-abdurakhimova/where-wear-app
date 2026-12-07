@@ -80,15 +80,53 @@ test('Google results yield usable product links without an imported feed', async
   assert.equal(calls[0].headers['X-API-KEY'], 'test-search-key');
   assert.equal(calls[0].redirect, 'error');
   assert.deepEqual(JSON.parse(calls[0].body), { q: request.query, gl: 'ua', hl: 'uk' });
-  assert.equal(JSON.parse(calls[1].body).q, request.query);
+  assert.equal(JSON.parse(calls[1].body).q, `${request.query} (site:answear.ua OR site:rozetka.com.ua)`);
+});
+
+test('favorite-only search finds indexed retailer products and Shopping offers by brand', async () => {
+  const house = 'https://www.housebrand.com/ua/uk/futbolka-191ag-00x';
+  const cropp = 'https://www.cropp.com/ua/uk/futbolka-341ml-99x';
+  const stradivarius = 'https://www.stradivarius.com/ua/futbolka-z-merezhyvom-l02655968';
+  const retailers = ['housebrand.com', 'stradivarius.com', 'cropp.com'].map((id) => ({
+    id, name: id, homepage: new URL(`https://${id}`)
+  }));
+  const search = createPublicSearch('test-search-key', {
+    fetchResults: async (endpoint, { body }) => {
+      const { q } = JSON.parse(body);
+      if (endpoint.endsWith('/shopping')) {
+        assert.doesNotMatch(q, /site:/);
+        return Response.json({ shopping: [
+          { title: 'Бавовняна футболка у смужку', source: 'Stradivarius', productId: '123', price: '699 грн' },
+          { title: 'Бавовняна футболка', source: 'House', productId: '124', price: '599 грн' },
+          { title: 'Бавовняна футболка', source: 'Reserved', productId: '125', price: '499 грн' }
+        ] });
+      }
+      if (!q.includes('site:')) return Response.json({ organic: [] });
+      assert.equal(q, 'жіноча бавовняна футболка (site:housebrand.com OR site:stradivarius.com OR site:cropp.com)');
+      return Response.json({ organic: [
+        { title: 'Біла футболка loose fit', link: house, snippet: '100% бавовна' },
+        { title: 'Футболка з написом', link: cropp, snippet: '100% бавовна' },
+        { title: 'Футболка з мереживом', link: stradivarius },
+        { title: 'Жіночі футболки', link: 'https://www.cropp.com/ua/uk/zhinkam/odiah/futbolky' },
+        { title: 'Бавовняна футболка', link: 'https://other-store.com/products/t-shirt' }
+      ] });
+    }
+  });
+  const result = await search({ query: 'жіноча бавовняна футболка', country: 'UA', retailers, onlySelected: true });
+  assert.equal(result.checked, true);
+  assert.deepEqual(result.products.map(({ retailerId, storeName }) => [retailerId, storeName]).sort(), [
+    ['cropp.com', 'Cropp'], ['housebrand.com', 'House'], ['housebrand.com', 'House'],
+    ['stradivarius.com', 'Stradivarius'], ['stradivarius.com', 'Stradivarius']
+  ]);
+  assert.deepEqual(result.products.filter(({ googleShopping }) => !googleShopping).map(({ url }) => url), [house, cropp, stradivarius]);
 });
 
 test('Shopping entries without retailer URLs have product search links on a free account', async () => {
   const searchPublicWeb = createPublicSearch('test-search-key', {
     fetchResults: async (url, options) => {
       const { q } = JSON.parse(options.body);
-      assert.doesNotMatch(q, /site:/);
       if (!url.endsWith('/shopping')) return Response.json({ organic: [] });
+      assert.doesNotMatch(q, /site:/);
       assert.equal(q, `${request.query} Answear`);
       return Response.json({ shopping: [
         { title: 'Чорні джинси зі стразами', source: 'Answear', productId: '12345', price: '1 899 грн', availability: 'InStock' },
@@ -140,7 +178,8 @@ test('an empty search for black jeans retries by store and still applies size an
   });
 
   const response = await searchLiveRetailers({ ...request, query, requirements: {} }, { searchPublicWeb });
-  assert.deepEqual(calls, [query, query, 'чорні джинси (Answear OR Rozetka)', 'чорні джинси (Answear OR Rozetka)']);
+  assert.deepEqual(calls, [query, `${query} (site:answear.ua OR site:rozetka.com.ua)`,
+    'чорні джинси (Answear OR Rozetka)', 'чорні джинси (site:answear.ua OR site:rozetka.com.ua)']);
   assert.deepEqual(response.appliedRequirements, { size: 'M', color: 'black', maxPriceMinor: 200000 });
   assert.deepEqual(response.unconfirmed.map(({ url }) => url), ['https://answear.ua/p/m', 'https://rozetka.com.ua/ua/123/p123/']);
   assert.ok(response.unconfirmed[1].unconfirmedFields.includes('size'));
@@ -260,7 +299,7 @@ test('a retailer detail lookup confirms stock and preserves the Shopping link wh
   });
   const response = await searchLiveRetailers({ ...request, query: 'straight jeans', queryReviewed: true,
     requirements: {}, favoriteWebsites: ['https://answear.ua'] }, { searchPublicWeb });
-  assert.deepEqual(calls, ['straight jeans Answear', 'straight jeans Answear', 'straight jeans Answear розмір ціна', 'Straight jeans Answear']);
+  assert.deepEqual(calls, ['straight jeans Answear', 'straight jeans site:answear.ua', 'straight jeans Answear розмір ціна', 'Straight jeans Answear']);
   assert.equal(response.unconfirmed.length, 1);
   const [listing] = response.unconfirmed;
   assert.equal(new URL(listing.url).searchParams.get('prds'), 'catalogid:123');

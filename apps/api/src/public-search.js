@@ -10,8 +10,15 @@ import { catalogColor } from './interpret-catalog.js';
 const marketLanguage = (country) => new Intl.Locale('und-' + country).maximize().language;
 const detailTerms = { UA: 'розмір ціна', DE: 'Größe Preis', PL: 'rozmiar cena' };
 const genericProductPath = /\/(?:products?|product-page|items?|p|goods|offers?)\/[^/]+/i;
+const lppProductPath = /\/[^/]+-[a-z0-9]{5}-[a-z0-9]{3}\/?$/i;
+const indexedRetailers = new Map([
+  ['housebrand.com', { name: 'House', productPath: lppProductPath }],
+  ['cropp.com', { name: 'Cropp', productPath: lppProductPath }],
+  ['stradivarius.com', { name: 'Stradivarius', productPath: /\/[^/]+-l\d{8}(?:\.html)?\/?$/i }]
+]);
 const nonRetailers = new Set(['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'pinterest.com', 'x.com']);
 const merchantKey = (name) => productTitleKey(name).replace(/\s+/g, '');
+const retailerName = (id) => catalogRetailers.get(id)?.name ?? indexedRetailers.get(id)?.name;
 const sizeToken = /(?:^| )(?:x{0,3}s|m|x{0,4}l|\d?xl|\d{2,3}|\d{2} \d{2}|one size|(?:extra )?(?:small|large)|medium|розмір|size)(?= |$)/gu;
 
 /** Identifies one product across its size variants, which shops often list as separate offers. */
@@ -86,7 +93,8 @@ function indexedProducts(entries, { provider, country, allowedStores, merchantId
     if (url) {
       const path = catalogRetailers.get(retailerId)?.productPath;
       if (nonRetailers.has(retailerId) || (path && !path.test(url.pathname))) return [];
-      needsProductVerification = provider === 'organic' && !(path ?? genericProductPath).test(url.pathname);
+      const productPath = path ?? indexedRetailers.get(retailerId)?.productPath;
+      needsProductVerification = provider === 'organic' && !productPath?.test(url.pathname) && !genericProductPath.test(url.pathname);
       if (needsProductVerification && !verifyUnknownLinks) return [];
     } else {
       if (!shoppingUrl || !merchant) return [];
@@ -103,7 +111,7 @@ function indexedProducts(entries, { provider, country, allowedStores, merchantId
     }
     return [{
       retailerId, url: url.href, title, merchant, googleShopping, needsProductVerification,
-      storeName: catalogRetailers.get(retailerId)?.name ?? (merchant || url.hostname),
+      storeName: retailerName(retailerId) ?? (merchant || url.hostname),
       description: [...new Set([entry.snippet, entry.description].filter((value) => typeof value === 'string'))]
         .join(' · ').slice(0, 2_000),
       price: publishedPrice(entry.price, country),
@@ -187,21 +195,26 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
       for (const alias of [id, host, name]) merchantIds.set(merchantKey(alias), id);
       storesById.set(id, { id, name, homepage: new URL('https://' + host) });
     }
+    for (const [id, { name }] of indexedRetailers) merchantIds.set(merchantKey(name), id);
     for (const { id, name, homepage } of retailers) {
       for (const alias of [id, name, homepage.hostname]) merchantIds.set(merchantKey(alias), id);
       storesById.set(id, { id, name, homepage });
     }
     const description = query.slice(0, 500);
     const names = onlySelected && (retailers.length === 1 || targetSelected)
-      ? retailers.slice(0, 5).map(({ id, name }) => catalogRetailers.get(id)?.name ?? name) : [];
+      ? retailers.slice(0, 5).map(({ id, name }) => retailerName(id) ?? name) : [];
     const storeTerms = names.length > 1 ? '(' + names.join(' OR ') + ')' : names[0];
     const text = [description, storeTerms].filter(Boolean).join(' ');
+    const sites = allowedStores ? [...allowedStores].map((id) => 'site:' + id) : [];
+    const siteScope = sites.length > 1 ? `(${sites.join(' OR ')})` : sites[0];
+    const organicText = siteScope ? [description, siteScope].filter(Boolean).join(' ') : text;
     const { page = 1, providers = ['shopping', 'organic'] } = nextPage ?? {};
     const fiber = requirements.fabric?.fiber;
     const fiberTerm = fiber && localizedSearchFiber(fiber, country);
     const extraShopping = page === 1 && resolveProductLink && fiberTerm && !productTitleKey(text).includes(productTitleKey(fiberTerm))
       ? request('shopping', `${text} ${fiberTerm}`, country, { timeout: 4_000 }).catch(() => []) : null;
-    const outcomes = await Promise.allSettled(providers.map((provider) => request(provider, text, country, { page })));
+    const outcomes = await Promise.allSettled(providers.map((provider) =>
+      request(provider, provider === 'organic' ? organicText : text, country, { page })));
     const creditsExhausted = outcomes.some((outcome) =>
       outcome.status === 'rejected' && outcome.reason instanceof SearchCreditsExhausted);
     const listings = new Map();
@@ -252,7 +265,7 @@ export function createPublicSearch(apiKey, { fetchResults = fetch, readProductPa
     const directCount = [...listings.values()].filter((product) => !product.googleShopping && !product.needsProductVerification).length;
     if (page === 1 && readProductPage && listings.size && directCount < 4 &&
         outcomes[providers.indexOf('organic')]?.status === 'fulfilled') {
-      const defaultNames = retailers.slice(0, 1).map(({ id, name }) => catalogRetailers.get(id)?.name ?? name);
+      const defaultNames = retailers.slice(0, 1).map(({ id, name }) => retailerName(id) ?? name);
       const shoppingNames = resolveProductLink ? prioritized([...listings.values()].filter(({ googleShopping }) => googleShopping))
         .map(({ storeName }) => storeName.slice(0, 80)) : [];
       const names = [...new Map([...shoppingNames, ...defaultNames].map((name) => [merchantKey(name), name])).values()].slice(0, 2);
