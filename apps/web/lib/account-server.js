@@ -1,7 +1,9 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { resolve } from 'node:path';
 import sharp from 'sharp';
 import { categories, colorOptions, cutsFor, measurementFields, patternOptions } from '../../../packages/ai/src/wardrobe.js';
+import { wardrobeReviewSecret } from '../../../packages/ai/src/wardrobe-review-secret.js';
 import { isCountryCode } from '../../../packages/geo/countries.js';
 import { siteLanguage } from '../../../packages/i18n/locales.js';
 import { currencies, departments, readBudget, readStoreUrl, storeDomain } from './account-fields.js';
@@ -161,15 +163,16 @@ export async function photoForm(request) {
 }
 
 export async function reviewWardrobePhoto(bytes) {
-  const secret = process.env.WARDROBE_REVIEW_SECRET;
+  const url = new URL('/internal/wardrobe-photo-review', process.env.WHERE_WEAR_API_ORIGIN ?? 'http://127.0.0.1:3000');
+  const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  const secret = wardrobeReviewSecret(resolve(process.cwd(), '../..'), local);
   if (!secret) throw new Error('Wardrobe reviewer has not been configured.');
   const form = new FormData();
   form.set('reference', new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }), 'wardrobe.jpg');
-  const url = new URL('/internal/wardrobe-photo-review', process.env.WHERE_WEAR_API_ORIGIN ?? 'http://127.0.0.1:3000');
   const response = await fetch(url, {
     method: 'POST', body: form, headers: { 'X-Wardrobe-Review-Secret': secret },
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(45_000),
   });
-  if (!response.ok) throw new Error('Wardrobe reviewer is unavailable.');
+  if (!response.ok) throw new Error(`Wardrobe reviewer returned HTTP ${response.status}.`);
   return response.json();
 }
