@@ -13,7 +13,7 @@ import { createPublicSearch } from './public-search.js';
 import { readIndexedProductPage } from './indexed-product-details.js';
 import { resolveWooListing } from './retailer-product.js';
 import { sleeveLengths } from './listing-features.js';
-import { reviewGarmentPhoto, reviewGarmentPhotoWithGemini, reviewWardrobePhoto } from './photo-review.js';
+import { reviewGarmentPhoto, reviewGarmentPhotoWithGemini, reviewWardrobePhoto, reviewWardrobePhotoWithGemini } from './photo-review.js';
 import { interpretShoppingQuery, preservesExplicitChoices, refineSearch, verifyRefinementPhotos } from './refine-search.js';
 import { createSearchSnapshots } from './search-snapshot.js';
 import { createInterfaceTranslations } from './interface-language.js';
@@ -47,6 +47,11 @@ const searchPublicWeb = useLiveCatalog
   }) : undefined;
 
 const geminiReady = Boolean(process.env.GEMINI_API_KEY?.trim());
+const onRender = process.env.RENDER === 'true';
+// Loading CLIP can exhaust the Render Free instance, including during a provider outage.
+const catalogPhotoFallback = onRender
+  ? (reference) => reviewGarmentPhotoWithGemini(reference, { useLocalFallback: false })
+  : useGemini ? reviewGarmentPhotoWithGemini : reviewGarmentPhoto;
 const understandQuery = createSearchSnapshots(({ query, currency }) => interpretShoppingQuery(query, currency), {
   isSuccessful: () => true, hasResults: () => true
 });
@@ -55,7 +60,7 @@ const searchLive = useLiveCatalog ? createSearchSnapshots((request) => searchLiv
   verifyRefinementPhotos, minimumMatches: 6
 })) : undefined;
 
-function catalogPhotoReviewer(query, fallback = reviewGarmentPhoto) {
+function catalogPhotoReviewer(query) {
   const expected = pieceTerms.find(({ pattern }) => query && pattern.test(query))?.en;
   return async (reference) => {
     if (geminiReady) {
@@ -63,14 +68,13 @@ function catalogPhotoReviewer(query, fallback = reviewGarmentPhoto) {
       const hints = look && catalogPhotoHints(look, expected);
       if (hints) return hints;
     }
-    return fallback(reference);
+    return catalogPhotoFallback(reference);
   };
 }
 
 async function interpretLive({ query, currency = 'UAH', reference }) {
-  const reviewer = (text) => catalogPhotoReviewer(text, useGemini ? reviewGarmentPhotoWithGemini : reviewGarmentPhoto);
   const model = query && geminiReady && await understandQuery({ query, currency }).catch(() => null);
-  if (!model) return interpretCatalog({ query, currency, reference }, reviewer(query));
+  if (!model) return interpretCatalog({ query, currency, reference }, catalogPhotoReviewer(query));
 
   const { catalogQuery } = model;
   const local = interpretCatalogText(catalogQuery, currency);
@@ -87,7 +91,7 @@ async function interpretLive({ query, currency = 'UAH', reference }) {
   const warnings = local.warnings.filter((warning) =>
     !(varyingFields.has('size') && warning.startsWith('Choose one size')) &&
     !(varyingFields.has('color') && warning.startsWith('Choose one color')));
-  return applyPhotoReview({ ...local, catalogQuery, requirements, warnings }, catalogQuery, reference, reviewer(catalogQuery));
+  return applyPhotoReview({ ...local, catalogQuery, requirements, warnings }, catalogQuery, reference, catalogPhotoReviewer(catalogQuery));
 }
 
 const searchCatalog = searchLive && createCatalogSearch(searchLive, geminiReady ? {} : { localize: null });
@@ -101,7 +105,7 @@ const app = createApp({
   }) : undefined,
   loadInterface: geminiReady ? createInterfaceTranslations() : undefined,
   refineLive: searchPublicWeb && process.env.GEMINI_API_KEY?.trim() ? refineSearch : undefined,
-  wardrobeReview: reviewWardrobePhoto,
+  wardrobeReview: onRender ? reviewWardrobePhotoWithGemini : reviewWardrobePhoto,
   wardrobeReviewSecret: wardrobeReviewSecret(fileURLToPath(new URL('../../../', import.meta.url)),
     ['127.0.0.1', 'localhost', '::1'].includes(host)),
   interpretQuery: useLiveCatalog ? interpretLive : undefined,

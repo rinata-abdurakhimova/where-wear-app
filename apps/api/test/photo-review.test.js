@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyGarmentPhoto, classifyWardrobePhoto } from '../src/photo-review.js';
+import { classifyGarmentPhoto, classifyWardrobePhoto, reviewWardrobePhotoWithGemini } from '../src/photo-review.js';
 import { interpretCatalog } from '../src/interpret-catalog.js';
 import { editableFilters, mergeSearchFilters } from '../../web/lib/search-filters.js';
 import { wardrobeReviewSecret } from '../../../packages/ai/src/wardrobe-review-secret.js';
@@ -58,6 +58,20 @@ test('wardrobe review recognizes shoes and leaves uncertain traits editable', as
   });
   assert.deepEqual(suggestions, { category: 'sneakers', color: 'black', pattern: '', cut: '' });
   assert.deepEqual(await classifyWardrobePhoto({}, async () => ranking('bag', 'belt', 0.22, 0.20)), {});
+});
+
+test('Gemini wardrobe review sends the photo and accepts only supported traits for the identified item', async () => {
+  const reference = { bytes: Buffer.from('example photo'), mimeType: 'image/jpeg' };
+  const suggestions = await reviewWardrobePhotoWithGemini(reference, async ({ parts, responseJsonSchema }) => {
+    assert.deepEqual(parts, [{ inlineData: { mimeType: 'image/jpeg', data: reference.bytes.toString('base64') } }]);
+    assert.ok(responseJsonSchema.properties.category.enum.includes('sweater'));
+    return { category: 'sweater', color: 'burgundy', cut: 'straight leg', pattern: 'unknown' };
+  });
+  assert.deepEqual(suggestions, { category: 'sweater', color: 'burgundy', cut: '', pattern: '' });
+  assert.deepEqual(await reviewWardrobePhotoWithGemini(reference, async () => ({
+    category: 'unknown', color: 'green', cut: 'unknown', pattern: 'solid'
+  })), {});
+  await assert.rejects(reviewWardrobePhotoWithGemini(reference, async () => ({})), /invalid wardrobe review/);
 });
 
 test('independently started loopback services share a secret and remote services require configuration', (t) => {

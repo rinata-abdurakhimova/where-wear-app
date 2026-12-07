@@ -23,7 +23,7 @@ function Options({ field, value, options, onChange, required = false }) {
   </label>;
 }
 
-function WardrobeForm({ item, onClose }) {
+function WardrobeForm({ item, onClose, usesGemini }) {
   const { t } = useInterface();
   const { saveWardrobe } = useAccountActions();
   const [draft, setDraft] = useState(() => item ? { ...item, sizeOnLabel: item.size_on_label } : empty);
@@ -110,8 +110,10 @@ function WardrobeForm({ item, onClose }) {
       <form onSubmit={submit}>
         <fieldset className={styles.editorFields} disabled={save.busy}>
           {!item && <label>{t('Photo')}
-            <input name="photo" type="file" required accept={photoTypes.join(',')} onChange={choosePhoto} />
+            <input name="photo" type="file" required accept={photoTypes.join(',')} onChange={choosePhoto}
+              aria-describedby={usesGemini ? 'wardrobe-photo-provider' : undefined} />
             <small>{t('JPEG, PNG, or WebP up to 5 MiB. Show one item clearly.')}</small>
+            {usesGemini && <small id="wardrobe-photo-provider" lang="en">Your photo is sent to Google Gemini for item suggestions.</small>}
           </label>}
           {photoUrl && <img className={styles.editorPhoto} src={photoUrl} alt={item?.name || t('Wardrobe item preview')} />}
           {review.loading && <p role="status">{t('Analyzing photo…')}</p>}
@@ -207,7 +209,7 @@ function WardrobeCard({ item, onEdit }) {
   );
 }
 
-export default function WardrobeWorkspace() {
+export default function WardrobeWorkspace({ usesGemini }) {
   const { t } = useInterface();
   const account = useAccount();
   const [editing, setEditing] = useState(null);
@@ -217,7 +219,7 @@ export default function WardrobeWorkspace() {
   return (
     <div className={styles.workspace} key={account.user.id}>
       {editing && (editing === 'add' || item)
-        ? <WardrobeForm key={editing} item={item} onClose={() => setEditing(null)} />
+        ? <WardrobeForm key={editing} item={item} onClose={() => setEditing(null)} usesGemini={usesGemini} />
         : <div className={styles.actions}><button className={styles.primary} onClick={() => setEditing('add')}>{t('Add an item')}</button></div>}
       {!account.wardrobe.length && !editing && <p>{t('Add clothes, shoes, and accessories you already own.')}</p>}
       <div className={styles.savedGrid}>

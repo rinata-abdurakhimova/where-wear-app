@@ -14,7 +14,7 @@ export default async function WardrobePage() {
     <main className={styles.page}>
       <Link href="/account">{t('Account')}</Link>
       <h1>{t('Wardrobe')}</h1>
-      <WardrobeWorkspace />
+      <WardrobeWorkspace usesGemini={process.env.RENDER === 'true'} />
     </main>
   );
 }
