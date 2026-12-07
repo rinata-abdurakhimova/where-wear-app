@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sampleReference } from '../fixtures/reference-1px.js';
 import { interpretQuery } from '../src/index.js';
-import { extractGeminiUrl, geminiProvider } from '../src/providers/gemini.js';
+import { extractGeminiUrl, geminiProvider, geminiRetry } from '../src/providers/gemini.js';
 
 const options = { provider: 'gemini' };
 const unavailable = { code: 'INTERPRETATION_UNAVAILABLE' };
@@ -272,7 +272,35 @@ const badResponses = [
 for (const [label, response] of badResponses) {
   test(`Gemini maps ${label} to interpretation unavailable`, async (t) => {
     setEnv(t, { GEMINI_API_KEY: 'test-only-key' });
+    t.mock.method(geminiRetry, 'wait', async () => {});
     t.mock.method(globalThis, 'fetch', async () => response());
     await assert.rejects(interpretQuery({ query: 'Find a red sweater.' }, options), unavailable);
   });
 }
+
+const quotaExceeded = () => Response.json({ error: { code: 429, details: [
+  { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '12s' }
+] } }, { status: 429 });
+
+test('Gemini waits the suggested delay after a per-minute quota error and retries', async (t) => {
+  setEnv(t, { GEMINI_API_KEY: 'test-only-key' });
+  const wait = t.mock.method(geminiRetry, 'wait', async () => {});
+  const replies = [quotaExceeded, () => new Response('Overloaded', { status: 503 }),
+    () => candidate('{"requirements":{},"preferences":[],"warnings":[]}')];
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => replies.shift()());
+  await interpretQuery({ query: 'Find a sweater.' }, options);
+  assert.equal(fetchMock.mock.callCount(), 3);
+  assert.deepEqual(wait.mock.calls.map((call) => call.arguments[0]), [12_000, 2000]);
+});
+
+test('Gemini stops after three attempts and never retries a client error', async (t) => {
+  setEnv(t, { GEMINI_API_KEY: 'test-only-key' });
+  t.mock.method(geminiRetry, 'wait', async () => {});
+  let fetchMock = t.mock.method(globalThis, 'fetch', async () => quotaExceeded());
+  await assert.rejects(interpretQuery({ query: 'Find a sweater.' }, options), unavailable);
+  assert.equal(fetchMock.mock.callCount(), 3);
+  fetchMock.mock.restore();
+  fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('Bad request', { status: 400 }));
+  await assert.rejects(interpretQuery({ query: 'Find a sweater.' }, options), unavailable);
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
