@@ -230,7 +230,15 @@ export function createApp({ loadCatalog, interpretQuery = interpretFixture, sear
       const { reference } = interpretationInput(request);
       if (!reference) throw new InputError(photoError);
       response.set('Cache-Control', 'no-store');
-      response.json(await wardrobeReview(reference));
+      try {
+        return response.json(await wardrobeReview(reference));
+      } catch (error) {
+        console.warn('Wardrobe photo review failed:', Number.isInteger(error?.status)
+          ? `provider HTTP ${error.status}` : error?.name);
+        return response.status(503).json({ error: {
+          code: 'WARDROBE_REVIEW_UNAVAILABLE', message: 'Photo analysis is temporarily unavailable.'
+        } });
+      }
     });
   }
 

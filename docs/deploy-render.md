@@ -24,7 +24,7 @@ On `wherewear-api`, open **Environment** and add the keys for the features you w
 | Variable | Feature |
 | --- | --- |
 | `SERPER_API_KEY` | Live Google Search and Shopping results. Serper's initial free credits are finite, and WhereWear can use multiple queries per search. |
-| `GEMINI_API_KEY` | Automatic outfit detection in **Shop the Look**. Gemini and Serper together enable search refinement. |
+| `GEMINI_API_KEY` | Photo analysis in **Shop the Look**, **Wardrobe**, and search. Gemini and Serper together enable search refinement. |
 
 The Blueprint starts the API in live mode. The site can open and the health check can pass before you add credentials. Add the Serper key before testing Google-backed retailer results. [Serper](https://serper.dev/) · [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
@@ -40,4 +40,4 @@ The Blueprint starts the API in live mode. The site can open and the health chec
 1. Open `<api-url>/healthz` and confirm it returns `{"status":"ok"}`.
 2. Open `<web-url>/api/stores?country=UA` and confirm it returns `{"mode":"live","stores":[]}`. This verifies the Next.js rewrite reaches Express. An empty store list is expected in this mode.
 3. Open `<web-url>/search` and run a text search with the Serper key configured. If you added Gemini, open **Shop the Look** and try an outfit photo.
-4. If you connected Supabase, sign in and save a favorite. Reload the page to check it persists. If wardrobe photo review is part of the demo, test it with a real photo. The local model downloads on first use and its cache can disappear when the API spins down. A Free instance has 512 MB of RAM. Check the API logs if the request times out or the process restarts. Wardrobe item details can be entered manually if photo suggestions are unavailable. [Render Free limits](https://render.com/docs/free) · [Render compute plans](https://render.com/docs/compute-plans)
+4. If you connected Supabase, sign in and save a favorite. Reload the page to check it persists. With the Gemini key configured, upload a wardrobe photo and check the suggestions. On Render, the API uses Gemini for photo analysis to fit the Free plan's 512 MB of RAM. If suggestions are unavailable, enter the wardrobe item details manually. [Render compute plans](https://render.com/docs/compute-plans)
