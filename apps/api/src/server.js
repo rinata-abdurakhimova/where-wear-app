@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { createFeedCatalogReader, readFeedSettings } from './feed-store.js';
 import { applyPhotoReview, interpretCatalog, interpretCatalogText } from './interpret-catalog.js';
@@ -20,6 +21,7 @@ import { createDeliveryJobs } from './delivery-jobs.js';
 import { createDeliveryVerifier } from './delivery-verification.js';
 import { createPhotoColorReader } from './card-details.js';
 import { createRetailerSearchFallback } from './retailer-search-fallback.js';
+import { wardrobeReviewSecret } from '../../../packages/ai/src/wardrobe-review-secret.js';
 
 const useGemini = process.argv.includes('--gemini');
 const useLiveCatalog = useGemini || process.argv.includes('--live') || process.argv.includes('--catalog');
@@ -100,7 +102,8 @@ const app = createApp({
   loadInterface: geminiReady ? createInterfaceTranslations() : undefined,
   refineLive: searchPublicWeb && process.env.GEMINI_API_KEY?.trim() ? refineSearch : undefined,
   wardrobeReview: reviewWardrobePhoto,
-  wardrobeReviewSecret: process.env.WARDROBE_REVIEW_SECRET,
+  wardrobeReviewSecret: wardrobeReviewSecret(fileURLToPath(new URL('../../../', import.meta.url)),
+    ['127.0.0.1', 'localhost', '::1'].includes(host)),
   interpretQuery: useLiveCatalog ? interpretLive : undefined,
   searchLive: searchCatalog && (async (search) => {
     if (!search.query || search.queryReviewed || search.refined || !geminiReady) return searchCatalog(search);

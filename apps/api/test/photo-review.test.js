@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { classifyGarmentPhoto, classifyWardrobePhoto } from '../src/photo-review.js';
 import { interpretCatalog } from '../src/interpret-catalog.js';
 import { editableFilters, mergeSearchFilters } from '../../web/lib/search-filters.js';
+import { wardrobeReviewSecret } from '../../../packages/ai/src/wardrobe-review-secret.js';
 
 const ranking = (first, second, score = 0.63, runnerUp = 0.18) => [
   { label: first, score }, { label: second, score: runnerUp }
@@ -54,4 +58,25 @@ test('wardrobe review recognizes shoes and leaves uncertain traits editable', as
   });
   assert.deepEqual(suggestions, { category: 'sneakers', color: 'black', pattern: '', cut: '' });
   assert.deepEqual(await classifyWardrobePhoto({}, async () => ranking('bag', 'belt', 0.22, 0.20)), {});
+});
+
+test('independently started loopback services share a secret and remote services require configuration', (t) => {
+  const configured = process.env.WARDROBE_REVIEW_SECRET;
+  delete process.env.WARDROBE_REVIEW_SECRET;
+  t.after(() => {
+    if (configured === undefined) delete process.env.WARDROBE_REVIEW_SECRET;
+    else process.env.WARDROBE_REVIEW_SECRET = configured;
+  });
+  const root = mkdtempSync(join(tmpdir(), 'wherewear-review-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(wardrobeReviewSecret(root, false), undefined);
+  const localSecret = wardrobeReviewSecret(root, true);
+  assert.match(localSecret, /^[a-f\d]{64}$/u);
+  assert.equal(wardrobeReviewSecret(root, true), localSecret);
+  assert.equal(wardrobeReviewSecret(root, false), undefined);
+
+  process.env.WARDROBE_REVIEW_SECRET = 'explicit-deployment-secret';
+  assert.equal(wardrobeReviewSecret(root, true), 'explicit-deployment-secret');
+  assert.equal(wardrobeReviewSecret(root, false), 'explicit-deployment-secret');
 });

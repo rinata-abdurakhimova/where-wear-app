@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
@@ -12,7 +12,6 @@ const web = join(root, 'apps', 'web');
 const apiOrigin = 'http://127.0.0.1:3000';
 const webOrigin = 'http://127.0.0.1:3001';
 const storesPath = '/api/stores?country=UA';
-const reviewSecret = process.env.WARDROBE_REVIEW_SECRET || randomUUID();
 const owned = new Set();
 const windows = process.platform === 'win32';
 let stopping = false;
@@ -106,7 +105,7 @@ async function startSite() {
     await installIfNeeded(api, 'API', ['express', 'multer', 'csv-parse', 'cheerio', '@huggingface/transformers']);
     if (stopping) return;
     running.push(run(['--watch', 'src/server.js', '--live'], api, {
-      ...process.env, PORT: '3000', WARDROBE_REVIEW_SECRET: reviewSecret,
+      ...process.env, PORT: '3000',
       ...(revision && { WHERE_WEAR_DEV_REVISION: revision })
     }));
   }
@@ -119,7 +118,7 @@ async function startSite() {
       '@supabase/ssr', '@supabase/supabase-js', 'sharp']);
     if (stopping) return;
     running.push(run([join('node_modules', 'next', 'dist', 'bin', 'next'), 'dev', '--hostname', '127.0.0.1', '--port', '3001'],
-      web, { ...process.env, WHERE_WEAR_API_ORIGIN: apiOrigin, WARDROBE_REVIEW_SECRET: reviewSecret }));
+      web, { ...process.env, WHERE_WEAR_API_ORIGIN: apiOrigin }));
   }
 
   const stopped = running.length ? Promise.race(running).then(({ error, code, signal }) => {
