@@ -10,6 +10,30 @@ const photoOnlySchema = {
   }
 };
 
+const transientStatus = new Set([429, 500, 503]);
+const maxRetryDelayMs = 15_000;
+
+export const geminiRetry = {
+  attempts: 3,
+  wait: (ms, signal) => new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  })
+};
+
+/** Reads the delay Gemini suggests, such as "12s" in RetryInfo, or backs off 1 s and then 2 s. */
+async function retryDelay(response, attempt) {
+  const payload = await response.json().catch(() => null);
+  const suggested = payload?.error?.details?.find((detail) => typeof detail?.retryDelay === 'string')?.retryDelay;
+  const seconds = Number.parseFloat(suggested);
+  const delay = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 1000 * 2 ** (attempt - 1);
+  return Math.min(delay, maxRetryDelayMs);
+}
+
 async function generateGeminiText({ instructions, parts, responseJsonSchema, incompleteMessage, signal, tools, verifyCandidate }) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new InterpretationUnavailableError('Set GEMINI_API_KEY to use Gemini.');
@@ -20,18 +44,25 @@ async function generateGeminiText({ instructions, parts, responseJsonSchema, inc
   }
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-    redirect: 'error',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: instructions }] },
-      contents: [{ role: 'user', parts }],
-      ...(tools && { tools }),
-      ...(responseJsonSchema && { generationConfig: { responseMimeType: 'application/json', responseJsonSchema } })
-    })
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: instructions }] },
+    contents: [{ role: 'user', parts }],
+    ...(tools && { tools }),
+    ...(responseJsonSchema && { generationConfig: { responseMimeType: 'application/json', responseJsonSchema } })
   });
+  let response;
+  for (let attempt = 1; ; attempt += 1) {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      redirect: 'error',
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
+      body
+    });
+    if (!transientStatus.has(response.status) || attempt === geminiRetry.attempts) break;
+    // A per-minute quota or a busy model usually clears within seconds, so wait as Gemini suggests and try again.
+    await geminiRetry.wait(await retryDelay(response, attempt), signal);
+  }
   if (response.status === 404) {
     throw new InterpretationUnavailableError(
       'Gemini returned HTTP 404 for generateContent. A listed model may lack generation access. ' +
