@@ -17,6 +17,13 @@ export const countryInputMessage = 'Enter a country name or two-letter country c
 const normalizeCountry = (value) => value.trim().toLowerCase().normalize('NFD')
   .replace(/\p{M}/gu, '').replace(/[.’']/gu, '').replace(/\s+/gu, ' ');
 const countryInputs = new Map(countries.flatMap(([code, name]) => [[code.toLowerCase(), code], [normalizeCountry(name), code]]));
+// Shoppers often name the destination in another language than the interface, such as "Польша" in an English form.
+for (const locale of ['uk', 'ru', 'pl', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'cs', 'sk', 'ro', 'hu', 'lt', 'lv', 'et', 'tr', 'be', 'bg']) {
+  for (const [code, name] of localizedCountries(locale)) {
+    const key = normalizeCountry(name);
+    if (!countryInputs.has(key)) countryInputs.set(key, code);
+  }
+}
 for (const [name, code] of [
   ['UK', 'GB'], ['Great Britain', 'GB'], ['USA', 'US'], ['United States of America', 'US'],
   ['Czech Republic', 'CZ'], ['Ivory Coast', 'CI'], ['Turkey', 'TR'],

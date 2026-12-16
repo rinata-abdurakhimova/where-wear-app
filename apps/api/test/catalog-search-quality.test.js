@@ -109,3 +109,16 @@ test('shirt listings named in surzhyk or as embroidered shirts count as shirts',
   const shirt = garmentTerms.find(({ en }) => en === 'shirt').pattern;
   for (const title of ['Жіноча біла лляна рубашка', 'Біла лляна вишиванка']) assert.ok(shirt.test(title.toLowerCase()), title);
 });
+
+test('an English description for Poland searches Polish shops in Polish, while a Polish description keeps its words', async () => {
+  const requests = [];
+  const find = createCatalogSearch(async (request) => { requests.push(request); return { discovery: [], unconfirmed: [], similar: [] }; }, {
+    localize: async () => ({ queries: ['czarna sukienka midi z długim rękawem'], simpler: 'czarna sukienka midi', traits: [], avoid: [] })
+  });
+  await find({ query: 'black midi dress with long sleeves', country: 'PL', requirements: { color: 'black' }, preferences: [] });
+  assert.equal(requests[0].searchText, 'czarna sukienka midi z długim rękawem');
+  await find({ query: 'czarna sukienka midi', country: 'PL', requirements: { color: 'black' }, preferences: [] });
+  assert.equal(requests[1].searchText, undefined);
+  await find({ query: 'black midi dress', country: 'GB', requirements: { color: 'black' }, preferences: [] });
+  assert.equal(requests[2].searchText, undefined);
+});

@@ -12,5 +12,11 @@ test('all destination suggestions resolve back to their saved country codes', ()
   assert.equal(countryCode('U.K.'), 'GB');
   assert.equal(countryCode('ZZ'), undefined);
   assert.equal(countryCode('France or Canada'), undefined);
+  // A destination named in another language than the interface still resolves.
+  for (const name of ['Польша', 'Польща', 'Polska', 'Polen', 'pologne']) {
+    assert.equal(countryCode(name), 'PL', name);
+    assert.equal(countryCode(name, 'uk'), 'PL', name);
+  }
+  assert.equal(countryCode('Німеччина', 'en'), 'DE');
   assert.equal(new URL(nearbyUrl('Montréal', 'CA')).searchParams.get('query'), 'clothing stores near Montréal, Canada');
 });
